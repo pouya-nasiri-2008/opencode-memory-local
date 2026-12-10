@@ -1,0 +1,825 @@
+import crypto from "node:crypto"
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
+
+export const MEMORY_KINDS = [
+  "fact",
+  "preference",
+  "decision",
+  "lesson",
+  "state",
+] as const
+
+export type MemoryKind = (typeof MEMORY_KINDS)[number]
+export type MemoryScope = "global" | "project"
+
+export type Memory = {
+  id: string
+  text: string
+  tags: string[]
+  pinned: boolean
+  scope: MemoryScope
+  project?: string
+  kind: MemoryKind
+  source?: string
+  createdAt: number
+  updatedAt: number
+}
+
+export type Store = { version: number; memories: Memory[] }
+
+export type Layout = {
+  dataDir: string
+  storeFile: string
+  notesDir: string
+  backupDir: string
+  maxBackups: number
+}
+
+export type Note = { file: string; title: string; text: string }
+
+export type SaveMeta = {
+  scope?: MemoryScope
+  project?: string
+  kind?: MemoryKind
+}
+
+export type SyncResult = {
+  added: number
+  updated: number
+  removed: number
+  total: number
+}
+
+export const MERGE_THRESHOLD = 0.9
+export const COMPACT_THRESHOLD = 0.85
+export const DEFAULT_MAX_CHARS = 3000
+export const DEFAULT_NOTE_INDEX_CHARS = 600
+const NOTE_MAX_CHARS = 20_000
+const COMPACT_AFTER = 200
+
+export const SECRET_REFUSAL =
+  "Refused: this looks like a secret (password, token, key or credential). " +
+  "Use environment variables or a password manager instead."
+
+// ---------- layout ----------
+
+export function defaultDataDir(): string {
+  const env = process.env
+  const home = os.homedir()
+  if (process.platform === "win32") {
+    return path.join(
+      env.LOCALAPPDATA ?? path.join(home, "AppData", "Local"),
+      "opencode",
+      "memory",
+    )
+  }
+  if (process.platform === "darwin") {
+    return path.join(home, "Library", "Application Support", "opencode", "memory")
+  }
+  return path.join(
+    env.XDG_DATA_HOME ?? path.join(home, ".local", "share"),
+    "opencode",
+    "memory",
+  )
+}
+
+export function expandHome(input: string): string {
+  const p = input.trim()
+  if (p === "~") return os.homedir()
+  if (p.startsWith("~/") || p.startsWith("~\\"))
+    return path.join(os.homedir(), p.slice(2))
+  return p
+}
+
+export function createLayout(
+  opts: { dataDir?: string; notesDir?: string; maxBackups?: number } = {},
+): Layout {
+  const rawData = opts.dataDir?.trim()
+  const dataDir = path.resolve(expandHome(rawData || defaultDataDir()))
+  const rawNotes = opts.notesDir?.trim()
+  const notesDir = path.resolve(expandHome(rawNotes || path.join(dataDir, "notes")))
+  const maxBackups =
+    Number.isFinite(opts.maxBackups) && opts.maxBackups !== undefined
+      ? Math.min(Math.max(Math.trunc(opts.maxBackups), 0), 60)
+      : 7
+  return {
+    dataDir,
+    storeFile: path.join(dataDir, "memories.json"),
+    notesDir,
+    backupDir: path.join(dataDir, "backups"),
+    maxBackups,
+  }
+}
+
+export function ensureLayout(layout: Layout): void {
+  fs.mkdirSync(layout.dataDir, { recursive: true })
+  fs.mkdirSync(layout.notesDir, { recursive: true })
+}
+
+// ---------- storage ----------
+
+function coerceKind(value: unknown): MemoryKind {
+  return MEMORY_KINDS.includes(value as MemoryKind)
+    ? (value as MemoryKind)
+    : "fact"
+}
+
+function toTags(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  return Array.from(
+    new Set(value.map((t) => String(t)).filter((t) => t.length > 0)),
+  )
+}
+
+function coerceMemory(raw: any): Memory | undefined {
+  if (!raw || typeof raw.text !== "string") return undefined
+  const now = Date.now()
+  const createdAt = Number(raw.createdAt)
+  const updatedAt = Number(raw.updatedAt)
+  const scope: MemoryScope = raw.scope === "project" ? "project" : "global"
+  return {
+    id: String(raw.id ?? "mem_" + crypto.randomUUID().slice(0, 8)),
+    text: String(raw.text),
+    tags: toTags(raw.tags),
+    pinned: raw.pinned === true,
+    scope,
+    project:
+      scope === "project" && typeof raw.project === "string"
+        ? raw.project
+        : undefined,
+    kind: coerceKind(raw.kind),
+    source: typeof raw.source === "string" ? raw.source : undefined,
+    createdAt: Number.isFinite(createdAt) ? createdAt : now,
+    updatedAt: Number.isFinite(updatedAt)
+      ? updatedAt
+      : Number.isFinite(createdAt)
+        ? createdAt
+        : now,
+  }
+}
+
+function parseStore(raw: string): Store | undefined {
+  try {
+    const parsed = JSON.parse(raw)
+    if (!parsed || !Array.isArray(parsed.memories)) return undefined
+    const memories = parsed.memories
+      .map(coerceMemory)
+      .filter((m: Memory | undefined): m is Memory => Boolean(m))
+    return { version: 2, memories }
+  } catch {
+    return undefined
+  }
+}
+
+export function readStore(layout: Layout): Store {
+  let exists = false
+  try {
+    exists = fs.existsSync(layout.storeFile)
+    if (exists) {
+      const parsed = parseStore(fs.readFileSync(layout.storeFile, "utf8"))
+      if (parsed) return parsed
+    }
+  } catch {
+    // fall through to backups
+  }
+  if (!exists) return { version: 2, memories: [] }
+
+  // The store exists but is unreadable: recover the newest valid backup.
+  try {
+    const files = fs
+      .readdirSync(layout.backupDir)
+      .filter((f) => /^memories-\d{4}-\d{2}-\d{2}\.json$/.test(f))
+      .sort()
+      .reverse()
+    for (const file of files) {
+      try {
+        const parsed = parseStore(
+          fs.readFileSync(path.join(layout.backupDir, file), "utf8"),
+        )
+        if (parsed) return parsed
+      } catch {}
+    }
+  } catch {}
+
+  return { version: 2, memories: [] }
+}
+
+function backupStore(layout: Layout): void {
+  if (layout.maxBackups <= 0) return
+  try {
+    if (!fs.existsSync(layout.storeFile)) return
+    fs.mkdirSync(layout.backupDir, { recursive: true })
+    const day = new Date().toISOString().slice(0, 10)
+    const target = path.join(layout.backupDir, `memories-${day}.json`)
+    if (!fs.existsSync(target)) fs.copyFileSync(layout.storeFile, target)
+    const files = fs
+      .readdirSync(layout.backupDir)
+      .filter((f) => /^memories-\d{4}-\d{2}-\d{2}\.json$/.test(f))
+      .sort()
+    for (const old of files.slice(
+      0,
+      Math.max(0, files.length - layout.maxBackups),
+    ))
+      fs.unlinkSync(path.join(layout.backupDir, old))
+  } catch {
+    // Backups are best-effort and must never block a save.
+  }
+}
+
+export function writeStore(layout: Layout, store: Store): void {
+  fs.mkdirSync(layout.dataDir, { recursive: true })
+  backupStore(layout)
+  const tmp = `${layout.storeFile}.${process.pid}.${Date.now()}.tmp`
+  const fd = fs.openSync(tmp, "w")
+  try {
+    fs.writeFileSync(fd, JSON.stringify(store, null, 2), "utf8")
+    fs.fsyncSync(fd)
+  } finally {
+    fs.closeSync(fd)
+  }
+  // rename is atomic on the same filesystem: readers see old or new, never half.
+  fs.renameSync(tmp, layout.storeFile)
+}
+
+// ---------- text helpers ----------
+
+// Normalize Persian/Arabic variants and strip noise so "ميخوام" == "میخوام".
+export function normalize(s: string): string {
+  return s
+    .toLowerCase()
+    .replace(/[\u064B-\u0652\u0670\u0640]/g, "") // diacritics, tatweel
+    .replace(/\u200c/g, "") // ZWNJ: "مي‌خوام" -> "میخوام"
+    .replace(/[يى]/g, "ی")
+    .replace(/ك/g, "ک")
+    .replace(/[أإآ]/g, "ا")
+    .replace(/ة/g, "ه")
+    .replace(/ؤ/g, "و")
+    .replace(/ئ/g, "ی")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim()
+    .replace(/\s+/g, " ")
+}
+
+export function tokens(s: string): string[] {
+  const n = normalize(s)
+  return n ? n.split(" ").filter(Boolean) : []
+}
+
+function bigrams(s: string): Set<string> {
+  const out = new Set<string>()
+  for (let i = 0; i < s.length - 1; i++) out.add(s.slice(i, i + 2))
+  return out
+}
+
+// Sørensen–Dice on character bigrams: catches typos and partial words.
+export function dice(a: string, b: string): number {
+  if (a === b) return 1
+  if (!a || !b) return 0
+  const A = bigrams(a)
+  const B = bigrams(b)
+  if (A.size === 0 || B.size === 0) return 0
+  let inter = 0
+  for (const g of A) if (B.has(g)) inter++
+  return (2 * inter) / (A.size + B.size)
+}
+
+function jaccard(a: string, b: string): number {
+  const A = new Set(tokens(a))
+  const B = new Set(tokens(b))
+  if (A.size === 0 || B.size === 0) return 0
+  let inter = 0
+  for (const t of A) if (B.has(t)) inter++
+  return inter / (A.size + B.size - inter)
+}
+
+export function similarity(a: string, b: string): number {
+  return 0.5 * dice(normalize(a), normalize(b)) + 0.5 * jaccard(a, b)
+}
+
+export function samePath(a?: string, b?: string): boolean {
+  if (!a || !b) return false
+  const norm = (p: string) => {
+    let resolved = path.resolve(p)
+    try {
+      resolved = fs.realpathSync(resolved)
+    } catch {}
+    return process.platform === "win32" ? resolved.toLowerCase() : resolved
+  }
+  return norm(a) === norm(b)
+}
+
+// ---------- secret guard ----------
+
+const SECRET_PATTERNS = [
+  /\bsk-[A-Za-z0-9_-]{16,}\b/, // OpenAI-style keys
+  /\bgh[pousr]_[A-Za-z0-9]{20,}\b/, // GitHub tokens
+  /\bAKIA[0-9A-Z]{16}\b/, // AWS access keys
+  /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/, // Slack tokens
+  /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/, // JWT
+  /\b[A-Za-z0-9._%+-]+:[^@\s]{6,}@[A-Za-z0-9.-]+/, // user:pass@host
+]
+
+const SECRET_WORD =
+  /(password|passwd|passphrase|passcode|\bpin\b|api[_ -]?key|secret|token|private key|credential|cookie|رمز عبور|گذرواژه|پسورد|توکن|کلید خصوصی)/i
+
+const SECRET_ASSIGNMENT =
+  /(?:password|passwd|passphrase|passcode|\bpin\b|\btoken\b|\bsecret\b|api[_ -]?key)\s*(?:is|was|:|=)\s*(\S{4,})/i
+
+/**
+ * Best-effort heuristic: refuse to persist obvious credentials. It is
+ * intentionally conservative about false positives (technical sentences such
+ * as "the token is refreshed every hour" are still allowed).
+ */
+export function looksSecret(text: string): boolean {
+  if (SECRET_PATTERNS.some((re) => re.test(text))) return true
+  if (!SECRET_WORD.test(text)) return false
+
+  const assigned = text.match(SECRET_ASSIGNMENT)
+  if (assigned) {
+    const value = assigned[1]
+    if (/[0-9!@#$%^&*()_+\-=[\]{};:'",.<>/?\\|`~]/.test(value)) return true
+    if (value.length >= 12) return true
+  }
+  if (/\b\d{4,}\b/.test(text)) return true
+  return false
+}
+
+// ---------- ranking ----------
+
+export function score(m: Memory, query: string): number {
+  const q = normalize(query)
+  if (!q) return 0
+  const text = normalize(m.text)
+  const tagText = m.tags.map(normalize).join(" ")
+  const hay = text + " " + tagText
+
+  let s = 0
+  if (hay.includes(q)) s += 8
+
+  const words = new Set(tokens(hay))
+  for (const t of tokens(q)) {
+    if (hay.includes(t)) {
+      s += 2
+      continue
+    }
+    let best = 0
+    if (t.length >= 3) {
+      for (const w of words) {
+        if (w.length < 3) continue
+        const d = dice(t, w)
+        if (d > best) best = d
+      }
+    }
+    if (best >= 0.6) s += best * 2
+  }
+
+  for (const tag of m.tags) {
+    if (normalize(tag).includes(q) || q.includes(normalize(tag))) s += 1
+  }
+
+  // No lexical match at all? Then it is not a hit, no matter how recent.
+  if (s === 0) return 0
+
+  const ageDays = (Date.now() - m.updatedAt) / 86_400_000
+  s += 0.5 * Math.exp(-ageDays / 60) // gentle recency boost
+  if (m.pinned) s += 0.5
+  return s
+}
+
+export function searchMemories(store: Store, query: string, limit = 10): Memory[] {
+  return store.memories
+    .map((m) => ({ m, s: score(m, query) }))
+    .filter((x) => x.s > 0)
+    .sort((a, b) => b.s - a.s || b.m.updatedAt - a.m.updatedAt)
+    .slice(0, limit)
+    .map((x) => x.m)
+}
+
+// ---------- formatting ----------
+
+export function noteTitle(m: Memory): string {
+  return (m.source ?? "").replace(/^notes\//, "").replace(/\.md$/i, "")
+}
+
+export function isNote(m: Memory): boolean {
+  return m.source?.startsWith("notes/") === true
+}
+
+function noteSnippet(m: Memory): string {
+  const first =
+    m.text
+      .split("\n")
+      .map((s) => s.trim())
+      .find((s) => s && !s.startsWith("#") && !s.startsWith("---")) ?? ""
+  return first.length > 120 ? first.slice(0, 120) + "…" : first
+}
+
+export function formatMemory(m: Memory): string {
+  if (isNote(m)) {
+    return `- [${m.id}] 📄 ${noteTitle(m)}: ${noteSnippet(m)} (use memory_get)`
+  }
+  const pin = m.pinned ? "📌 " : ""
+  const tags = m.tags.length ? ` (tags: ${m.tags.join(", ")})` : ""
+  const meta: string[] = []
+  if (m.scope === "project")
+    meta.push(`project:${path.basename(m.project ?? "") || "?"}`)
+  if (m.kind !== "fact") meta.push(m.kind)
+  const metaSuffix = meta.length ? ` {${meta.join(", ")}}` : ""
+  return `- [${m.id}] ${pin}${m.text}${metaSuffix}${tags}`
+}
+
+export function formatList(list: Memory[]): string {
+  if (list.length === 0) return "No memories found."
+  return list.map(formatMemory).join("\n")
+}
+
+export function sortedMemories(memories: Memory[]): Memory[] {
+  return [...memories].sort(
+    (a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt,
+  )
+}
+
+export function statsText(store: Store): string {
+  const { memories } = store
+  if (memories.length === 0) return "Memory is empty."
+  const notes = memories.filter(isNote)
+  const plain = memories.filter((m) => !isNote(m))
+  const pinned = plain.filter((m) => m.pinned).length
+  const globalCount = plain.filter((m) => m.scope !== "project").length
+  const projectCount = plain.length - globalCount
+  const lessons = plain.filter((m) => m.kind === "lesson").length
+  const chars = plain.reduce((n, m) => n + m.text.length, 0)
+  const tagCount = new Map<string, number>()
+  for (const m of plain)
+    for (const t of m.tags) tagCount.set(t, (tagCount.get(t) ?? 0) + 1)
+  const topTags = [...tagCount.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 10)
+    .map(([t, n]) => `${t}(${n})`)
+    .join(", ")
+  const newest = Math.max(...memories.map((m) => m.updatedAt))
+  return [
+    `memories: ${plain.length} (global: ${globalCount}, project: ${projectCount})`,
+    `notes: ${notes.length}`,
+    `lessons: ${lessons}`,
+    `pinned: ${pinned}`,
+    `total chars: ${chars}`,
+    `last update: ${new Date(newest).toISOString()}`,
+    topTags ? `top tags: ${topTags}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n")
+}
+
+// ---------- mutation ----------
+
+export function mergeInto(base: Memory, incoming: Memory): void {
+  base.tags = Array.from(new Set([...base.tags, ...incoming.tags]))
+  base.pinned = base.pinned || incoming.pinned
+  base.updatedAt = Math.max(base.updatedAt, incoming.updatedAt)
+}
+
+export function saveMemory(
+  layout: Layout,
+  store: Store,
+  text: string,
+  tags: string[],
+  pinned: boolean,
+  meta: SaveMeta = {},
+): { id: string; merged: boolean } {
+  const now = Date.now()
+  const scope: MemoryScope = meta.scope === "project" ? "project" : "global"
+  const project = scope === "project" ? meta.project : undefined
+  const kind = meta.kind ?? "fact"
+  const candidate: Memory = {
+    id: "mem_" + crypto.randomUUID().slice(0, 8),
+    text,
+    tags,
+    pinned,
+    scope,
+    project,
+    kind,
+    createdAt: now,
+    updatedAt: now,
+  }
+
+  const samePlace = (m: Memory) =>
+    m.scope === scope && (scope !== "project" || samePath(m.project, project))
+
+  let best: { m: Memory; sim: number } | undefined
+  for (const m of store.memories) {
+    if (isNote(m)) continue // never merge plain memories into a note
+    if (!samePlace(m)) continue // global and project memories stay separate
+    const sim = similarity(m.text, text)
+    if (!best || sim > best.sim) best = { m, sim }
+  }
+
+  if (best && best.sim >= MERGE_THRESHOLD) {
+    mergeInto(best.m, candidate)
+    if (kind !== "fact") best.m.kind = kind
+    writeStore(layout, store)
+    return { id: best.m.id, merged: true }
+  }
+
+  store.memories.push(candidate)
+  if (store.memories.length > COMPACT_AFTER) compactStore(layout, store)
+  else writeStore(layout, store)
+  return { id: candidate.id, merged: false }
+}
+
+export function compactStore(
+  layout: Layout,
+  store: Store,
+): { before: number; after: number } {
+  const sorted = [...store.memories].sort((a, b) => b.updatedAt - a.updatedAt)
+  const kept: Memory[] = []
+  const samePlace = (a: Memory, b: Memory) =>
+    a.scope === b.scope &&
+    (a.scope !== "project" || samePath(a.project, b.project))
+  for (const m of sorted) {
+    const target = isNote(m)
+      ? kept.find((k) => k.source === m.source)
+      : kept.find(
+          (k) =>
+            !isNote(k) &&
+            samePlace(k, m) &&
+            similarity(k.text, m.text) >= COMPACT_THRESHOLD,
+        )
+    if (target) mergeInto(target, m)
+    else kept.push({ ...m })
+  }
+  const before = store.memories.length
+  store.memories = kept.sort((a, b) => b.updatedAt - a.updatedAt)
+  writeStore(layout, store)
+  return { before, after: store.memories.length }
+}
+
+// ---------- notes (local markdown knowledge base) ----------
+
+export function readNotes(layout: Layout): Note[] {
+  try {
+    const files = fs
+      .readdirSync(layout.notesDir)
+      .filter((f) => f.toLowerCase().endsWith(".md") && !f.startsWith("."))
+      .sort()
+    const out: Note[] = []
+    for (const file of files) {
+      try {
+        const text = fs
+          .readFileSync(path.join(layout.notesDir, file), "utf8")
+          .trim()
+          .slice(0, NOTE_MAX_CHARS)
+        if (!text) continue
+        out.push({ file, title: file.replace(/\.md$/i, ""), text })
+      } catch {}
+    }
+    return out
+  } catch {
+    return []
+  }
+}
+
+function noteId(file: string): string {
+  return "note_" + crypto.createHash("sha1").update(file).digest("hex").slice(0, 10)
+}
+
+export function syncNotes(layout: Layout, store: Store): SyncResult {
+  const notes = readNotes(layout)
+  const now = Date.now()
+  const seen = new Set<string>()
+  let added = 0
+  let updated = 0
+  for (const note of notes) {
+    const source = `notes/${note.file}`
+    seen.add(source)
+    const existing = store.memories.find((m) => m.source === source)
+    if (existing) {
+      // Heal entries written by older versions that lacked these fields.
+      existing.scope = existing.scope ?? "global"
+      existing.kind = existing.kind ?? "fact"
+      existing.tags = Array.from(new Set(["note", note.title, ...existing.tags]))
+      if (existing.text !== note.text) {
+        existing.text = note.text
+        existing.updatedAt = now
+        updated++
+      }
+    } else {
+      store.memories.push({
+        id: noteId(note.file),
+        text: note.text,
+        tags: ["note", note.title],
+        pinned: false,
+        scope: "global",
+        kind: "fact",
+        source,
+        createdAt: now,
+        updatedAt: now,
+      })
+      added++
+    }
+  }
+  const before = store.memories.length
+  store.memories = store.memories.filter(
+    (m) => !isNote(m) || seen.has(m.source as string),
+  )
+  const removed = before - store.memories.length
+  if (added || updated || removed) writeStore(layout, store)
+  return { added, updated, removed, total: notes.length }
+}
+
+export function doctorText(layout: Layout, store: Store): string {
+  const plain = store.memories.filter((m) => !isNote(m))
+  const notes = store.memories.filter(isNote)
+  const issues: string[] = []
+
+  const dupes = new Set<string>()
+  for (let i = 0; i < plain.length; i++) {
+    for (let j = i + 1; j < plain.length; j++) {
+      const a = plain[i]
+      const b = plain[j]
+      if (a.scope !== b.scope) continue
+      if (a.scope === "project" && !samePath(a.project, b.project)) continue
+      const sim = similarity(a.text, b.text)
+      if (sim >= 0.85)
+        dupes.add(`${a.id} ≈ ${b.id} (${Math.round(sim * 100)}%)`)
+    }
+  }
+  if (dupes.size > 0)
+    issues.push(`duplicates: ${[...dupes].slice(0, 8).join("; ")}`)
+
+  const missing = notes.filter((n) => {
+    const file = (n.source ?? "").replace(/^notes\//, "")
+    return file.length > 0 && !fs.existsSync(path.join(layout.notesDir, file))
+  })
+  if (missing.length > 0)
+    issues.push(
+      `notes with missing files: ${missing.map((n) => noteTitle(n)).join(", ")}`,
+    )
+
+  const oversized = plain.filter((m) => m.text.length > 500)
+  if (oversized.length > 0)
+    issues.push(`very long memories: ${oversized.map((m) => m.id).join(", ")}`)
+
+  const stale = plain.filter(
+    (m) => m.scope === "project" && m.project && !fs.existsSync(m.project),
+  )
+  if (stale.length > 0)
+    issues.push(
+      `project memories pointing to missing dirs: ${stale
+        .map((m) => m.id)
+        .join(", ")}`,
+    )
+
+  const empty = plain.filter((m) => m.text.trim().length === 0)
+  if (empty.length > 0)
+    issues.push(`empty memories: ${empty.map((m) => m.id).join(", ")}`)
+
+  return [
+    "memory doctor",
+    `- total: ${store.memories.length} (plain: ${plain.length}, notes: ${notes.length})`,
+    "- checks: duplicates, missing note files, oversized, stale projects, empty",
+    issues.length > 0
+      ? `issues:\n  - ${issues.join("\n  - ")}`
+      : "issues: none ✅",
+    issues.length > 0
+      ? "suggestion: memory_compact, memory_sync, or memory_forget stale ids"
+      : "",
+  ]
+    .filter(Boolean)
+    .join("\n")
+}
+
+// ---------- context injection ----------
+
+export const MEMORY_BLOCK_HEADER =
+  "Durable memory about the user, their environment and lessons learned, carried over from past sessions. Use it when relevant; do not recite it unnecessarily."
+export const MEMORY_BLOCK_FOOTER =
+  "When you learn a new durable fact, preference, decision or lesson, save it with memory_save (use kind=lesson/decision when appropriate). Use memory_search to recall details that are not listed here."
+
+function noteIndexLine(notes: Memory[], maxChars: number): string {
+  const prefix = "Notes available (find with memory_search, read with memory_get): "
+  if (notes.length === 0) return ""
+  let line = prefix
+  let shown = 0
+  for (const note of notes) {
+    const title = noteTitle(note)
+    const addition = (shown > 0 ? ", " : "") + title
+    // Reserve room for a trailing ", +N more".
+    if (line.length + addition.length + 11 > maxChars) break
+    line += addition
+    shown++
+  }
+  const rest = notes.length - shown
+  if (rest > 0) line += `, +${rest} more`
+  if (shown === 0)
+    return `Notes available: ${notes.length} file(s), use memory_search to find them.`
+  return line + "\n"
+}
+
+export function buildContextBlock(
+  store: Store,
+  opts: {
+    projectDir?: string
+    maxChars?: number
+    noteIndexChars?: number
+  } = {},
+): string | undefined {
+  const maxChars = opts.maxChars ?? DEFAULT_MAX_CHARS
+  const noteIndexChars = opts.noteIndexChars ?? DEFAULT_NOTE_INDEX_CHARS
+  const notes = store.memories.filter(isNote)
+  const visible = store.memories.filter(
+    (m) =>
+      !isNote(m) &&
+      (m.scope !== "project" || samePath(m.project, opts.projectDir)),
+  )
+  if (visible.length === 0 && notes.length === 0) return undefined
+
+  const sorted = sortedMemories(visible)
+  let body = ""
+  for (const m of sorted) {
+    const badge =
+      m.kind === "lesson" ? "⚙ " : m.kind === "decision" ? "✔ " : ""
+    const pin = m.pinned ? "📌 " : ""
+    const proj = m.scope === "project" ? " [project]" : ""
+    const tags = m.tags.length ? ` [${m.tags.join(", ")}]` : ""
+    const line = `- ${badge}${pin}${m.text}${proj}${tags}\n`
+    if (body.length + line.length > maxChars) break
+    body += line
+  }
+
+  const noteIndex =
+    noteIndexChars > 0 ? noteIndexLine(notes, noteIndexChars) : ""
+  if (!body && !noteIndex) return undefined
+
+  return (
+    "<memory>\n" +
+    MEMORY_BLOCK_HEADER +
+    "\n" +
+    body +
+    noteIndex +
+    MEMORY_BLOCK_FOOTER +
+    "\n</memory>"
+  )
+}
+
+// ---------- optional model extraction ----------
+
+export type ExtractedFact = { text: string; tags: string[]; pinned: boolean }
+
+export function parseFacts(raw: string): ExtractedFact[] {
+  const start = raw.indexOf("[")
+  const end = raw.lastIndexOf("]")
+  if (start === -1 || end <= start) return []
+  let arr: unknown
+  try {
+    arr = JSON.parse(raw.slice(start, end + 1))
+  } catch {
+    return []
+  }
+  if (!Array.isArray(arr)) return []
+  const out: ExtractedFact[] = []
+  const seen = new Set<string>()
+  for (const item of arr.slice(0, 10)) {
+    let fact: ExtractedFact | undefined
+    if (typeof item === "string") {
+      fact = { text: item, tags: [], pinned: false }
+    } else if (item && typeof item === "object") {
+      const obj = item as any
+      if (typeof obj.text === "string")
+        fact = {
+          text: obj.text,
+          tags: Array.isArray(obj.tags)
+            ? obj.tags.map(String).slice(0, 5)
+            : [],
+          pinned: obj.pinned === true,
+        }
+    }
+    if (!fact) continue
+    const key = normalize(fact.text)
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    out.push(fact)
+  }
+  return out
+}
+
+export function extractionPrompt(text: string): string {
+  return [
+    "You maintain long-term memory about the USER for an AI assistant.",
+    "Extract only durable facts worth remembering across sessions: identity, language, preferences, habits, environment, hardware, projects, decisions, constraints.",
+    "Rules:",
+    "- Ignore questions, one-off requests, and anything about the assistant rather than the user.",
+    "- Never output passwords, tokens, API keys, or other secrets.",
+    "- Prefer 0 items over low-value items. Max 3 items.",
+    "- Each item must be one short standalone sentence in the message's language.",
+    "- tags: 1 to 3 lowercase keywords.",
+    "- pinned: true only if the user explicitly asks to always remember it.",
+    'Return ONLY a JSON array, for example [{"text":"...","tags":["..."],"pinned":false}]',
+    "MESSAGE:",
+    '"""',
+    text.slice(0, 4000),
+    '"""',
+  ].join("\n")
+}

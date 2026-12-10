@@ -1,0 +1,36 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "plugins": [
+    {
+      "package": "opencode-memory-local",
+      "options": {
+        // Where memories.json and backups/ live.
+        // Default: <OpenCode data dir>/memory
+        // "dataDir": "~/.local/share/opencode/memory",
+
+        // Markdown notes folder. Every .md file is indexed into memory.
+        // Default: <dataDir>/notes
+        // "notesDir": "~/notes",
+
+        // Budget for the <memory> block injected into the system prompt.
+        // "maxChars": 3000,
+
+        // Budget for the notes title index inside that block.
+        // "noteIndexChars": 600,
+
+        // Daily backups to keep. 0 disables backups.
+        // "backups": 7,
+
+        // Set to false to keep the tools but stop injecting memories.
+        "inject": true,
+
+        // Off by default: background extraction spends an extra model call
+        // (and free-tier quota) after every turn.
+        "autoExtract": false
+
+        // Model used by memory_extract when autoExtract is on.
+        // "extractModel": { "providerID": "opencode", "id": "deepseek-v4.1-flash-free" }
+      }
+    }
+  ]
+}

@@ -1,0 +1,380 @@
+import { afterEach, describe, expect, test } from "bun:test"
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import {
+  buildContextBlock,
+  compactStore,
+  createLayout,
+  doctorText,
+  formatList,
+  looksSecret,
+  mergeInto,
+  normalize,
+  parseFacts,
+  readStore,
+  saveMemory,
+  searchMemories,
+  similarity,
+  statsText,
+  syncNotes,
+  writeStore,
+  type Layout,
+} from "../src/core.ts"
+
+const tempDirs: string[] = []
+
+function layout(): Layout {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "opencode-memory-"))
+  tempDirs.push(dir)
+  return createLayout({ dataDir: dir })
+}
+
+afterEach(() => {
+  for (const dir of tempDirs.splice(0))
+    fs.rmSync(dir, { recursive: true, force: true })
+})
+
+describe("text", () => {
+  test("normalizes Persian/Arabic variants and ZWNJ", () => {
+    expect(normalize("مي‌خوام")).toBe(normalize("میخوام"))
+    expect(normalize("كتاب")).toBe(normalize("کتاب"))
+    expect(normalize("أحمد")).toBe(normalize("احمد"))
+  })
+
+  test("similarity catches paraphrases and rejects unrelated text", () => {
+    const close = similarity(
+      "User prefers Persian replies",
+      "The user prefers concise Persian replies",
+    )
+    expect(close).toBeGreaterThan(0.4)
+    const far = similarity("User prefers Persian replies", "Pi 400 has 4GB RAM")
+    expect(far).toBeLessThan(0.2)
+  })
+})
+
+describe("storage", () => {
+  test("saves and reads a memory back", () => {
+    const l = layout()
+    const store = readStore(l)
+    const saved = saveMemory(l, store, "User's name is Pouya", ["name"], true, {
+      kind: "fact",
+    })
+    expect(saved.merged).toBe(false)
+
+    const reloaded = readStore(l)
+    expect(reloaded.memories).toHaveLength(1)
+    expect(reloaded.memories[0].id).toBe(saved.id)
+    expect(reloaded.memories[0].pinned).toBe(true)
+    expect(reloaded.memories[0].kind).toBe("fact")
+  })
+
+  test("merges near-duplicates instead of duplicating", () => {
+    const l = layout()
+    const store = readStore(l)
+    saveMemory(l, store, "User prefers Persian replies", ["lang"], false)
+    const second = saveMemory(
+      l,
+      readStore(l),
+      "User prefers Persian replies",
+      ["style"],
+      false,
+    )
+    expect(second.merged).toBe(true)
+    const reloaded = readStore(l)
+    expect(reloaded.memories).toHaveLength(1)
+    expect(reloaded.memories[0].tags.sort()).toEqual(["lang", "style"])
+  })
+
+  test("keeps global and project memories separate", () => {
+    const l = layout()
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "project-"))
+    tempDirs.push(dir)
+    const store = readStore(l)
+    saveMemory(l, store, "Uses bun for tests", [], false, { scope: "global" })
+    saveMemory(l, readStore(l), "Uses bun for tests", [], false, {
+      scope: "project",
+      project: dir,
+    })
+    const reloaded = readStore(l)
+    expect(reloaded.memories).toHaveLength(2)
+    expect(reloaded.memories.map((m) => m.scope).sort()).toEqual([
+      "global",
+      "project",
+    ])
+  })
+
+  test("writes atomically and creates a daily backup", () => {
+    const l = layout()
+    writeStore(l, {
+      version: 2,
+      memories: [
+        {
+          id: "mem_1",
+          text: "first",
+          tags: [],
+          pinned: false,
+          scope: "global",
+          kind: "fact",
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ],
+    })
+    writeStore(l, {
+      version: 2,
+      memories: [
+        {
+          id: "mem_1",
+          text: "first",
+          tags: [],
+          pinned: false,
+          scope: "global",
+          kind: "fact",
+          createdAt: 1,
+          updatedAt: 1,
+        },
+        {
+          id: "mem_2",
+          text: "second",
+          tags: [],
+          pinned: false,
+          scope: "global",
+          kind: "fact",
+          createdAt: 2,
+          updatedAt: 2,
+        },
+      ],
+    })
+    const backups = fs.readdirSync(l.backupDir)
+    expect(backups).toHaveLength(1)
+    expect(readStore(l).memories).toHaveLength(2)
+  })
+
+  test("recovers from a corrupt store using the newest backup", () => {
+    const l = layout()
+    writeStore(l, {
+      version: 2,
+      memories: [
+        {
+          id: "mem_1",
+          text: "survivor",
+          tags: [],
+          pinned: false,
+          scope: "global",
+          kind: "fact",
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ],
+    })
+    // Second write snapshots the first one into backups/.
+    writeStore(l, { version: 2, memories: [] })
+    fs.writeFileSync(l.storeFile, "{ not json", "utf8")
+    expect(readStore(l).memories[0]?.text).toBe("survivor")
+  })
+})
+
+describe("search and formatting", () => {
+  test("finds memories by keyword, tag and typo", () => {
+    const l = layout()
+    const store = readStore(l)
+    saveMemory(l, store, "Raspberry Pi 400 runs OpenCode", ["hardware"], false)
+    saveMemory(l, readStore(l), "User speaks Persian", ["language"], false)
+
+    expect(searchMemories(readStore(l), "raspberry")[0].tags).toContain("hardware")
+    expect(searchMemories(readStore(l), "hardwre")[0].tags).toContain("hardware")
+    expect(searchMemories(readStore(l), "persian")[0].tags).toContain("language")
+  })
+
+  test("formats a list and stats", () => {
+    const l = layout()
+    const store = readStore(l)
+    saveMemory(l, store, "Pinned fact", [], true)
+    saveMemory(l, readStore(l), "Normal fact", ["x"], false)
+    const text = formatList(readStore(l).memories)
+    expect(text).toContain("📌")
+    const stats = statsText(readStore(l))
+    expect(stats).toContain("memories: 2")
+    expect(stats).toContain("pinned: 1")
+  })
+})
+
+describe("secret guard", () => {
+  test("refuses obvious credentials", () => {
+    expect(looksSecret("My wifi password is 12345678")).toBe(true)
+    expect(looksSecret("password: hunter2")).toBe(true)
+    expect(looksSecret("api key is sk-abcdefghijklmnopqrstuvwx")).toBe(true)
+    expect(
+      looksSecret("token eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0"),
+    ).toBe(true)
+    expect(looksSecret("postgres://user:secretpass@db.local/app")).toBe(true)
+  })
+
+  test("does not refuse harmless technical sentences", () => {
+    expect(
+      looksSecret("The API key rotation policy is reviewed monthly by the team."),
+    ).toBe(false)
+    expect(looksSecret("the token is refreshed every hour")).toBe(false)
+    expect(looksSecret("User prefers short answers")).toBe(false)
+  })
+})
+
+describe("notes", () => {
+  test("syncs add, update and remove, with stable ids", () => {
+    const l = layout()
+    fs.mkdirSync(l.notesDir, { recursive: true })
+    fs.writeFileSync(path.join(l.notesDir, "machine.md"), "# Machine\nPi 400")
+    fs.writeFileSync(path.join(l.notesDir, "ignore.txt"), "not a note")
+
+    const store = readStore(l)
+    const first = syncNotes(l, store)
+    expect(first).toEqual({ added: 1, updated: 0, removed: 0, total: 1 })
+    const note = readStore(l).memories[0]
+    expect(note.id.startsWith("note_")).toBe(true)
+    expect(note.source).toBe("notes/machine.md")
+    expect(note.scope).toBe("global")
+
+    fs.writeFileSync(path.join(l.notesDir, "machine.md"), "# Machine\nPi 500")
+    const second = syncNotes(l, readStore(l))
+    expect(second.updated).toBe(1)
+    expect(readStore(l).memories[0].id).toBe(note.id)
+    expect(readStore(l).memories[0].text).toContain("Pi 500")
+
+    fs.unlinkSync(path.join(l.notesDir, "machine.md"))
+    const third = syncNotes(l, readStore(l))
+    expect(third.removed).toBe(1)
+    expect(readStore(l).memories).toHaveLength(0)
+  })
+})
+
+describe("context injection", () => {
+  test("includes global and matching project memories only", () => {
+    const l = layout()
+    const projectA = fs.mkdtempSync(path.join(os.tmpdir(), "proj-a-"))
+    const projectB = fs.mkdtempSync(path.join(os.tmpdir(), "proj-b-"))
+    tempDirs.push(projectA, projectB)
+    const store = readStore(l)
+    saveMemory(l, store, "Global fact", [], false)
+    saveMemory(l, readStore(l), "Project A fact", [], false, {
+      scope: "project",
+      project: projectA,
+    })
+    saveMemory(l, readStore(l), "Project B fact", [], false, {
+      scope: "project",
+      project: projectB,
+    })
+
+    const block = buildContextBlock(readStore(l), { projectDir: projectA })
+    expect(block).toContain("Global fact")
+    expect(block).toContain("Project A fact")
+    expect(block).not.toContain("Project B fact")
+  })
+
+  test("respects the character budget", () => {
+    const l = layout()
+    const store = readStore(l)
+    for (let i = 0; i < 20; i++)
+      saveMemory(l, readStore(l), `Memory number ${i} with some padding text`, [], false)
+    const block = buildContextBlock(readStore(l), { maxChars: 200 })
+    expect(block).toBeDefined()
+    const lines = block!.split("\n").filter((line) => line.startsWith("- "))
+    expect(lines.length).toBeLessThan(20)
+    expect(lines.length).toBeGreaterThan(0)
+  })
+
+  test("indexes note titles and can disable the index", () => {
+    const l = layout()
+    fs.mkdirSync(l.notesDir, { recursive: true })
+    fs.writeFileSync(path.join(l.notesDir, "network.md"), "# Network\nDetails")
+    syncNotes(l, readStore(l))
+
+    const withIndex = buildContextBlock(readStore(l), { projectDir: "/tmp" })
+    expect(withIndex).toContain("network")
+    expect(withIndex).toContain("memory_get")
+
+    const withoutIndex = buildContextBlock(readStore(l), {
+      noteIndexChars: 0,
+    })
+    expect(withoutIndex).toBeUndefined()
+  })
+
+  test("returns undefined for an empty store", () => {
+    const l = layout()
+    expect(buildContextBlock(readStore(l))).toBeUndefined()
+  })
+})
+
+describe("maintenance", () => {
+  test("compacts near-duplicates", () => {
+    const l = layout()
+    const base = {
+      tags: [] as string[],
+      pinned: false,
+      scope: "global" as const,
+      kind: "fact" as const,
+      createdAt: 1,
+      updatedAt: 1,
+    }
+    writeStore(l, {
+      version: 2,
+      memories: [
+        { ...base, id: "mem_1", text: "User likes concise answers" },
+        { ...base, id: "mem_2", text: "User likes concise answers" },
+      ],
+    })
+    const result = compactStore(l, readStore(l))
+    expect(result.before).toBe(2)
+    expect(result.after).toBe(1)
+  })
+
+  test("doctor reports problems and a clean store", () => {
+    const l = layout()
+    const clean = doctorText(l, readStore(l))
+    expect(clean).toContain("issues: none")
+
+    const store = readStore(l)
+    saveMemory(l, store, "", [], false)
+    expect(doctorText(l, readStore(l))).toContain("empty memories")
+  })
+
+  test("mergeInto unions tags and pins", () => {
+    const base = {
+      id: "a",
+      text: "x",
+      tags: ["a"],
+      pinned: false,
+      scope: "global" as const,
+      kind: "fact" as const,
+      createdAt: 1,
+      updatedAt: 1,
+    }
+    mergeInto(base, {
+      ...base,
+      id: "b",
+      tags: ["b"],
+      pinned: true,
+      updatedAt: 5,
+    })
+    expect(base.tags.sort()).toEqual(["a", "b"])
+    expect(base.pinned).toBe(true)
+    expect(base.updatedAt).toBe(5)
+  })
+})
+
+describe("extraction parsing", () => {
+  test("parses JSON arrays and drops duplicates", () => {
+    const facts = parseFacts(
+      'noise [{"text":"User is Pouya","tags":["name"],"pinned":true},{"text":"user is pouya"}, "Pi 400"] tail',
+    )
+    expect(facts).toHaveLength(2)
+    expect(facts[0].pinned).toBe(true)
+    expect(facts[0].tags).toEqual(["name"])
+    expect(facts[1].text).toBe("Pi 400")
+  })
+
+  test("returns an empty list for invalid output", () => {
+    expect(parseFacts("I could not find anything")).toEqual([])
+    expect(parseFacts("[not json]")).toEqual([])
+  })
+})

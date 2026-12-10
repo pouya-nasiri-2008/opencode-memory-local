@@ -1,0 +1,52 @@
+{
+  "name": "opencode-memory-local",
+  "version": "1.0.0",
+  "description": "Local-first long-term memory for OpenCode: durable facts, project-scoped memories and a markdown notes knowledge base.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src",
+    "README.md",
+    "README.fa.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "memory",
+    "long-term-memory",
+    "local-first",
+    "ai",
+    "agent",
+    "notes"
+  ],
+  "license": "MIT",
+  "author": "Pouya",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pouya-nasiri-2008/opencode-memory-local.git"
+  },
+  "bugs": {
+    "url": "https://github.com/pouya-nasiri-2008/opencode-memory-local/issues"
+  },
+  "homepage": "https://github.com/pouya-nasiri-2008/opencode-memory-local#readme",
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@opencode/plugin": "latest"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^5.9.0"
+  },
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "bun ./node_modules/typescript/bin/tsc --noEmit",
+    "prepublishOnly": "bun test && bun run typecheck"
+  }
+}

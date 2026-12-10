@@ -1,0 +1,32 @@
+# Changelog
+
+All notable changes to this project are documented here.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
+and the project adheres to [Semantic Versioning](https://semver.org/).
+
+## [1.0.0] - 2026-12-10
+
+### Added
+
+- Local-first long-term memory stored as `memories.json` plus a Markdown notes folder.
+- Automatic injection of memories and note titles into the system prompt.
+- Memory kinds: `fact`, `preference`, `decision`, `lesson`, `state`.
+- Global and project-scoped memories; project memories only appear in their directory.
+- Tools: `memory_save`, `memory_search`, `memory_list`, `memory_get`, `memory_update`,
+  `memory_forget`, `memory_sync`, `memory_doctor`, `memory_stats`, `memory_compact`,
+  `memory_extract`.
+- `/memory` command with `list`, `stats`, `doctor`, `search`, `get`, `pin`, `unpin`,
+  `forget`, `compact`, `sync`, `extract`.
+- Markdown notes knowledge base with stable ids, automatic sync and a title index.
+- Fuzzy keyword search with Persian/Arabic normalization (`ی/ي`, `ک/ك`, ZWNJ, diacritics)
+  and small-typo tolerance.
+- Near-duplicate merging on save (`0.9`) and compaction (`0.85`).
+- Atomic writes (`fsync` + `rename`), daily backups (7 by default) and automatic
+  recovery from the newest valid backup when the store is unreadable.
+- Secret heuristic that refuses passwords, tokens, API keys, JWTs and
+  `user:pass@host` URLs.
+- Configurable `dataDir`, `notesDir`, `maxChars`, `noteIndexChars`, `backups`,
+  `inject`, `autoExtract` and `extractModel`.
+- Cross-platform default data directories (Linux, macOS, Windows).
+- Optional background extraction, off by default to avoid extra model calls.
+- 21 unit tests and TypeScript type checking.

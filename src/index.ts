@@ -1,0 +1,671 @@
+import { Plugin } from "@opencode/plugin"
+import os from "node:os"
+import path from "node:path"
+import {
+  DEFAULT_MAX_CHARS,
+  DEFAULT_NOTE_INDEX_CHARS,
+  MEMORY_KINDS,
+  SECRET_REFUSAL,
+  buildContextBlock,
+  compactStore,
+  createLayout,
+  doctorText,
+  ensureLayout,
+  extractionPrompt,
+  formatList,
+  formatMemory,
+  isNote,
+  looksSecret,
+  noteTitle,
+  parseFacts,
+  readStore,
+  saveMemory,
+  searchMemories,
+  sortedMemories,
+  statsText,
+  syncNotes,
+  writeStore,
+  type Layout,
+  type MemoryKind,
+  type MemoryScope,
+} from "./core.ts"
+
+type ModelRef = { providerID: string; id: string }
+
+type PluginOptions = {
+  dataDir?: string
+  notesDir?: string
+  maxChars?: number
+  noteIndexChars?: number
+  backups?: number
+  inject?: boolean
+  autoExtract?: boolean
+  extractModel?: { providerID?: string; id?: string; modelID?: string }
+}
+
+const NOTES_SYNC_INTERVAL_MS = 15_000
+
+function clamp(value: unknown, min: number, max: number, fallback: number): number {
+  const n = Number(value)
+  if (!Number.isFinite(n)) return fallback
+  return Math.min(Math.max(Math.trunc(n), min), max)
+}
+
+function resolveDir(input: unknown, base: string): string | undefined {
+  if (typeof input !== "string" || !input.trim()) return undefined
+  const expanded = input.trim().replace(/^~(?=$|[\\/])/, os.homedir())
+  return path.isAbsolute(expanded) ? expanded : path.resolve(base, expanded)
+}
+
+function normalizeModel(raw: any): ModelRef | undefined {
+  if (!raw) return undefined
+  if (typeof raw === "string" && raw.includes("/")) {
+    const i = raw.indexOf("/")
+    return { providerID: raw.slice(0, i), id: raw.slice(i + 1) }
+  }
+  const providerID = raw.providerID ?? raw.provider
+  const id = raw.id ?? raw.modelID ?? raw.model
+  if (typeof providerID === "string" && providerID && id)
+    return { providerID, id: String(id) }
+  return undefined
+}
+
+function messageText(message: any): string | undefined {
+  if (typeof message?.text === "string") return message.text
+  const parts = message?.parts ?? message?.content
+  if (Array.isArray(parts)) {
+    const texts = parts
+      .filter((p: any) => p?.type === "text" && typeof p.text === "string")
+      .map((p: any) => p.text as string)
+    if (texts.length > 0) return texts.join("\n")
+  }
+  if (typeof message?.message?.text === "string") return message.message.text
+  return undefined
+}
+
+function isUserMessage(message: any): boolean {
+  const role = message?.role ?? message?.type ?? message?.message?.role
+  return role === "user"
+}
+
+function parseKind(value: unknown): MemoryKind {
+  return MEMORY_KINDS.includes(value as MemoryKind)
+    ? (value as MemoryKind)
+    : "fact"
+}
+
+export default Plugin.define({
+  id: "memory",
+  async setup(ctx) {
+    const options = (ctx.options ?? {}) as PluginOptions
+    const projectDir = String((ctx.location as any)?.directory ?? process.cwd())
+    const layout: Layout = createLayout({
+      dataDir: resolveDir(options.dataDir, projectDir),
+      notesDir: resolveDir(options.notesDir, projectDir),
+      maxBackups: options.backups,
+    })
+    const maxChars = clamp(
+      options.maxChars,
+      500,
+      20_000,
+      DEFAULT_MAX_CHARS,
+    )
+    const noteIndexChars =
+      options.noteIndexChars === 0
+        ? 0
+        : clamp(
+            options.noteIndexChars,
+            200,
+            5_000,
+            DEFAULT_NOTE_INDEX_CHARS,
+          )
+    const inject = options.inject !== false
+    const autoExtract = options.autoExtract === true
+
+    // Index the local markdown notes folder on startup (cheap, no model call).
+    try {
+      ensureLayout(layout)
+      syncNotes(layout, readStore(layout))
+    } catch {}
+
+    let lastNotesSync = 0
+
+    // ---------- optional model extraction ----------
+
+    const resolveExtractModel = async (
+      sessionID?: string,
+    ): Promise<ModelRef | undefined> => {
+      const custom = options.extractModel
+      const fromCustom = normalizeModel(custom)
+      if (fromCustom) return fromCustom
+
+      if (sessionID) {
+        try {
+          const info: any = await ctx.session.get({ sessionID })
+          const fromSession = normalizeModel(info?.model)
+          if (fromSession) return fromSession
+        } catch {}
+      }
+      try {
+        const fromDefault = normalizeModel(await ctx.model.default())
+        if (fromDefault) return fromDefault
+      } catch {}
+      return undefined
+    }
+
+    const extractAndSave = async (input: string, sessionID?: string) => {
+      const clean = input.trim()
+      if (clean.length < 15) return { added: 0, merged: 0, skipped: 0 }
+      const model = await resolveExtractModel(sessionID)
+      if (!model)
+        return {
+          added: 0,
+          merged: 0,
+          skipped: 0,
+          error:
+            "no model available; set options.extractModel in opencode.json",
+        }
+      let raw = ""
+      try {
+        const res = await ctx.experimental.generate.text({
+          model,
+          prompt: extractionPrompt(clean),
+        })
+        raw = String((res as any)?.text ?? "")
+      } catch (err: any) {
+        return {
+          added: 0,
+          merged: 0,
+          skipped: 0,
+          error: String(err?.message ?? err),
+        }
+      }
+
+      const store = readStore(layout)
+      let added = 0
+      let merged = 0
+      let skipped = 0
+      for (const fact of parseFacts(raw)) {
+        const text = fact.text.trim()
+        if (text.length < 5 || text.length > 400 || looksSecret(text)) {
+          skipped++
+          continue
+        }
+        const saved = saveMemory(layout, store, text, fact.tags, fact.pinned)
+        if (saved.merged) merged++
+        else added++
+      }
+      return { added, merged, skipped }
+    }
+
+    const lastUserText = async (sessionID: string) => {
+      try {
+        const messages: any[] = await ctx.session.context({ sessionID })
+        for (let i = messages.length - 1; i >= 0; i--) {
+          const message = messages[i]
+          if (!isUserMessage(message)) continue
+          const text = messageText(message)?.trim()
+          if (text && !text.startsWith("/")) return text
+        }
+      } catch {}
+      return undefined
+    }
+
+    // ---------- tools ----------
+
+    const toolReg = await ctx.tool.transform((editor) => {
+      editor.namespace({
+        name: "memory",
+        description:
+          "Local, persistent long-term memory shared across sessions (facts, preferences, decisions, lessons, notes)",
+      })
+
+      editor.add({
+        name: "save",
+        description:
+          "Save a durable fact, preference, decision or lesson to long-term memory so it persists across sessions. Near-duplicates are merged automatically instead of duplicated. Refuses obvious secrets.",
+        input: {
+          type: "object",
+          properties: {
+            text: {
+              type: "string",
+              description: "The fact to remember, one concise sentence.",
+            },
+            tags: {
+              type: "array",
+              items: { type: "string" },
+              description: "Optional keywords for later retrieval.",
+            },
+            pinned: {
+              type: "boolean",
+              description:
+                "Pin the memory so it is always injected into context, regardless of recency.",
+            },
+            scope: {
+              type: "string",
+              enum: ["global", "project"],
+              description:
+                "global (default) for facts that apply everywhere; project for facts only relevant to the current project directory.",
+            },
+            kind: {
+              type: "string",
+              enum: [...MEMORY_KINDS],
+              description:
+                "kind of memory. Use lesson for things learned while working, decision for choices made.",
+            },
+          },
+          required: ["text"],
+          additionalProperties: false,
+        },
+        execute: async (input: any) => {
+          const text = String(input.text ?? "").trim()
+          if (!text) return { content: "Nothing to save: text was empty." }
+          if (looksSecret(text)) return { content: SECRET_REFUSAL }
+          const tags = Array.isArray(input.tags) ? input.tags.map(String) : []
+          const scope: MemoryScope =
+            input.scope === "project" && projectDir ? "project" : "global"
+          const kind = parseKind(input.kind)
+          const store = readStore(layout)
+          const res = saveMemory(layout, store, text, tags, input.pinned === true, {
+            scope,
+            project: projectDir,
+            kind,
+          })
+          return {
+            content: res.merged
+              ? `Merged into existing memory ${res.id}.`
+              : `Saved memory ${res.id}${scope === "project" ? " (project)" : ""}.`,
+          }
+        },
+      })
+
+      editor.add({
+        name: "search",
+        description:
+          "Search long-term memory by keywords. Handles Persian/Arabic character variants, partial words and small typos.",
+        input: {
+          type: "object",
+          properties: {
+            query: { type: "string" },
+            limit: { type: "integer", minimum: 1, maximum: 50 },
+          },
+          required: ["query"],
+          additionalProperties: false,
+        },
+        execute: async (input: any) => {
+          const query = String(input.query ?? "")
+          const limit = clamp(input.limit, 1, 50, 10)
+          const store = readStore(layout)
+          return { content: formatList(searchMemories(store, query, limit)) }
+        },
+      })
+
+      editor.add({
+        name: "list",
+        description: "List long-term memories, pinned first then most recent.",
+        input: {
+          type: "object",
+          properties: {
+            limit: { type: "integer", minimum: 1, maximum: 200 },
+          },
+          additionalProperties: false,
+        },
+        execute: async (input: any) => {
+          const limit = clamp(input.limit, 1, 200, 50)
+          const store = readStore(layout)
+          return { content: formatList(sortedMemories(store.memories).slice(0, limit)) }
+        },
+      })
+
+      editor.add({
+        name: "update",
+        description:
+          "Edit an existing memory by id: change its text, replace/add tags, pin or unpin it, change its kind or move it between global and project scope.",
+        input: {
+          type: "object",
+          properties: {
+            id: { type: "string" },
+            text: { type: "string" },
+            tags: { type: "array", items: { type: "string" } },
+            pinned: { type: "boolean" },
+            scope: { type: "string", enum: ["global", "project"] },
+            kind: { type: "string", enum: [...MEMORY_KINDS] },
+          },
+          required: ["id"],
+          additionalProperties: false,
+        },
+        execute: async (input: any) => {
+          const id = String(input.id ?? "")
+          const store = readStore(layout)
+          const mem = store.memories.find((m) => m.id === id)
+          if (!mem) return { content: `No memory with id ${id}.` }
+          if (isNote(mem))
+            return {
+              content: `That is a note file (${mem.source}). Edit the file and run memory_sync instead.`,
+            }
+          if (
+            typeof input.text === "string" &&
+            input.text.trim() &&
+            looksSecret(input.text)
+          )
+            return { content: SECRET_REFUSAL }
+
+          if (typeof input.text === "string" && input.text.trim())
+            mem.text = input.text.trim()
+          if (Array.isArray(input.tags))
+            mem.tags = Array.from(new Set(input.tags.map(String)))
+          if (typeof input.pinned === "boolean") mem.pinned = input.pinned
+          if (input.kind !== undefined) mem.kind = parseKind(input.kind)
+          if (input.scope === "global" || input.scope === "project") {
+            mem.scope = input.scope
+            mem.project = input.scope === "project" ? projectDir : undefined
+          }
+          mem.updatedAt = Date.now()
+          writeStore(layout, store)
+          return { content: `Updated memory ${id}.` }
+        },
+      })
+
+      editor.add({
+        name: "forget",
+        description: "Delete a memory by its id.",
+        input: {
+          type: "object",
+          properties: { id: { type: "string" } },
+          required: ["id"],
+          additionalProperties: false,
+        },
+        execute: async (input: any) => {
+          const id = String(input.id ?? "")
+          const store = readStore(layout)
+          const mem = store.memories.find((m) => m.id === id)
+          if (!mem) return { content: `No memory with id ${id}.` }
+          if (isNote(mem))
+            return {
+              content: `That is a note file (${mem.source}). Edit or delete the file, then run memory_sync.`,
+            }
+          store.memories = store.memories.filter((m) => m.id !== id)
+          writeStore(layout, store)
+          return { content: `Forgot memory ${id}.` }
+        },
+      })
+
+      editor.add({
+        name: "get",
+        description:
+          "Read a full memory or note by id. Use this after memory_search when a note looks relevant.",
+        input: {
+          type: "object",
+          properties: { id: { type: "string" } },
+          required: ["id"],
+          additionalProperties: false,
+        },
+        execute: async (input: any) => {
+          const store = readStore(layout)
+          const mem = store.memories.find((m) => m.id === String(input.id ?? ""))
+          if (!mem) return { content: `No memory with id ${input.id}.` }
+          if (isNote(mem)) return { content: `# ${noteTitle(mem)}\n\n${mem.text}` }
+          return { content: formatMemory(mem) }
+        },
+      })
+
+      editor.add({
+        name: "sync",
+        description:
+          "Sync the local markdown notes folder into memory: add new notes, update changed ones, drop deleted ones.",
+        input: { type: "object", properties: {}, additionalProperties: false },
+        execute: async () => {
+          const res = syncNotes(layout, readStore(layout))
+          return {
+            content: `Notes synced: ${res.total} files (${res.added} added, ${res.updated} updated, ${res.removed} removed).`,
+          }
+        },
+      })
+
+      editor.add({
+        name: "doctor",
+        description:
+          "Run local memory health checks: duplicates, missing note files, oversized entries, stale project memories. No model call.",
+        input: { type: "object", properties: {}, additionalProperties: false },
+        execute: async () => ({ content: doctorText(layout, readStore(layout)) }),
+      })
+
+      editor.add({
+        name: "stats",
+        description:
+          "Show memory statistics: count, pinned count, size and most common tags.",
+        input: { type: "object", properties: {}, additionalProperties: false },
+        execute: async () => ({ content: statsText(readStore(layout)) }),
+      })
+
+      editor.add({
+        name: "compact",
+        description:
+          "Merge near-duplicate memories and remove redundancy. Useful after many saves.",
+        input: { type: "object", properties: {}, additionalProperties: false },
+        execute: async () => {
+          const store = readStore(layout)
+          const { before, after } = compactStore(layout, store)
+          return {
+            content: `Compacted: ${before} → ${after} memories (${before - after} merged).`,
+          }
+        },
+      })
+
+      editor.add({
+        name: "extract",
+        description:
+          "Analyze a text (usually the latest user message) with a model and save any durable facts it contains. Uses the session/default model unless extractModel is configured. Spends model tokens.",
+        input: {
+          type: "object",
+          properties: {
+            text: {
+              type: "string",
+              description: "Text to analyze for durable facts.",
+            },
+          },
+          required: ["text"],
+          additionalProperties: false,
+        },
+        execute: async (input: any, context: any) => {
+          const res: any = await extractAndSave(
+            String(input.text ?? ""),
+            context?.sessionID,
+          )
+          if (res.error)
+            return { content: `Extraction unavailable: ${res.error}` }
+          return {
+            content: `Extraction: ${res.added} added, ${res.merged} merged, ${res.skipped} skipped.`,
+          }
+        },
+      })
+    })
+
+    // ---------- context injection ----------
+
+    const hookReg = await ctx.session.hook("context", (event: any) => {
+      try {
+        const now = Date.now()
+        if (now - lastNotesSync > NOTES_SYNC_INTERVAL_MS) {
+          lastNotesSync = now
+          try {
+            syncNotes(layout, readStore(layout))
+          } catch {}
+        }
+        if (!inject) return
+        const store = readStore(layout)
+        const block = buildContextBlock(store, {
+          projectDir,
+          maxChars,
+          noteIndexChars,
+        })
+        if (!block) return
+        if (Array.isArray(event?.system)) {
+          event.system.push({ type: "text", text: block })
+        }
+      } catch {
+        // Never break a model call because memory failed.
+      }
+    })
+
+    // ---------- optional background extraction ----------
+
+    const abort = new AbortController()
+    if (autoExtract) {
+      void (async () => {
+        const processed = new Set<string>()
+        try {
+          for await (const event of ctx.event.subscribe({
+            types: ["session.idle"],
+            signal: abort.signal,
+          })) {
+            if (event.type !== "session.idle") continue
+            const data = (event as any)?.data ?? (event as any)?.properties
+            const sessionID = data?.sessionID
+            if (!sessionID) continue
+            void (async () => {
+              try {
+                const info: any = await ctx.session.get({ sessionID })
+                if (info?.parentID) return // skip subagent sessions
+                const text = await lastUserText(sessionID)
+                if (!text || text.length < 20) return
+                const key =
+                  text.length + ":" + text.slice(0, 80) + ":" + text.slice(-40)
+                if (processed.has(key)) return
+                processed.add(key)
+                if (processed.size > 2000) processed.clear()
+                const res: any = await extractAndSave(text, sessionID)
+                if (!res.error && (res.added || res.merged))
+                  console.log(
+                    `[memory] auto-extracted ${res.added} new, ${res.merged} merged`,
+                  )
+              } catch {}
+            })()
+          }
+        } catch {}
+      })()
+    }
+
+    // ---------- /memory command (no model tokens) ----------
+
+    const commandReg = await ctx.command.transform((editor) => {
+      editor.add({
+        name: "memory",
+        description:
+          "Manage long-term memory: /memory | /memory stats | /memory doctor | /memory search <q> | /memory get <id> | /memory pin <id> | /memory unpin <id> | /memory forget <id> | /memory compact | /memory sync | /memory extract",
+        execute: async ({ sessionID, prompt }: any) => {
+          const raw = String(prompt?.text ?? "").trim()
+          const [verb, ...rest] = raw.split(/\s+/).filter(Boolean)
+          const arg = rest.join(" ").trim()
+          let out = ""
+          try {
+            const store = readStore(layout)
+            switch ((verb ?? "").toLowerCase()) {
+              case "":
+              case "list": {
+                out =
+                  formatList(sortedMemories(store.memories)) +
+                  "\n\n" +
+                  statsText(store)
+                break
+              }
+              case "stats":
+                out = statsText(store)
+                break
+              case "search":
+                out = arg
+                  ? formatList(searchMemories(store, arg, 20))
+                  : "Usage: /memory search <query>"
+                break
+              case "pin":
+              case "unpin": {
+                const mem = store.memories.find((m) => m.id === arg)
+                if (!mem) {
+                  out = `No memory with id ${arg}.`
+                  break
+                }
+                mem.pinned = verb.toLowerCase() === "pin"
+                mem.updatedAt = Date.now()
+                writeStore(layout, store)
+                out = `${mem.pinned ? "Pinned" : "Unpinned"} ${mem.id}.`
+                break
+              }
+              case "forget": {
+                const mem = store.memories.find((m) => m.id === arg)
+                if (!mem) {
+                  out = `No memory with id ${arg}.`
+                  break
+                }
+                if (isNote(mem)) {
+                  out = `That is a note file (${mem.source}). Edit or delete the file, then /memory sync.`
+                  break
+                }
+                store.memories = store.memories.filter((m) => m.id !== arg)
+                writeStore(layout, store)
+                out = `Forgot memory ${arg}.`
+                break
+              }
+              case "compact": {
+                const { before, after } = compactStore(layout, store)
+                out = `Compacted: ${before} → ${after} memories (${before - after} merged).`
+                break
+              }
+              case "sync": {
+                const res = syncNotes(layout, store)
+                out = `Notes synced: ${res.total} files (${res.added} added, ${res.updated} updated, ${res.removed} removed).`
+                break
+              }
+              case "doctor":
+                out = doctorText(layout, store)
+                break
+              case "get": {
+                const mem = store.memories.find((m) => m.id === arg)
+                if (!mem) {
+                  out = `No memory with id ${arg}.`
+                  break
+                }
+                out = isNote(mem)
+                  ? `# ${noteTitle(mem)}\n\n${mem.text}`
+                  : formatMemory(mem)
+                break
+              }
+              case "extract": {
+                const text = await lastUserText(sessionID)
+                if (!text) {
+                  out = "No user message found."
+                  break
+                }
+                const res: any = await extractAndSave(text, sessionID)
+                out = res.error
+                  ? `Extraction unavailable: ${res.error}`
+                  : `Extraction: ${res.added} added, ${res.merged} merged, ${res.skipped} skipped.`
+                break
+              }
+              default:
+                out =
+                  "Usage: /memory | /memory stats | /memory doctor | /memory search <q> | /memory get <id> | /memory pin <id> | /memory unpin <id> | /memory forget <id> | /memory compact | /memory sync | /memory extract"
+            }
+          } catch (err) {
+            out = `Memory command failed: ${String(err)}`
+          }
+          await ctx.session.synthetic({ sessionID, text: out })
+        },
+      })
+    })
+
+    return async () => {
+      try {
+        abort.abort()
+      } catch {}
+      try {
+        await (commandReg as any)?.dispose?.()
+      } catch {}
+      try {
+        await (hookReg as any)?.dispose?.()
+      } catch {}
+      try {
+        await (toolReg as any)?.dispose?.()
+      } catch {}
+    }
+  },
+})
