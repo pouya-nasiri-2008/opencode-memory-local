@@ -10,6 +10,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 - Redesigned every README with a centered header, badges, language switcher and a
   plain-language structure.
+- Rewrote the Sorani and Kurmanji READMEs in more natural, conversational Kurdish
+  with a short summary at the top.
 
 ### Added
 

@@ -2,9 +2,9 @@
 
 # 🧠 opencode-memory-local
 
-**Bîrgeha demdirêj a bi tevahî herêmî ji bo OpenCode — alîkarê te di dawiyê de tu bi bîr tîne.**
+**Bîrgeheke demdirêj ji bo OpenCode — bi tevahî li ser amûra te.**
 
-Her tişt di pelên sade de li ser kompûtera te. Bê ewr, bê şopandin, bê bangên zêde yên modelê.
+Alîkarê te êdî tiştên girîng ji bîr nake: navê te, karê te, biryarên te û wan dersên ku te fêr bûyî.
 
 [![CI](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml/badge.svg)](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pouya-nasiri-2008/opencode-memory-local?color=success)](https://github.com/pouya-nasiri-2008/opencode-memory-local/releases)
@@ -17,29 +17,33 @@ Her tişt di pelên sade de li ser kompûtera te. Bê ewr, bê şopandin, bê ba
 
 ---
 
-## ✨ Ev çi ye?
+> **Bi kurtî:** ev pêvekek e ji bo OpenCode ku tiştên girîng tîne bîra te û di her sohbeta nû de wan vedigerîne. Hemû agahdarî li ser kompûtera te dimînin — ne ewr, ne şopandin.
 
-OpenCode gava gotûbêjek diqede, her tiştî ji bîr dike. Ev pêvekê **bîrgeheke demdirêj** dide wê:
+## Ev ji bo çi ye?
 
-- **Rastî, tercîh, biryar û dersên** te bi bîr tîne.
-- **Hûrgiliyên projeyê** tenê di peldanka wê projeyê de nîşan dide.
-- Peldankeke **nîşeyên Markdown** diparêze ku tu bi xwe dikarî bixwînî û biguherînî.
-- Bîranînên têkildar **bi xweber** li her gotûbêja nû zêde dike.
+OpenCode gava sohbetek xilas dibe, her tiştî ji bîr dike. Ev pêvek wê dike ku:
+
+- tiştên girîng ji bîr neke — nav, kar, tercîh, biryar û wan dersên ku te fêr bûyî.
+- agahdariya projeyekê tenê di nav wê peldankê de nîşan bide.
+- peldankeke nîşeyan biparêze ku tu bi xwe dikarî bixwînî û biguherînî.
+- di her sohbeta nû de, tiştên pêwîst bi xweber bîne bîra te.
+
+Wek mînak:
 
 ```text
-Tu:   Bîr bike ku ez bi Docker belav dikim û bersivên kurt tercîh dikim.
-AI:   Tomar bû. ✔
+Tu:  Bîr bike ku ez bi Docker belav dikim û bersivên kurt dixwazim.
+AI:  Tomar bû ✔
 
-— sibê, gotûbêja nû —
+— sibê, sohbeta nû —
 
-AI:   (berê dizane: Docker, bersivên kurt)
+AI:  (berê dizane: Docker, bersivên kurt)
 ```
 
-Her tişt **li ser amûra te** û di du tiştên sade de tê tomar kirin: pelê JSON û peldanka pelên `.md`.
+Her tişt li ser amûra te ye û tenê di du tiştan de tê parastin: pelek JSON û pelên `.md`.
 
-> 💡 Pêvek tenê «amûr» e. Bîranînên te yên te ne — tu carî ji kompûtera te dernakevin û li GitHub nayên barkirin.
+> 💡 Pêvek tenê amûr e. Bîranînên te yên te ne — tu carî ji kompûtera te dernakevin û li GitHub nayên barkirin.
 
-## 🚀 Sazkirin
+## Tu çawa saz dikî?
 
 ### Rêya herî hêsan (GitHub)
 
@@ -53,7 +57,7 @@ opencode plugin add github:pouya-nasiri-2008/opencode-memory-local
 opencode plugin add opencode-memory-local
 ```
 
-> 📦 Weşana npm li rê ye. Sazkirina ji GitHub îro dixebite.
+> 📦 Weşana npm li rê ye. Niha sazkirina ji GitHub dixebite.
 
 ### Bi destan
 
@@ -82,16 +86,16 @@ Bi mîhengan:
 }
 ```
 
-OpenCode pêvekan bi xwe ji nû ve bar dike. `/reload` barê tam dike.
+OpenCode pêvekan bi xwe nû dike. `/reload` her tiştî ji nû ve bar dike.
 
-**Pêdivî:** OpenCode **V2** li ser Linux, macOS an Windows. Her ew qas.
+**Pêwîstî:** tenê OpenCode **V2**, li ser Linux, macOS an Windows.
 
-## ⚡ Destpêka bilez
+## Zû dest pê bike
 
-1. Pêvekê saz bike û gotûbêjek veke.
-2. Tiştekî hêja bibêje: «Bîr bike ku ez bi Docker belav dikim û bersivên kurt tercîh dikim.»
-3. Alîkar tomar dike. Di danişîna bê de berê dizane.
-4. `/memory` bikar bîne da ku her tiştî bibînî.
+1. Pêvekê saz bike û sohbetekê veke.
+2. Tiştekî girîng bibêje: «Bîr bike ku ez bi Docker belav dikim û bersivên kurt dixwazim.»
+3. Alîkar tomar dike û di sohbeta bê de berê dizane.
+4. `/memory` binivîse da ku her tiştê tomarkirî bibînî.
 
 Tu dikarî bi destan jî nîşe zêde bikî:
 
@@ -101,72 +105,72 @@ printf '# Tora min\n- NAS li 192.168.1.20\n- VPN bi WireGuard\n' \
   > ~/.local/share/opencode/memory/notes/network.md
 ```
 
-Paşê `/memory sync` bike.
+Paşê `/memory sync` binivîse.
 
-## 🗂 Çi tê tomar kirin?
+## Çi tê bîra wê?
 
 | Cure | Nimûne | Kengî bikar bîne |
 | --- | --- | --- |
 | `fact` | «Herêma demjimêrê ya Pouya Asia/Tehran e» | Agahdariya sabit |
-| `preference` | «Bersivên kurt ên farisî tercîh dike» | Tercih û şêwe |
-| `decision` | «Di vê repo de pnpm, ne npm» | Hilbijartinên mayînde |
-| `lesson` | «Servera pêşvebirinê li ser Pi `--host 0.0.0.0` hewce dike» | Dersên hatine fêrkirin |
-| `state` | «Niha modûla nasnameyê tê guhertin» | Rewşa demkî |
+| `preference` | «Bersivên kurt ên farisî dixwaze» | Tercîh û şêwe |
+| `decision` | «Di vê repo de pnpm, ne npm» | Biryareke mayînde |
+| `lesson` | «Servera pêşvebirinê li ser Pi `--host 0.0.0.0` hewce dike» | Derseke fêrbûyî |
+| `state` | «Niha modûla nasnameyê tê guhertin» | Rewşeke demkî |
 
-Her bîranîn dikare **global** (hemû proje) an **project** (tenê peldankek) be.
+Her bîranîn dikare **global** be (ji bo hemû projeyan) an **project** (tenê ji bo projeyekê).
 
-## 🛠 Amûrên alîkar
+## Amûr
 
-Pêvek navspaceya `memory` tomar dike. Model wan wek `memory_*` dibînin; di Code Mode de wek `tools.save`, `tools.search` û hwd.
+Pêvek navek taybet bi navê `memory` tomar dike. Model wan wek `memory_*` dibînin; di Code Mode de wek `tools.save`, `tools.search` û hwd.
 
-| Amûr | Kar |
+| Amûr | Karê wê |
 | --- | --- |
-| `memory_save` | Tomarkirina rastî/tercîh/biryar/ders |
-| `memory_search` | Lêgerîna bi peyva sereke, bi toleransa şaşiyên nivîsê |
+| `memory_save` | Rastî, tercîh, biryar an dersê tomar dike |
+| `memory_search` | Bi peyva sereke lê digere, şaşiyên nivîsê jî dihewîne |
 | `memory_list` | Lîsteya bîranînan: pêşî yên pinbûyî |
-| `memory_get` | Xwendina bîranînek an nîşeyekê bi tevahî |
-| `memory_update` | Guherandina nivîs/tag, pin, cure |
-| `memory_forget` | Jêbirina bîranînekê bi ID |
-| `memory_sync` | Ji nû ve îndekskirina nîşeyan |
-| `memory_doctor` | Kontrola tenduristiyê ya herêmî |
+| `memory_get` | Bîranînek an nîşeyekê bi tevahî dixwîne |
+| `memory_update` | Nivîs, tag, cure an pin diguhere |
+| `memory_forget` | Bîranînekê bi nasnameyê jê dibe |
+| `memory_sync` | Nîşeyan ji nû ve îndeks dike |
+| `memory_doctor` | Kontrola tenduristiyê: dubare, pelên winda |
 | `memory_stats` | Hejmar, mezinahî û tag |
-| `memory_compact` | Yekkirina bîranînên nêzî hev |
-| `memory_extract` | Derxistina rastiyan bi modelê (tokens, bijarte) |
+| `memory_compact` | Bîranînên nêzî hev yek dike |
+| `memory_extract` | Bi modelê rastiyan derdixe (tokens, bijarte) |
 
-## 💬 Fermana `/memory`
+## Fermana `/memory`
 
-`/memory` **tu tokenên modelê xerc nake** — tenê peyamekê nîşan dide.
+`/memory` tu tokenên modelê xerc nake — tenê peyamekê nîşan dide.
 
 ```text
-/memory                 hemû + statîstîk
+/memory                 hemû tişt + statîstîk
 /memory stats           hejmar û tagên sereke
 /memory doctor          kontrola tenduristiyê
 /memory search <peyv>   lêgerîn
-/memory get <ID>        xwendina bîranînek/nîşeyek
-/memory pin <ID>        her tim were zêdekirin
-/memory unpin <ID>      neyê zêdekirin
-/memory forget <ID>     jêbirin (ji bo nîşeyê pelê biguherîne)
-/memory compact         yekkirina nêzîkan
-/memory sync            îndeksa nû ya nîşeyan
-/memory extract         derxistin ji peyama dawî (tokens)
+/memory get <nasname>   xwendina bîranînek/nîşeyek
+/memory pin <nasname>   her tim were zêdekirin
+/memory unpin <nasname> êdî neyê zêdekirin
+/memory forget <nasname> jêbirin (ji bo nîşeyê, pelê biguhere)
+/memory compact         yên nêzî hev yek bike
+/memory sync            nîşeyan nû bike
+/memory extract         ji peyama dawî derxe (tokens)
 ```
 
-## ⚙️ Mîheng
+## Mîheng
 
-Hemû vebijark bijarte ne û xwerû ewle ne.
+Hemû mîheng bijarte ne û xwerû ewle ne.
 
-| Vebijark | Xwerû | Wate |
+| Mîheng | Xwerû | Wate |
 | --- | --- | --- |
-| `dataDir` | peldanka daneya OpenCode + `/memory` | Cihê `memories.json` û `backups/` |
-| `notesDir` | `<dataDir>/notes` | Peldanka nîşeyên Markdown |
-| `maxChars` | `3000` | Sînorê mezinahiya lîsteya zêdekirî |
-| `noteIndexChars` | `600` | Sînorê îndeksa sernavên nîşeyan |
+| `dataDir` | pela daneya OpenCode + `/memory` | Cihê `memories.json` û `backups/` |
+| `notesDir` | `<dataDir>/notes` | Peldanka nîşeyan |
+| `maxChars` | `3000` | Mezinahiya lîsteya zêdekirî |
+| `noteIndexChars` | `600` | Mezinahiya lîsteya sernavên nîşeyan |
 | `backups` | `7` | Hejmara backupên rojane |
-| `inject` | `true` | `false` = amûr dimînin lê zêde nabe |
-| `autoExtract` | `false` | Derxistina xweber piştî her dorê (banga zêde) |
-| `extractModel` | modela heyî | Model ji bo `memory_extract` / `autoExtract` |
+| `inject` | `true` | `false` = amûr dimînin lê tiştek nayê zêdekirin |
+| `autoExtract` | `false` | Piştî her dorê bi xweber derdixe (bangeke zêde) |
+| `extractModel` | modela niha | Model ji bo `memory_extract` / `autoExtract` |
 
-## 📍 Dane li ku ne?
+## Daneyên min li ku ne?
 
 | Pergal | Rê |
 | --- | --- |
@@ -179,40 +183,40 @@ Di hundir de:
 ```text
 memory/
 ├── memories.json   ← hemû bîranîn
-├── notes/          ← nîşeyên te yên Markdown
+├── notes/          ← nîşeyên te
 └── backups/        ← rojane yek backup
 ```
 
-## 🗒 Nîşe = wîkiya te ya kesane
+## Nîşe = wîkiya te
 
 - Pelên `.md` bixe nav `notes/` (an `memory_sync` bike).
-- Her pel dibe nîşeyek; **navê pelê sernav e**.
-- Tenê **sernav** têne zêdekirin. Nivîsa tam tenê dema hewce be tê xwendin.
-- Nîşeyê biguherîne û `/memory sync` bike. ID sabit in (`note_…`).
+- Her pel dibe yek nîşe; **navê pelê sernav e**.
+- Tenê **sernav** têne zêdekirin. Nivîsa tam tenê dema pêwîst be tê xwendin.
+- Nîşeyê biguhere û `/memory sync` binivîse. Nasname sabit in (`note_…`).
 
-## 🔒 Nepenîtî û ewlehî
+## Nepenîtî û ewlehî
 
-- **100% herêmî.** Tiştek nayê barkirin. Ne hesab, ne ewr, ne statîstîk.
-- **Bê banga zêde ya modelê** bi xwerû (`autoExtract` girtî ye).
-- **Nivîsîna ewle.** Pela demkî + `fsync` + `rename`, backupên rojane û sererastkirina xweber.
+- **Her tişt li ser amûra te ye.** Tiştek nayê barkirin: ne hesab, ne ewr, ne statîstîk.
+- **Tu banga zêde ya modelê tune** bi xwerû (`autoExtract` girtî ye).
+- **Nivîsîn ewle ye.** Peleke demkî + `fsync` + `rename`, bi backupên rojane û sererastkirina xweber.
 - **Parêzvanê nehniyan.** Tiştên mîna şîfre, kilîda API, JWT an lînka `user:pass@host` nayê tomarkirin.
 - **Backup JSON ên sade ne.** Heke bîranîneke hesas jê birî, backupan jî jê bibe.
 
-## ❓ Pirsên gelemperî
+## Pirsên gelemperî
 
-**Bê înternet dixebite?** Erê. Her tişt herêmî ye.
+**Bê înternet dixebite?** Erê, her tişt li ser amûra te ye.
 
-**Gotûbêjan hêdî dike?** Na. Tenê blokeke nivîsa biçûk zêde dike.
+**OpenCode hêdî dike?** Na, tenê nivîseke biçûk zêde dike.
 
-**Bi her modelê re dixebite?** Erê, serbixwe ye.
+**Bi hemû modelan re dixebite?** Erê, bi ti modelê ve girêdayî nîne.
 
-**Gotûbêyên din dizane?** Na. Tenê ya ku hatiye tomar kirin dizane.
+**Sohbetên min ên din dizane?** Na, tenê ya ku hatiye tomarkirin dizane.
 
-**Çawa backup bigirim an biguhêzim?** Hemû peldanka `memory/` kopî bike.
+**Ez çawa backup bigirim an biguhêzim?** Hemû peldanka `memory/` kopî bike.
 
-**Çawa ji sifrê dest pê bikim?** `memories.json` û `notes/` jê bibe, OpenCode ji nû ve dest pê bike.
+**Ez çawa ji sifrê dest pê bikim?** `memories.json` û `notes/` jê bibe, paşê OpenCode ji nû ve veke.
 
-## 🧑‍💻 Pêşvebirin
+## Ji bo pêşvebiran
 
 ```sh
 bun install
@@ -226,7 +230,7 @@ bun run typecheck
 
 Binêre [CONTRIBUTING.md](CONTRIBUTING.md) û [RELEASE.md](RELEASE.md).
 
-## 📄 Lîsans
+## Lîsans
 
 [MIT](LICENSE) © Pouya
 
