@@ -11,7 +11,7 @@ Plain files on your computer. No cloud. No telemetry. No extra model calls.
 [![Tests](https://img.shields.io/badge/tests-21%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-[English](README.md) · [فارسی](README.fa.md) · [کوردیی سۆرانی](README.ckb.md) · [Kurdî](README.kmr.md) · [Հայերեն](README.hy.md) · [Ελληνικά](README.el.md)
+[English](README.md) · [کوردیی سۆرانی](README.ckb.md) · [Kurdî](README.kmr.md) · [Հայերեն](README.hy.md) · [Ελληνικά](README.el.md)
 
 </div>
 

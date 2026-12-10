@@ -10,7 +10,7 @@ Maintainer notes for publishing `opencode-memory-local`.
    ./scripts/set-repo.sh <github-username>
    ```
 
-   This replaces `YOUR_GITHUB_USER` in `package.json`, `README.md` and `README.fa.md`.
+   This replaces `YOUR_GITHUB_USER` in `package.json` and `README.md`.
 
 2. Create an empty repository named `opencode-memory-local` on GitHub (public),
    then push:

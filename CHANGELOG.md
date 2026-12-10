@@ -16,6 +16,10 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 - README translations: Sorani Kurdish (`README.ckb.md`), Kurmanji Kurdish
   (`README.kmr.md`), Armenian (`README.hy.md`) and Greek (`README.el.md`).
 
+### Removed
+
+- The Persian README (`README.fa.md`) and its language-switcher entry.
+
 ## [1.0.0] - 2026-12-10
 
 ### Added
