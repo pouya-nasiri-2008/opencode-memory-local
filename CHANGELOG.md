@@ -4,6 +4,18 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- Redesigned every README with a centered header, badges, language switcher and a
+  plain-language structure.
+
+### Added
+
+- README translations: Sorani Kurdish (`README.ckb.md`), Kurmanji Kurdish
+  (`README.kmr.md`), Armenian (`README.hy.md`) and Greek (`README.el.md`).
+
 ## [1.0.0] - 2026-12-10
 
 ### Added

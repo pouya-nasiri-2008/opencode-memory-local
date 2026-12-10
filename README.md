@@ -1,35 +1,50 @@
-# opencode-memory-local
+<div align="center">
 
-Local-first long-term memory for [OpenCode](https://opencode.ai): durable facts, preferences, decisions,
-lessons, project-scoped memories and a Markdown notes knowledge base — stored as plain files on your
-machine and injected into new sessions automatically.
+# 🧠 opencode-memory-local
 
-- **No cloud, no embeddings, no per-turn model calls.** Memory is a JSON file plus a folder of Markdown notes.
-- **Survives every new chat.** Relevant memories are injected into the system prompt before each model call.
-- **Project-aware.** Mark a memory as `project` and it only appears in that directory.
-- **Notes as a knowledge base.** Drop `.md` files in a folder; only their titles are injected, full text is
-  read on demand — cheap for your context window.
-- **Safe by default.** Atomic writes, daily backups, duplicate merging and a heuristic that refuses to
-  store obvious passwords, tokens and keys.
-- **Optional model extraction.** Off by default; enable it if you want the plugin to decide what to remember.
+**Local-first long-term memory for OpenCode — your assistant finally remembers you.**
 
-## Requirements
+Plain files on your computer. No cloud. No telemetry. No extra model calls.
 
-- OpenCode **V2** (`opencode --version`).
-- Any OS that runs OpenCode (Linux, macOS, Windows).
+[![CI](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml/badge.svg)](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/pouya-nasiri-2008/opencode-memory-local?color=success)](https://github.com/pouya-nasiri-2008/opencode-memory-local/releases)
+[![Tests](https://img.shields.io/badge/tests-21%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-## Install
+[English](README.md) · [فارسی](README.fa.md) · [کوردیی سۆرانی](README.ckb.md) · [Kurdî](README.kmr.md) · [Հայերեն](README.hy.md) · [Ελληνικά](README.el.md)
 
-### From GitHub
+</div>
+
+---
+
+## ✨ What is this?
+
+OpenCode forgets everything when a chat ends. This plugin gives it a **long-term memory**:
+
+- It remembers **facts, preferences, decisions and lessons** about you.
+- It remembers **project details** only in that project's folder.
+- It keeps a **Markdown notes** folder you can read and edit yourself.
+- It puts the relevant memories into each new chat **automatically**.
+
+```text
+You:  Remember that I use Docker for deploys and prefer short answers.
+AI:   Saved. ✔
+
+— next day, new chat —
+
+AI:   (already knows: Docker deploys, short answers)
+```
+
+Everything is stored **on your machine** in two simple things: one JSON file and a folder of `.md` files.
+
+> 💡 The plugin is the tool. Your memories are yours — they never leave your computer and are never uploaded to GitHub.
+
+## 🚀 Install
+
+### The easy way (GitHub)
 
 ```sh
 opencode plugin add github:pouya-nasiri-2008/opencode-memory-local
-```
-
-Pin a branch or commit if you prefer:
-
-```sh
-opencode plugin add github:pouya-nasiri-2008/opencode-memory-local#main
 ```
 
 ### From npm
@@ -38,7 +53,11 @@ opencode plugin add github:pouya-nasiri-2008/opencode-memory-local#main
 opencode plugin add opencode-memory-local
 ```
 
-### Manual config
+> 📦 npm publishing is coming. GitHub install works today.
+
+### Manual (any method)
+
+Add the plugin to your OpenCode config:
 
 ```jsonc title="~/.config/opencode/opencode.jsonc"
 {
@@ -63,33 +82,18 @@ With options:
 }
 ```
 
-### From a local checkout
+OpenCode reloads plugins on its own. `/reload` forces a full reload.
 
-```sh
-git clone https://github.com/pouya-nasiri-2008/opencode-memory-local
-cd opencode-memory-local
-bun install   # or: npm install
-```
+**Requirements:** OpenCode **V2** on Linux, macOS or Windows. That's it.
 
-```jsonc
-{
-  "plugins": ["/absolute/path/to/opencode-memory-local"]
-}
-```
-
-Local paths are not dependency-managed by OpenCode, so install the package's dependencies once yourself.
-Git and npm installs do this automatically.
-
-OpenCode reloads plugins automatically. `/reload` forces a full reload.
-
-## Quick start
+## ⚡ Quick start
 
 1. Install the plugin and start a chat.
-2. Say something durable: _"Remember that I deploy with Docker and hate long answers."_
-3. The agent calls `memory_save`. On the next session the fact is already in context.
-4. Run `/memory` to inspect what is stored.
+2. Tell it something worth remembering: *"Remember that I deploy with Docker and hate long answers."*
+3. The assistant saves it. Next session it is already there.
+4. Run `/memory` to see everything you have stored.
 
-You can also write notes directly:
+You can also add notes by hand:
 
 ```sh
 mkdir -p ~/.local/share/opencode/memory/notes
@@ -97,30 +101,41 @@ printf '# My network\n- NAS at 192.168.1.20\n- VPN uses WireGuard\n' \
   > ~/.local/share/opencode/memory/notes/network.md
 ```
 
-Then run `/memory sync` (or wait — the plugin syncs on startup and before model calls).
+Then run `/memory sync` (the plugin also syncs on startup).
 
-## Tools
+## 🗂 What can be remembered?
 
-The plugin registers a `memory` namespace. Models see these as `memory_*`; Code Mode exposes them as
-`tools.save`, `tools.search`, and so on.
+| Kind | Example | When to use it |
+| --- | --- | --- |
+| `fact` | "Pouya's timezone is Asia/Tehran" | Stable information |
+| `preference` | "Prefers short answers in Persian" | How you like things |
+| `decision` | "Use pnpm, not npm, in this repo" | Choices that should stick |
+| `lesson` | "The dev server needs `--host 0.0.0.0` on the Pi" | Things learned the hard way |
+| `state` | "Currently migrating the auth module" | Temporary context |
+
+Each memory can be **global** (all projects) or **project** (only one folder).
+
+## 🛠 Tools the assistant can use
+
+The plugin registers a `memory` namespace. Models see `memory_*`; Code Mode sees `tools.save`, `tools.search`, and so on.
 
 | Tool | What it does |
 | --- | --- |
-| `memory_save` | Save a fact/preference/decision/lesson. Near-duplicates are merged. Refuses secrets. |
-| `memory_search` | Keyword search with typo tolerance (works with Persian/Arabic variants too). |
-| `memory_list` | List memories, pinned first, then most recent. |
-| `memory_get` | Read a full memory or the whole content of a note. |
-| `memory_update` | Edit text/tags, pin, change kind or move between global and project scope. |
-| `memory_forget` | Delete a memory by id. |
-| `memory_sync` | Re-index the notes folder. |
-| `memory_doctor` | Local health checks: duplicates, missing note files, oversized entries, stale projects. |
-| `memory_stats` | Counts, size, tags. |
-| `memory_compact` | Merge near-duplicates. |
-| `memory_extract` | Ask a model to extract durable facts from a text. Spends tokens; opt-in. |
+| `memory_save` | Save a fact, preference, decision or lesson (near-duplicates are merged) |
+| `memory_search` | Search by keyword, tolerates typos and Persian/Arabic spelling variants |
+| `memory_list` | List memories: pinned first, then newest |
+| `memory_get` | Read a full memory or a whole note |
+| `memory_update` | Edit text/tags, pin, change kind, move global ↔ project |
+| `memory_forget` | Delete a memory by id |
+| `memory_sync` | Re-index the notes folder |
+| `memory_doctor` | Local health checks: duplicates, missing files, oversized entries |
+| `memory_stats` | Counts, size and tags |
+| `memory_compact` | Merge near-duplicates |
+| `memory_extract` | Ask a model to extract facts (uses tokens, opt-in) |
 
-## Commands
+## 💬 The `/memory` command
 
-`/memory` never spends model tokens — it renders a synthetic message.
+`/memory` costs **no model tokens** — it just prints a message.
 
 ```text
 /memory                 list everything + stats
@@ -130,57 +145,28 @@ The plugin registers a `memory` namespace. Models see these as `memory_*`; Code 
 /memory get <id>        read one memory / note
 /memory pin <id>        always inject this memory
 /memory unpin <id>      stop pinning
-/memory forget <id>     delete a memory (notes: edit the file instead)
+/memory forget <id>     delete a memory (for notes, edit the file)
 /memory compact         merge near-duplicates
 /memory sync            re-index notes
-/memory extract         extract facts from the latest message (spends tokens)
+/memory extract         extract facts from the latest message (uses tokens)
 ```
 
-## How it works
+## ⚙️ Configuration
 
-At every model call the plugin appends a small block to the system prompt:
+All options are optional. Defaults are safe.
 
-```xml
-<memory>
-Durable memory about the user, their environment and lessons learned...
-- 📌 User's name is Pouya [name, identity]
-- ⚙ Editing plugin files triggers a reload [opencode, plugin]
-- The workspace is /home/me/app [project] [workspace]
-Notes available (find with memory_search, read with memory_get): network, deploy
-When you learn a new durable fact ... save it with memory_save ...
-</memory>
-```
-
-- Pinned memories come first, then most recently updated ones.
-- `maxChars` caps the memory list; `noteIndexChars` caps the notes index.
-- Only note **titles** are injected. The full body is read with `memory_get` when it matters.
-- Project memories are injected only when `ctx.location.directory` matches their saved project.
-
-Writes use a temp file, `fsync` and `rename`, so a crash cannot leave a half-written store. The previous
-version is copied to `backups/` once a day (last 7 by default).
-
-## Notes knowledge base
-
-- Location: `<dataDir>/notes` (default `~/.local/share/opencode/memory/notes`), configurable via `notesDir`.
-- Every `*.md` file becomes one memory whose title is the filename.
-- New, changed and deleted files are detected. Notes have stable ids (`note_...`).
-- Notes are not injected in full — that keeps context small even with large notes.
-- Notes cannot be edited with `memory_update`/`memory_forget`; edit the file, then `/memory sync`.
-
-## Configuration
-
-| Option | Default | Description |
+| Option | Default | Meaning |
 | --- | --- | --- |
-| `dataDir` | OpenCode data dir + `/memory` | Where `memories.json` and `backups/` live. `~` is expanded. |
-| `notesDir` | `<dataDir>/notes` | Markdown knowledge base folder. |
-| `maxChars` | `3000` | Budget for the injected memory list. |
-| `noteIndexChars` | `600` | Budget for the notes title index. `0` disables it. |
+| `dataDir` | OpenCode data dir + `/memory` | Where `memories.json` and `backups/` live. `~` works. |
+| `notesDir` | `<dataDir>/notes` | Your Markdown notes folder. |
+| `maxChars` | `3000` | Size budget for the injected memory list. |
+| `noteIndexChars` | `600` | Size budget for the notes title index. `0` disables it. |
 | `backups` | `7` | Daily backups to keep. `0` disables backups. |
 | `inject` | `true` | Set `false` to keep the tools but stop injecting memories. |
-| `autoExtract` | `false` | Run model extraction after every turn (extra model call/tokens). |
-| `extractModel` | session/default model | Model used by `memory_extract` / `autoExtract`. |
+| `autoExtract` | `false` | Extract facts automatically after every turn (extra model call). |
+| `extractModel` | current model | Model used by `memory_extract` / `autoExtract`. |
 
-Default data locations:
+## 📍 Where is my data?
 
 | OS | Path |
 | --- | --- |
@@ -188,45 +174,45 @@ Default data locations:
 | macOS | `~/Library/Application Support/opencode/memory` |
 | Windows | `%LOCALAPPDATA%\opencode\memory` |
 
-Existing installations of the original plugin keep working: the default path is unchanged.
+Inside you will find:
 
-## Privacy
+```text
+memory/
+├── memories.json   ← all memories
+├── notes/          ← your Markdown notes
+└── backups/        ← one backup per day
+```
 
-- Everything stays in local files under `dataDir`.
-- The plugin never sends memory to a provider on its own. Memories become part of the prompt only when
-  that session talks to a model, exactly like the rest of your context.
-- `memory_save`/`memory_update` refuse strings that look like credentials (password with a value, API
-  keys, JWTs, `user:pass@host` URLs). This is a heuristic, not a guarantee — don't paste secrets.
-- `autoExtract` is off by default because it adds a model call after every turn.
-- Backups are plain JSON in `backups/`; delete them if you remove sensitive memories.
+## 🗒 Notes = your personal wiki
 
-## Design notes
+- Put `.md` files in the `notes/` folder (or run `memory_sync`).
+- Each file becomes one note; the **filename is the title**.
+- Only **titles** are injected into chats. The full text is read only when needed — so big notes stay cheap.
+- Edit a note, then run `/memory sync`. Notes have stable ids (`note_…`).
 
-- Retrieval is lexical: exact substring, token overlap and character-bigram similarity. That is fast,
-  dependency-free and good enough on small memory sets (hundreds of entries). There is no embedding
-  index on purpose.
-- Global and project memories never merge into each other.
-- Notes are never merged into plain memories.
-- The store is a single JSON file; writes are serialized by the process and atomic at the filesystem level.
-- Version 2 store format is forward-compatible: unknown fields are ignored, missing fields get defaults.
+## 🔒 Privacy & safety
 
-## Troubleshooting
+- **100% local.** Nothing is uploaded anywhere. No account, no cloud, no analytics.
+- **No extra model calls** by default (`autoExtract` is off).
+- **Safe writes.** Temp file + `fsync` + `rename`, plus daily backups and automatic recovery if the file is damaged.
+- **Secret guard.** It refuses to save things that look like passwords, API keys, JWTs or `user:pass@host` links. This is a heuristic — still don't paste real secrets.
+- **Backups are plain JSON.** Delete them if you remove sensitive memories.
 
-**Tools are missing.** Check `opencode plugin list`, then `/reload`. Look for plugin errors in
-`~/.local/share/opencode/log/opencode.log` (role=server).
+## ❓ FAQ
 
-**Notes don't show up.** Make sure they are `.md` files directly inside `notesDir`, then run `/memory sync`.
-Empty files are skipped.
+**Does it work offline?** Yes. Everything is local; only your normal model calls go online.
 
-**A memory was not recalled.** Run `/memory search <keyword>`. Search is lexical; if the wording differs
-a lot, search a tag or a rarer word.
+**Will it slow down my chats?** No. It adds a small text block and uses no embeddings or extra requests.
 
-**The store got corrupted.** The plugin tries the newest backup automatically on read. You can also copy
-`backups/memories-YYYY-MM-DD.json` over `memories.json` while OpenCode is stopped.
+**Can I use it with any model?** Yes, it is model-agnostic.
 
-**Too much context is used.** Lower `maxChars` and `noteIndexChars`, or unpin rarely needed memories.
+**Does it know my other chats?** No. It only knows what was saved to memory.
 
-## Development
+**How do I back up or move memories?** Copy the whole `memory/` folder.
+
+**How do I start fresh?** Delete `memories.json` and `notes/`, then restart OpenCode.
+
+## 🧑‍💻 Development
 
 ```sh
 bun install
@@ -234,16 +220,18 @@ bun test
 bun run typecheck
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines and [RELEASE.md](RELEASE.md) for the publish checklist.
+- `src/core.ts` — storage, search, notes, injection (no OpenCode imports)
+- `src/index.ts` — plugin wiring: tools, `/memory`, context hook
+- `test/` — unit tests
 
-The only runtime dependency is `@opencode/plugin`. Source layout:
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [RELEASE.md](RELEASE.md).
 
-```text
-src/core.ts    storage, search, notes, formatting, injection (no OpenCode imports)
-src/index.ts   plugin wiring: tools, command, context hook, optional extraction
-test/          unit tests for the core
-```
+## 📄 License
 
-## License
+[MIT](LICENSE) © Pouya
 
-MIT
+<div align="center">
+
+**If this plugin helps you, a ⭐ on GitHub makes it easier for others to find it.**
+
+</div>
