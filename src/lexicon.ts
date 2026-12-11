@@ -83,6 +83,32 @@ export const CONCEPT_GROUPS: string[][] = [
   // language
   ["language", "زبان", "لغة", "diller", "ziman", "լեզու", "γλώσσα", "язык",
     "idioma", "langue", "sprache"],
+  // prefer (everyday preferences were found missing by real-world testing:
+  // an English "prefers short answers" missed the Persian equivalent)
+  ["prefer", "prefers", "preferred", "preferring", "ترجیح", "تفضيل", "يفضل",
+    "tercih", "پەسەند", "tercîh", "նախընտրում", "προτιμώ", "προτίμηση",
+    "предпочитает", "предпочитаю", "prefiere", "prefiero", "preferir",
+    "préfère", "préférer", "bevorzugt", "bevorzuge", "bevorzugen"],
+  // short / brief / concise
+  ["short", "shorter", "brief", "briefly", "concise", "concisely", "کوتاه",
+    "مختصر", "قصير", "kısa", "özlü", "کورت", "kurt", "kurte", "կարճ",
+    "σύντομος", "κοντός", "короткий", "краткий", "corto", "breve", "court",
+    "bref", "kurz"],
+  // long (kept separate from short: antonyms must not share a group)
+  ["long", "longer", "longest", "بلند", "طولانی", "طويل", "uzun", "درێژ",
+    "dirêj", "երկար", "μακρύς", "длинный", "largo", "lang"],
+  // answer / reply
+  ["answer", "answers", "answered", "answering", "response", "responses",
+    "reply", "replies", "پاسخ", "جواب", "إجابة", "رد", "cevap", "yanıt",
+    "وەڵام", "bersiv", "պատասխան", "απάντηση", "ответ", "respuesta",
+    "réponse", "antwort"],
+  // Persian (specific language, distinct from the generic "language")
+  ["persian", "farsi", "فارسی", "الفارسية", "فارسية", "Farsça", "farisî",
+    "farsî", "պարսկերեն", "περσικά", "персидский", "персидская", "persa",
+    "persan", "persisch"],
+  // simple / plain
+  ["simple", "plain", "simply", "ساده", "روان", "بسيط", "sade", "سادە",
+    "պարզ", "απλός", "простой", "просто", "sencillo", "einfach"],
   // computer
   ["computer", "کامپیوتر", "حاسوب", "bilgisayar", "کۆمپیوتەر", "kompûter",
     "համակարգիչ", "υπολογιστής", "компьютер", "computadora", "ordenador",

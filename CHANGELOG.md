@@ -4,6 +4,18 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Everyday preference words now bridge languages (`prefer`/`ترجیح`,
+  `short`/`کوتاه`, `long`/`بلند`, `answer`/`پاسخ`, `Persian`/`فارسی`,
+  `simple`/`ساده`). Found by a real-world test against the owner's actual
+  memory store: “prefers short answers in Persian” previously missed the
+  Persian preference memory. Antonyms stay in separate groups, so “long
+  answers” does not surface the short preference first.
+- 64 tests in total.
+
 ## [1.3.0] - 2026-12-11
 
 ### Added

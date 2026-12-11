@@ -17,7 +17,7 @@ calls, telemetry or embeddings in the core behaviour.
 - Repo: https://github.com/pouya-nasiri-2008/opencode-memory-local (public, MIT)
 - Install: `opencode plugin add github:pouya-nasiri-2008/opencode-memory-local`
 - Tests: `bun test` · Typecheck: `bun run typecheck`
-- Current scale: 63 tests in 2 files, all green; CI green; latest release
+- Current scale: 64 tests in 2 files, all green; CI green; latest release
   published as a GitHub release.
 
 ## Settled decisions — do not reopen

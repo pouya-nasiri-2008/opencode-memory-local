@@ -229,6 +229,52 @@ describe("search and formatting", () => {
     expect(searchMemories(readStore(l), "لپ تاپ")[0].tags).toContain("hw")
   })
 
+  test("everyday preference words bridge languages", () => {
+    const l = layout()
+    saveMemory(
+      l,
+      readStore(l),
+      "پویا پاسخ‌های کوتاه فارسی را ترجیح می‌دهد",
+      ["fa-short"],
+      false,
+      { kind: "preference" },
+    )
+    saveMemory(
+      l,
+      readStore(l),
+      "پویا پاسخ‌های طولانی فارسی را ترجیح می‌دهد",
+      ["fa-long"],
+      false,
+      { kind: "preference" },
+    )
+    saveMemory(
+      l,
+      readStore(l),
+      "User prefers short answers",
+      ["en-short"],
+      false,
+      { kind: "preference" },
+    )
+
+    // Full cross-language preference query, both directions. The exact-language
+    // memory naturally ranks first; the translation must at least be a hit.
+    expect(
+      searchMemories(readStore(l), "prefers short answers in Persian")[0].tags,
+    ).toContain("fa-short")
+    expect(
+      searchMemories(readStore(l), "پاسخ کوتاه فارسی را ترجیح می‌دهد", 10).some(
+        (m) => m.tags.includes("en-short"),
+      ),
+    ).toBe(true)
+    // Antonyms stay apart: "long" must not surface the short preference first.
+    expect(
+      searchMemories(readStore(l), "long answers in Persian")[0].tags,
+    ).toContain("fa-long")
+    expect(
+      searchMemories(readStore(l), "long answers in Persian")[0].tags,
+    ).not.toContain("fa-short")
+  })
+
   test("loanword skeletons match transliterations", () => {
     const l = layout()
     saveMemory(l, readStore(l), "Back up the database nightly", ["db"], false)

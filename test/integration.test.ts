@@ -79,8 +79,13 @@ describe("end-to-end memory lifecycle", () => {
       { kind: "decision", supersedes: [oldDeploy.id] },
     )
 
-    // Search crosses scripts and superseded facts stay hidden.
-    expect(searchMemories(readStore(l), "ترجیح").length).toBe(1)
+    // Search crosses scripts and superseded facts stay hidden. ( ترجیح also
+    // matches the note's "preferred tunnel" via the prefer concept group.)
+    expect(
+      searchMemories(readStore(l), "ترجیح").some((m) =>
+        m.tags.includes("preference"),
+      ),
+    ).toBe(true)
     expect(searchMemories(readStore(l), "deploy").map((m) => m.id)).toEqual([
       newDeploy.id,
     ])
