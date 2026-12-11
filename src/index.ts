@@ -225,7 +225,9 @@ export default Plugin.define({
           skipped++
           continue
         }
-        const saved = saveMemory(layout, store, text, fact.tags, fact.pinned)
+        const saved = saveMemory(layout, store, text, fact.tags, fact.pinned, {
+          lexicon,
+        })
         if (saved.merged) merged++
         else added++
       }
@@ -261,7 +263,7 @@ export default Plugin.define({
       editor.add({
         name: "save",
         description:
-          "Save a durable fact, preference, decision or lesson to long-term memory so it persists across sessions. Near-duplicates are merged without dropping unique details instead of duplicated. Warns when the new fact conflicts with an active memory or sounds time-sensitive. Refuses obvious secrets.",
+          "Save a durable fact, preference, decision or lesson to long-term memory so it persists across sessions. Near-duplicates are merged without dropping unique details instead of duplicated. Warns when the new fact conflicts with an active memory, duplicates it in another language, or sounds time-sensitive. Refuses obvious secrets.",
         input: {
           type: "object",
           properties: {
@@ -319,6 +321,7 @@ export default Plugin.define({
             kind,
             supersedes,
             ttlDays: stateTtlDays,
+            lexicon,
           })
           return {
             content:
@@ -327,6 +330,9 @@ export default Plugin.define({
                 : `Saved memory ${res.id}${scope === "project" ? " (project)" : ""}.`) +
               (res.conflicts.length
                 ? ` Warning: possible conflict with ${res.conflicts.join(", ")} (negation/value difference); supersede the stale one if needed.`
+                : "") +
+              (res.duplicates.length
+                ? ` Warning: possible duplicate of ${res.duplicates.join(", ")} in another wording/language; keep one and supersede the rest if redundant.`
                 : "") +
               (res.temporal
                 ? " Note: wording sounds time-sensitive; kind=state may fit better."
@@ -374,6 +380,7 @@ export default Plugin.define({
             project: projectDir,
             tags,
             ttlDays: stateTtlDays,
+            lexicon,
           })
           return {
             content:
@@ -891,6 +898,7 @@ export default Plugin.define({
                   scope: projectDir ? "project" : "global",
                   project: projectDir,
                   ttlDays: stateTtlDays,
+                  lexicon,
                 })
                 out =
                   `Handoff saved ${res.id}` +

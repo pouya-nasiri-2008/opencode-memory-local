@@ -36,7 +36,12 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   likely conflicts with an active memory (negation or replaced value) or
   when time-sensitive wording was saved as a durable kind instead of
   `state`. The warning names the conflicting ids; nothing is auto-deleted.
-- 81 tests in total.
+- Cross-language duplicate warnings: saving the same fact again in another
+  language (which character similarity cannot see) is detected via
+  language-neutral concept sets and reported by id, without merging across
+  languages. This also added the missing `plugin` concept group and the
+  `گیتهاب` spelling variant.
+- 82 tests in total.
 
 ## [1.4.0] - 2026-12-11
 

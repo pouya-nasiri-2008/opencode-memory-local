@@ -15,6 +15,10 @@ export const CONCEPT_GROUPS: string[][] = [
   ["memory", "memories", "remember", "حافظه", "ذاكرة", "bellek", "hafıza",
     "بیرگە", "حافظە", "bîr", "bîranîn", "հիշողություն", "μνήμη", "память",
     "memoria", "mémoire", "gedächtnis", "speicher"],
+  // plugin (previously only matched via consonant skeletons)
+  ["plugin", "plugins", "plug-in", "پلاگین", "плагин", "eklenti", "إضافة",
+    "پێوەکراو", "plugîn", "հավելված", "πρόσθετο", "complemento", "extensión",
+    "extension", "erweiterung"],
   // project
   ["project", "projects", "پروژه", "مشروع", "proje", "پرۆژە", "նախագիծ",
     "έργο", "проект", "proyecto", "projet", "projekt"],
@@ -280,7 +284,7 @@ export const CONCEPT_GROUPS: string[][] = [
   // git
   ["git", "گیت"],
   // github
-  ["github", "گیتهب", "гитхаб"],
+  ["github", "گیتهب", "گیتهاب", "гитхаб"],
   // steam
   ["steam", "استیم"],
   // telegram

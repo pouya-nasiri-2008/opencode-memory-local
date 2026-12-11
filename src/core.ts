@@ -58,6 +58,8 @@ export type SaveMeta = {
   supersedes?: string[]
   /** Days before a state memory expires. 0 keeps it forever. */
   ttlDays?: number
+  /** Concept lexicon used for cross-language duplicate detection. */
+  lexicon?: Lexicon
 }
 
 export type SyncResult = {
@@ -832,6 +834,20 @@ function contentWords(s: string): string[] {
   return tokens(s).filter((word) => !MERGE_STOPWORDS.has(word))
 }
 
+// Language-neutral fingerprint of a text: every content word is replaced by
+// a canonical representative of its concept group, so the same fact written
+// in Persian and in English yields nearly the same set. Used only to warn
+// about possible cross-language duplicates at save time — never to merge.
+function conceptSet(text: string, lexicon: Lexicon): Set<string> {
+  const out = new Set<string>()
+  for (const token of tokens(text)) {
+    if (MERGE_STOPWORDS.has(token)) continue
+    const group = expandLexicon(lexicon, token)
+    out.add(group.length > 1 ? [...group].sort()[0] : token)
+  }
+  return out
+}
+
 function sentenceParts(text: string): string[] {
   return text
     .split(/(?<=[.!?؟۔。！？])\s+|\n+/u)
@@ -990,7 +1006,13 @@ export function saveMemory(
   tags: string[],
   pinned: boolean,
   meta: SaveMeta = {},
-): { id: string; merged: boolean; conflicts: string[]; temporal: boolean } {
+): {
+  id: string
+  merged: boolean
+  conflicts: string[]
+  duplicates: string[]
+  temporal: boolean
+} {
   const now = Date.now()
   const scope: MemoryScope = meta.scope === "project" ? "project" : "global"
   const project = scope === "project" ? meta.project : undefined
@@ -1026,6 +1048,9 @@ export function saveMemory(
 
   let best: { m: Memory; sim: number } | undefined
   const conflicts: string[] = []
+  const duplicates: string[] = []
+  const lexicon = meta.lexicon ?? BASE_LEXICON
+  const candidateConcepts = conceptSet(text, lexicon)
   for (const m of store.memories) {
     if (isNote(m)) continue // never merge plain memories into a note
     if (isHidden(m)) continue // never revive an outdated or expired memory
@@ -1036,11 +1061,22 @@ export function saveMemory(
     if (!best || sim > best.sim) best = { m, sim }
     // Smart save-time check: a near-identical active memory that differs by
     // negation or by a replaced value is a likely conflict, not a duplicate.
-    if (
+    const isConflict =
       sim >= 0.75 &&
       (negationConflict(m.text, text) || replacesNumber(m.text, text))
-    )
-      conflicts.push(m.id)
+    if (isConflict) conflicts.push(m.id)
+    // Cross-language duplicate check on concept sets: the same fact saved
+    // again in another language scores low character similarity, so the
+    // merge path misses it. Warn (never auto-merge across languages).
+    if (!isConflict && sim < MERGE_THRESHOLD && candidateConcepts.size >= 3) {
+      const existing = conceptSet(m.text, lexicon)
+      if (existing.size >= 3) {
+        let inter = 0
+        for (const c of candidateConcepts) if (existing.has(c)) inter++
+        const union = candidateConcepts.size + existing.size - inter
+        if (union > 0 && inter / union >= 0.8) duplicates.push(m.id)
+      }
+    }
   }
   // Time-sensitive wording saved as a durable kind is a common mistake;
   // flag it so the caller can use kind=state (with its TTL) instead.
@@ -1070,6 +1106,7 @@ export function saveMemory(
       id: best.m.id,
       merged: true,
       conflicts: conflicts.filter((id) => id !== best.m.id),
+      duplicates: duplicates.filter((id) => id !== best.m.id),
       temporal,
     }
   }
@@ -1078,7 +1115,7 @@ export function saveMemory(
   supersedeMemories(store, supersedes, candidate.id)
   if (store.memories.length > COMPACT_AFTER) compactStore(layout, store)
   else writeStore(layout, store)
-  return { id: candidate.id, merged: false, conflicts, temporal }
+  return { id: candidate.id, merged: false, conflicts, duplicates, temporal }
 }
 
 /**
@@ -1121,6 +1158,7 @@ export function saveHandoff(
       kind: "state",
       supersedes: previous,
       ttlDays: meta.ttlDays,
+      lexicon: meta.lexicon,
     },
   )
   return { id: res.id, merged: res.merged, superseded: previous.length }

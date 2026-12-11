@@ -751,6 +751,36 @@ describe("smart save warnings", () => {
     expect(asState.temporal).toBe(false)
     expect(asState.conflicts).toEqual([])
   })
+
+  test("the same fact in another language is flagged as a possible duplicate", () => {
+    const l = layout()
+    const en = saveMemory(
+      l,
+      readStore(l),
+      "The memory plugin is installed from GitHub",
+      ["plugin"],
+      false,
+    )
+    const fa = saveMemory(
+      l,
+      readStore(l),
+      "پلاگین حافظه روی گیت‌هاب نصب است",
+      ["plugin"],
+      false,
+    )
+    expect(fa.merged).toBe(false)
+    expect(fa.duplicates).toEqual([en.id])
+    expect(fa.conflicts).toEqual([])
+
+    const unrelated = saveMemory(
+      l,
+      readStore(l),
+      "The VPN uses Windscribe on the Pi",
+      ["vpn"],
+      false,
+    )
+    expect(unrelated.duplicates).toEqual([])
+  })
 })
 
 describe("state expiry", () => {
