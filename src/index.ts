@@ -238,7 +238,7 @@ export default Plugin.define({
       editor.add({
         name: "save",
         description:
-          "Save a durable fact, preference, decision or lesson to long-term memory so it persists across sessions. Near-duplicates are merged automatically instead of duplicated. Refuses obvious secrets.",
+          "Save a durable fact, preference, decision or lesson to long-term memory so it persists across sessions. Near-duplicates are merged without dropping unique details instead of duplicated. Refuses obvious secrets.",
         input: {
           type: "object",
           properties: {
@@ -490,7 +490,7 @@ export default Plugin.define({
       editor.add({
         name: "compact",
         description:
-          "Merge near-duplicate memories and remove redundancy. Useful after many saves.",
+          "Merge near-duplicate memories and remove redundancy, keeping unique details. Memories that cannot merge safely stay separate.",
         input: { type: "object", properties: {}, additionalProperties: false },
         execute: async () => {
           const store = readStore(layout)

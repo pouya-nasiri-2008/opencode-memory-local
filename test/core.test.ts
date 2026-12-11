@@ -11,6 +11,7 @@ import {
   formatList,
   looksSecret,
   mergeInto,
+  mergeTexts,
   normalize,
   normalizeLexiconGroups,
   parseFacts,
@@ -714,6 +715,104 @@ describe("context injection", () => {
 
     const block = buildContextBlock(readStore(l), { maxChars: 600 })!
     expect(block).toContain("Short useful fact [short]")
+  })
+})
+
+describe("safe merging", () => {
+  const memory = (text: string, updatedAt: number) => ({
+    id: "mem_x",
+    text,
+    tags: [] as string[],
+    pinned: false,
+    scope: "global" as const,
+    kind: "fact" as const,
+    createdAt: 1,
+    updatedAt,
+  })
+
+  test("newer text is kept when it adds detail", () => {
+    const l = layout()
+    saveMemory(l, readStore(l), "VPN uses Windscribe on the Pi 400", [], false)
+    const saved = saveMemory(
+      l,
+      readStore(l),
+      "VPN uses Windscribe on the Pi 400 now",
+      [],
+      false,
+    )
+    expect(saved.merged).toBe(true)
+    const store = readStore(l)
+    expect(store.memories).toHaveLength(1)
+    expect(store.memories[0].text).toContain("now")
+  })
+
+  test("a shorter new version does not erase older details", () => {
+    const base = memory(
+      "Pi 400 Bluetooth fix restarts bluez and clears the cache",
+      1,
+    )
+    const incoming = memory("Pi 400 Bluetooth fix restarts bluez", 2)
+    expect(mergeInto(base, incoming)).toBe(true)
+    expect(base.text).toContain("clears the cache")
+  })
+
+  test("complementary sentences are combined, not discarded", () => {
+    expect(
+      mergeTexts(
+        "VPN uses Windscribe. DNS is 1.1.1.1",
+        "VPN uses Windscribe. MTU is 1400",
+      ),
+    ).toBe("VPN uses Windscribe. DNS is 1.1.1.1. MTU is 1400.")
+  })
+
+  test("word order and function words alone are not new details", () => {
+    expect(
+      mergeTexts(
+        "User prefers dark theme in OpenCode",
+        "User prefers the dark theme in OpenCode",
+      ),
+    ).toBe("User prefers dark theme in OpenCode")
+    expect(
+      mergeTexts(
+        "VPN uses Windscribe on the Pi 400",
+        "VPN uses Windscribe on the Pi 400 now",
+      ),
+    ).toBe("VPN uses Windscribe on the Pi 400 now")
+  })
+
+  test("a small edit replaces the wording instead of duplicating it", () => {
+    const oldText =
+      "VPN decision: closing the Windscribe window leaves the VPN off and the watchdog never calls windscribe-cli while the app is closed."
+    const newText = oldText.replace("calls", "invokes")
+    expect(mergeTexts(newText, oldText)).toBe(newText)
+  })
+
+  test("negation is never collapsed away", () => {
+    const merged = mergeTexts("VPN is not enabled", "VPN is enabled")
+    expect(merged).toContain("VPN is not enabled")
+    expect(merged).toContain("VPN is enabled")
+  })
+
+  test("oversized merges keep both memories instead of truncating", () => {
+    const shared = Array.from(
+      { length: 16 },
+      (_, i) =>
+        `Shared configuration detail number ${i} explains the local project backup and restore workflow clearly`,
+    )
+    const first = [...shared, "Primary " + "alpha ".repeat(34)].join(". ")
+    const second = [...shared, "Secondary " + "beta ".repeat(34)].join(". ")
+    const l = layout()
+
+    saveMemory(l, readStore(l), first, ["first"], false)
+    const saved = saveMemory(l, readStore(l), second, ["second"], false)
+    expect(saved.merged).toBe(false)
+
+    const store = readStore(l)
+    expect(store.memories).toHaveLength(2)
+    expect(store.memories.map((m) => m.text)).toContain(first)
+    expect(store.memories.map((m) => m.text)).toContain(second)
+
+    expect(compactStore(l, readStore(l)).after).toBe(2)
   })
 })
 

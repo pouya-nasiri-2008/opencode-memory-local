@@ -8,7 +8,7 @@ Plain files on your computer. No cloud. No telemetry. No extra model calls.
 
 [![CI](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml/badge.svg)](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pouya-nasiri-2008/opencode-memory-local?color=success)](https://github.com/pouya-nasiri-2008/opencode-memory-local/releases)
-[![Tests](https://img.shields.io/badge/tests-41%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
+[![Tests](https://img.shields.io/badge/tests-48%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 [English](README.md) · [کوردیی سۆرانی](README.ckb.md) · [Kurdî](README.kmr.md) · [Հայերեն](README.hy.md) · [Ελληνικά](README.el.md)
@@ -122,7 +122,7 @@ The plugin registers a `memory` namespace. Models see `memory_*`; Code Mode sees
 
 | Tool | What it does |
 | --- | --- |
-| `memory_save` | Save a fact; pass `supersedes: ["id"]` to hide outdated ones (near-duplicates are merged) |
+| `memory_save` | Save a fact; pass `supersedes: ["id"]` to hide outdated ones (near-duplicates merge without dropping details) |
 | `memory_search` | Search by keyword, tolerates typos and Persian/Arabic spelling variants |
 | `memory_list` | List memories: pinned first, then newest |
 | `memory_get` | Read a full memory or a whole note |
@@ -147,6 +147,15 @@ search results and from the injected context, so stale facts cannot compete
 with the current one. `memory_list` still shows them, marked with
 `superseded by <id>`. Injected memories now include their ids, which makes this
 possible without a separate search.
+
+### Merging without losing details
+
+Saving a near-duplicate never overwrites text blindly. Small wording fixes and
+synonyms update the sentence, while sentences from the older version that add
+words the newer version lacks are appended. Statements that differ by negation
+are never collapsed into one. If the two cannot be combined within a safe size,
+both memories stay as separate entries instead of one being truncated. Use
+`supersedes` when the old fact is actually wrong and should disappear.
 
 ## 💬 The `/memory` command
 

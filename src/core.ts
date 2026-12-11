@@ -689,10 +689,162 @@ export function statsText(store: Store): string {
 
 // ---------- mutation ----------
 
-export function mergeInto(base: Memory, incoming: Memory): void {
+// Keep merged memories readable and injectable. Beyond this, the two texts stay
+// as separate memories instead of silently dropping one of them.
+const MAX_MERGED_CHARS = 2000
+
+// Function words that should not make two otherwise identical texts look
+// different when deciding whether a sentence adds new information.
+const MERGE_STOPWORDS = new Set([
+  "a", "an", "the", "and", "or", "of", "to", "in", "on", "at", "for",
+  "with", "is", "are", "was", "were", "be", "been", "it", "this", "that",
+  "these", "those", "as", "by", "from",
+  "و", "به", "در", "از", "که", "این", "آن", "را", "با", "برای", "است",
+  "هست", "یک", "ال", "في", "من", "على", "إلى", "هو", "هي",
+  "и", "в", "во", "на", "с", "со", "по", "к", "из", "это", "этот",
+  "эта", "de", "la", "el", "los", "las", "y", "en", "un", "una", "für",
+  "der", "die", "das", "und", "ist", "ein", "une", "et", "le", "les",
+  "des", "du",
+])
+
+function contentWords(s: string): string[] {
+  return tokens(s).filter((word) => !MERGE_STOPWORDS.has(word))
+}
+
+function sentenceParts(text: string): string[] {
+  return text
+    .split(/(?<=[.!?؟۔。！？])\s+|\n+/u)
+    .map((part) => part.trim())
+    .filter(Boolean)
+}
+
+function containsPhrase(hay: string, needle: string): boolean {
+  const h = normalize(hay)
+  const n = normalize(needle)
+  if (!n) return true
+  if (h === n) return true
+  return ` ${h} `.includes(` ${n} `)
+}
+
+// True when every word in `needle` already appears in `hay`, so `needle` adds
+// no new information even if the wording or order changed.
+function coversWords(hay: string, needle: string): boolean {
+  const known = new Set(contentWords(hay))
+  const wanted = contentWords(needle)
+  if (wanted.length === 0) return true
+  return wanted.every((word) => known.has(word))
+}
+
+function endSentence(text: string): string {
+  const trimmed = text.trim()
+  return /[.!?؟۔。！？]$/u.test(trimmed) ? trimmed : `${trimmed}.`
+}
+
+// Negation changes the meaning even when only one word differs. Such versions
+// are never collapsed into one sentence.
+const NEGATIONS = new Set([
+  "not", "no", "never", "none", "cannot", "can't", "don't", "doesn't",
+  "isn't", "aren't", "wasn't", "weren't", "without", "بدون", "نه", "نیست",
+  "نمی", "هرگز", "لا", "ليس", "لم", "لن", "غير", "не", "нет", "без",
+  "nicht", "kein", "keine", "pas", "aucun", "jamais", "sin", "nunca",
+  "nada",
+])
+
+function isNegation(word: string): boolean {
+  return NEGATIONS.has(word) || word.startsWith("نمی")
+}
+
+function negationConflict(a: string, b: string): boolean {
+  const A = new Set(tokens(a))
+  const B = new Set(tokens(b))
+  for (const word of A) if (!B.has(word) && isNegation(word)) return true
+  for (const word of B) if (!A.has(word) && isNegation(word)) return true
+  return false
+}
+
+// One synonym or spelling change in otherwise identical text: treat the newer
+// version as the same fact with updated wording. The ratio guard stops short
+// statements like "uses Hiddify" / "uses Windscribe" from collapsing.
+function smallEdit(a: string, b: string): boolean {
+  const A = new Set(contentWords(a))
+  const B = new Set(contentWords(b))
+  let diff = 0
+  let shared = 0
+  for (const word of A) {
+    if (B.has(word)) shared++
+    else diff++
+  }
+  for (const word of B) if (!A.has(word)) diff++
+  const union = A.size + B.size - shared
+  return diff <= 2 && union > 0 && diff / union <= 0.2
+}
+
+/**
+ * Combine two versions of the same fact without losing either one. `primary` is
+ * the newer text, so it stays first. Sentences from `secondary` are appended
+ * only when they add words that `primary` does not already have.
+ *
+ * Returns undefined when the result would be too large; callers then keep both
+ * memories separate rather than discard information.
+ */
+export function mergeTexts(
+  primary: string,
+  secondary: string,
+): string | undefined {
+  const a = primary.trim()
+  const b = secondary.trim()
+  if (!a) return b
+  if (!b) return a
+  if (normalize(a) === normalize(b)) return a
+  const conflict = negationConflict(a, b)
+  if (!conflict) {
+    if (containsPhrase(a, b) || coversWords(a, b)) return a
+    if (containsPhrase(b, a) || coversWords(b, a)) return b
+    // A tiny edit (a synonym or a spelling fix) should replace the old wording,
+    // not duplicate the whole paragraph.
+    if (smallEdit(a, b) || similarity(a, b) >= 0.95) return a
+  }
+
+  const parts = sentenceParts(a)
+  const added: string[] = []
+  for (const part of sentenceParts(b)) {
+    const covered = [...parts, ...added].some(
+      (known) =>
+        !negationConflict(known, part) &&
+        (containsPhrase(known, part) || coversWords(known, part)),
+    )
+    if (!covered) added.push(part)
+  }
+  if (added.length === 0) return a
+
+  const merged = [...parts, ...added].map(endSentence).join(" ")
+  return merged.length > MAX_MERGED_CHARS ? undefined : merged
+}
+
+/**
+ * Merge metadata and text. Returns false when the texts are too different/large
+ * to combine safely; the caller must then keep the incoming memory separate.
+ * Notes are file-backed, so their newest text is authoritative and is not
+ * combined with an older copy.
+ */
+export function mergeInto(
+  base: Memory,
+  incoming: Memory,
+  combineText = true,
+): boolean {
+  const primary = incoming.updatedAt >= base.updatedAt ? incoming : base
+  const secondary = primary === incoming ? base : incoming
+  if (!combineText) {
+    base.text = primary.text
+  } else {
+    const text = mergeTexts(primary.text, secondary.text)
+    if (text === undefined) return false
+    base.text = text
+  }
   base.tags = Array.from(new Set([...base.tags, ...incoming.tags]))
   base.pinned = base.pinned || incoming.pinned
   base.updatedAt = Math.max(base.updatedAt, incoming.updatedAt)
+  return true
 }
 
 export function supersedeMemories(
@@ -751,8 +903,7 @@ export function saveMemory(
     if (!best || sim > best.sim) best = { m, sim }
   }
 
-  if (best && best.sim >= MERGE_THRESHOLD) {
-    mergeInto(best.m, candidate)
+  if (best && best.sim >= MERGE_THRESHOLD && mergeInto(best.m, candidate)) {
     if (kind !== "fact") best.m.kind = kind
     supersedeMemories(store, supersedes, best.m.id)
     writeStore(layout, store)
@@ -791,8 +942,14 @@ export function compactStore(
             samePlace(k, m) &&
             similarity(k.text, m.text) >= COMPACT_THRESHOLD,
         )
-    if (target) mergeInto(target, m)
-    else kept.push({ ...m })
+    if (target) {
+      // Notes are backed by a Markdown file: the newest text wins, never a
+      // stitched-together union of two revisions.
+      if (isNote(m) ? mergeInto(target, m, false) : mergeInto(target, m)) {
+        continue
+      }
+    }
+    kept.push({ ...m })
   }
   const before = store.memories.length
   store.memories = kept.sort((a, b) => b.updatedAt - a.updatedAt)

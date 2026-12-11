@@ -4,7 +4,7 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.2.0] - 2026-12-11
 
 ### Added
 
@@ -12,8 +12,6 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   match the current user message, then the newest ones. When some memories do not
   fit, a compact index with their ids is injected so older facts remain
   discoverable through `memory_get`/`memory_search`.
-- Four unit tests for relevance ordering, pinned priority, the compact index and
-  long-memory packing (30 total).
 - Cross-language search and injection: questions in one language find memories in
   another via curated concept groups for English, Persian, Arabic, Turkish,
   Kurdish (Sorani/Kurmanji), Armenian, Greek, Russian, Spanish, French and
@@ -28,7 +26,15 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 - Synonyms and fuzzy matching only match whole words and 4+ character terms, so
   short words like `است` or fragments like `کد` inside `کدام` cannot produce
   false hits. Tags are matched by whole word too.
-- Eleven multilingual, morphology, lookalike and custom-lexicon tests (41 total).
+- 48 unit tests in total, covering relevance ordering, multilingual matching,
+  safe merging, storage recovery and false-positive guards.
+
+### Changed
+
+- Safe merging: small edits update the wording, unique sentences from the older
+  version are appended, and negation differences are kept instead of collapsed.
+  If the combined text would be too large, both memories stay separate instead
+  of being truncated. Explicit `supersedes` still hides replaced facts.
 
 ## [1.1.0] - 2026-12-11
 
