@@ -30,7 +30,10 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   `memories.corrupt-<timestamp>.json` for manual recovery, and a corrupt file
   is never copied into the daily backup slot. Reads stay non-mutating and
   keep recovering from the newest valid backup.
-- 71 tests in total.
+- Temporal and frequency words now bridge languages (`now/currently`,
+  `today`, `yesterday`, `tomorrow`, `always`, `never`), each in its own
+  group so antonyms and different days never match each other.
+- 72 tests in total.
 
 ## [1.3.0] - 2026-12-11
 

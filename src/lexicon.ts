@@ -109,6 +109,27 @@ export const CONCEPT_GROUPS: string[][] = [
   // simple / plain
   ["simple", "plain", "simply", "ساده", "روان", "بسيط", "sade", "سادە",
     "պարզ", "απλός", "простой", "просто", "sencillo", "einfach"],
+  // now / currently
+  ["now", "currently", "presently", "at the moment", "right now", "الان",
+    "فعلا", "اکنون", "در حال حاضر", "الآن", "حاليا", "şimdi", "şu anda",
+    "şu an", "ئێستا", "niha", "հիմա", "ներկայումս", "τώρα", "προς το παρόν",
+    "сейчас", "в настоящее время", "ahora", "actualmente", "maintenant",
+    "actuellement", "jetzt", "derzeit", "aktuell"],
+  // today (separate from now/currently and from yesterday/tomorrow)
+  ["today", "امروز", "اليوم", "bugün", "ئەمرۆ", "îro", "այսօր", "σήμερα",
+    "сегодня", "hoy", "aujourd'hui", "heute"],
+  // yesterday
+  ["yesterday", "دیروز", "أمس", "dün", "دوێنێ", "doh", "երեկ", "χθες",
+    "вчера", "ayer", "hier", "gestern"],
+  // tomorrow
+  ["tomorrow", "فردا", "غدا", "yarın", "سبەینێ", "siba", "վաղը", "αύριο",
+    "завтра", "mañana", "demain", "morgen"],
+  // always (antonym of never: deliberately a separate group)
+  ["always", "همیشه", "دائما", "hep", "her zaman", "هەمیشە", "herdem",
+    "միշտ", "πάντα", "всегда", "siempre", "toujours", "immer", "stets"],
+  // never
+  ["never", "هرگز", "أبدا", "asla", "هەرگیز", "qet", "երբեք", "ποτέ",
+    "никогда", "nunca", "jamais", "nie", "niemals"],
   // computer
   ["computer", "کامپیوتر", "حاسوب", "bilgisayar", "کۆمپیوتەر", "kompûter",
     "համակարգիչ", "υπολογιστής", "компьютер", "computadora", "ordenador",

@@ -313,6 +313,35 @@ describe("search and formatting", () => {
     ).not.toContain("fa-short")
   })
 
+  test("temporal and frequency words bridge languages", () => {
+    const l = layout()
+    const save = (text: string, tags: string[]) =>
+      saveMemory(l, readStore(l), text, tags, false)
+    save("امروز تغییرات سرور را اعمال می‌کنیم", ["fa-today"])
+    save("We apply server changes today", ["en-today"])
+    save("در حال حاضر مهاجرت ماژول احراز هویت در جریان است", ["fa-now"])
+    save("سرور همیشه روی شبکه داخلی است", ["fa-always"])
+    save("The server always stays on", ["en-always"])
+    save("سرور هرگز در روزهای کاری خاموش نمی‌شود", ["fa-never"])
+    save("The server never sleeps on weekdays", ["en-never"])
+
+    const hasTag = (q: string, tag: string) =>
+      searchMemories(readStore(l), q, 10).some((m) => m.tags.includes(tag))
+
+    expect(hasTag("today server changes", "fa-today")).toBe(true)
+    expect(hasTag("امروز", "en-today")).toBe(true)
+    expect(hasTag("currently authentication module migration", "fa-now")).toBe(true)
+    expect(hasTag("always internal network", "fa-always")).toBe(true)
+    expect(hasTag("never sleeps", "fa-never")).toBe(true)
+    expect(hasTag("هرگز خاموش نمی‌شود", "en-never")).toBe(true)
+    // Antonyms must not bridge into each other.
+    expect(hasTag("never", "en-always")).toBe(false)
+    expect(hasTag("never", "fa-always")).toBe(false)
+    expect(hasTag("always", "en-never")).toBe(false)
+    expect(hasTag("always", "fa-never")).toBe(false)
+    expect(hasTag("tomorrow", "fa-today")).toBe(false)
+  })
+
   test("loanword skeletons match transliterations", () => {
     const l = layout()
     saveMemory(l, readStore(l), "Back up the database nightly", ["db"], false)
