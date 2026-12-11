@@ -25,6 +25,7 @@ import {
   similarity,
   statsText,
   syncNotes,
+  touchMemory,
   writeStore,
   exportStore,
   exportToFile,
@@ -968,6 +969,91 @@ describe("handoff across chats and models", () => {
       readStore(l).memories.find((m) => m.id === second.id)?.supersededBy,
     ).toBeUndefined()
     expect(saveHandoff(l, readStore(l), "  ", {}).id).toBe("")
+  })
+})
+
+describe("associative links and access reinforcement", () => {
+  test("linked memories surface in search and context, and survive export", () => {
+    const l = layout()
+    const b = saveMemory(
+      l,
+      readStore(l),
+      "The backup server uses rsync nightly",
+      ["backup"],
+      false,
+    )
+    const a = saveMemory(
+      l,
+      readStore(l),
+      "Release checklist for the backup server",
+      ["release"],
+      false,
+      { links: [b.id] },
+    )
+    saveMemory(l, readStore(l), "Team lunch on Thursdays at the bistro", ["misc"], false)
+
+    const hits = searchMemories(readStore(l), "release checklist")
+    expect(hits[0].id).toBe(a.id)
+    expect(hits.map((m) => m.id)).toContain(b.id)
+    expect(formatMemory(readStore(l).memories.find((m) => m.id === a.id)!)).toContain(
+      `links:${b.id}`,
+    )
+
+    const block = buildContextBlock(readStore(l), {
+      query: "release checklist",
+    })!
+    expect(block.indexOf("rsync nightly")).toBeLessThan(
+      block.indexOf("Team lunch"),
+    )
+
+    const dest = layout()
+    const target = readStore(dest)
+    importMemories(target, exportStore(readStore(l)))
+    expect(
+      target.memories.find((m) => m.id === a.id)?.links,
+    ).toEqual([b.id])
+  })
+
+  test("explicit reads reinforce recency; doctor flags dangling links", () => {
+    const l = layout()
+    const now = Date.now()
+    const old = now - 40 * 86_400_000
+    writeStore(l, {
+      version: 2,
+      memories: [
+        {
+          id: "mem_acc",
+          text: "Sensor calibration is done yearly",
+          tags: [],
+          pinned: false,
+          scope: "global",
+          kind: "fact",
+          links: ["mem_missing"],
+          accessCount: 2,
+          lastAccessedAt: old - 1000,
+          createdAt: old,
+          updatedAt: old,
+        },
+      ],
+    })
+
+    const before = readStore(l).memories[0]
+    expect(before.accessCount).toBe(2)
+    expect(before.links).toEqual(["mem_missing"])
+    const clone = { ...before, accessCount: 0, lastAccessedAt: undefined }
+    expect(score(before, "sensor calibration")).toBeGreaterThan(
+      score(clone as any, "sensor calibration"),
+    )
+
+    const touched = touchMemory(l, readStore(l), "mem_acc")!
+    expect(touched.accessCount).toBe(3)
+    expect(touched.lastAccessedAt).toBeGreaterThan(old)
+    expect(touched.updatedAt).toBe(old) // reading does not edit the fact
+    expect(readStore(l).memories[0].accessCount).toBe(3)
+
+    const result = doctorText(l, readStore(l))
+    expect(result).toContain("links to missing memories")
+    expect(result).toContain("mem_acc -> mem_missing")
   })
 })
 

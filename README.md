@@ -8,7 +8,7 @@ Plain files on your computer. No cloud. No telemetry. No extra model calls.
 
 [![CI](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml/badge.svg)](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pouya-nasiri-2008/opencode-memory-local?color=success)](https://github.com/pouya-nasiri-2008/opencode-memory-local/releases)
-[![Tests](https://img.shields.io/badge/tests-82%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
+[![Tests](https://img.shields.io/badge/tests-84%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 [English](README.md) · [کوردیی سۆرانی](README.ckb.md) · [Kurdî](README.kmr.md) · [Հայերեն](README.hy.md) · [Ελληνικά](README.el.md)
@@ -118,8 +118,8 @@ The plugin registers a `memory` namespace. Models see `memory_*`; Code Mode sees
 | `memory_save` | Save a fact; pass `supersedes: ["id"]` to hide outdated ones (near-duplicates merge without dropping details; warns on likely conflicts and time-sensitive wording) |
 | `memory_search` | Search by keyword, tolerates typos and Persian/Arabic spelling variants; expired/superseded entries are hidden |
 | `memory_list` | List memories: pinned first, then newest; expired/superseded last |
-| `memory_get` | Read a full memory or a whole note |
-| `memory_update` | Edit text/tags, pin, change kind, move global ↔ project, supersede old ids |
+| `memory_get` | Read a full memory or a whole note (explicit reads reinforce its recency) |
+| `memory_update` | Edit text/tags/links, pin, change kind, move global/project, supersede old ids |
 | `memory_forget` | Delete a memory by id |
 | `memory_handoff` | Leave a one-paragraph state summary for the next chat or model; replaces the previous handoff for the same scope |
 | `memory_sync` | Re-index the notes folder |
@@ -172,6 +172,15 @@ changed, and the next step. It is saved as a state memory for the current
 project, replaces the previous handoff there, and is injected at the start
 of the next chat. A fresh chat also sees the current project's recent
 memories before unrelated global ones.
+
+Memories can also be **associated** with each other via `links` (set with
+`memory_save`, `memory_handoff`, or `memory_update`): when one memory
+matches, its linked memories surface with it in search and context, like
+one thought reminding you of another. And explicitly reading a memory with
+`memory_get` **reinforces** it — its recency and a small familiarity boost
+grow with use, while search and injection themselves never modify the
+store. State memories still expire on their TTL; durable facts never
+auto-delete.
 
 ### Backup and move between machines
 

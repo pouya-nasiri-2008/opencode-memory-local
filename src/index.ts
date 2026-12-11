@@ -34,6 +34,7 @@ import {
   statsText,
   supersedeMemories,
   syncNotes,
+  touchMemory,
   writeStore,
   type Layout,
   type MemoryKind,
@@ -299,6 +300,12 @@ export default Plugin.define({
               description:
                 "Optional ids of older memories this fact replaces or contradicts. They become hidden (superseded) so stale facts are no longer injected.",
             },
+            links: {
+              type: "array",
+              items: { type: "string" },
+              description:
+                "Optional ids of associated memories. When this memory matches a future search or message, the linked memories surface with it (association).",
+            },
           },
           required: ["text"],
           additionalProperties: false,
@@ -314,12 +321,16 @@ export default Plugin.define({
           const supersedes = Array.isArray(input.supersedes)
             ? input.supersedes.map(String)
             : []
+          const links = Array.isArray(input.links)
+            ? input.links.map(String)
+            : undefined
           const store = readStore(layout)
           const res = saveMemory(layout, store, text, tags, input.pinned === true, {
             scope,
             project: projectDir,
             kind,
             supersedes,
+            links,
             ttlDays: stateTtlDays,
             lexicon,
           })
@@ -364,6 +375,12 @@ export default Plugin.define({
               items: { type: "string" },
               description: "Optional extra keywords for later retrieval.",
             },
+            links: {
+              type: "array",
+              items: { type: "string" },
+              description:
+                "Optional ids of associated memories to surface together with this handoff.",
+            },
           },
           required: ["text"],
           additionalProperties: false,
@@ -375,10 +392,14 @@ export default Plugin.define({
           const scope: MemoryScope =
             input.scope === "global" ? "global" : projectDir ? "project" : "global"
           const tags = Array.isArray(input.tags) ? input.tags.map(String) : []
+          const links = Array.isArray(input.links)
+            ? input.links.map(String)
+            : undefined
           const res = saveHandoff(layout, readStore(layout), text, {
             scope,
             project: projectDir,
             tags,
+            links,
             ttlDays: stateTtlDays,
             lexicon,
           })
@@ -467,6 +488,12 @@ export default Plugin.define({
               description:
                 "Optional ids of older memories this memory replaces or contradicts. They become hidden.",
             },
+            links: {
+              type: "array",
+              items: { type: "string" },
+              description:
+                "Replace the associated-memory links with these ids; an empty array clears them.",
+            },
           },
           required: ["id"],
           additionalProperties: false,
@@ -508,6 +535,17 @@ export default Plugin.define({
           const superseded = Array.isArray(input.supersedes)
             ? supersedeMemories(store, input.supersedes.map(String), mem.id)
             : 0
+          if (Array.isArray(input.links)) {
+            const links: string[] = Array.from(
+              new Set(
+                input.links
+                  .map((x: any) => String(x).trim())
+                  .filter((x: string) => x.length > 0 && x !== mem.id),
+              ),
+            )
+            if (links.length > 0) mem.links = links
+            else delete mem.links
+          }
           mem.updatedAt = Date.now()
           writeStore(layout, store)
           return {
@@ -543,7 +581,7 @@ export default Plugin.define({
       editor.add({
         name: "get",
         description:
-          "Read a full memory or note by id. Use this after memory_search when a note looks relevant.",
+          "Read a full memory or note by id. Use this after memory_search when a note looks relevant. Explicit reads reinforce the memory's recency for future recall.",
         input: {
           type: "object",
           properties: { id: { type: "string" } },
@@ -554,8 +592,11 @@ export default Plugin.define({
           const store = readStore(layout)
           const mem = store.memories.find((m) => m.id === String(input.id ?? ""))
           if (!mem) return { content: `No memory with id ${input.id}.` }
-          if (isNote(mem)) return { content: `# ${noteTitle(mem)}\n\n${mem.text}` }
-          return { content: formatMemory(mem) }
+          // Explicit reads rehearse the memory (access reinforcement).
+          const touched = touchMemory(layout, store, mem.id) ?? mem
+          if (isNote(touched))
+            return { content: `# ${noteTitle(touched)}\n\n${touched.text}` }
+          return { content: formatMemory(touched) }
         },
       })
 
@@ -909,11 +950,12 @@ export default Plugin.define({
                 out = doctorText(layout, store)
                 break
               case "get": {
-                const mem = store.memories.find((m) => m.id === arg)
-                if (!mem) {
+                const found = store.memories.find((m) => m.id === arg)
+                if (!found) {
                   out = `No memory with id ${arg}.`
                   break
                 }
+                const mem = touchMemory(layout, store, arg) ?? found
                 out = isNote(mem)
                   ? `# ${noteTitle(mem)}\n\n${mem.text}`
                   : formatMemory(mem)

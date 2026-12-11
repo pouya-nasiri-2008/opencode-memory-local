@@ -30,6 +30,13 @@ export type Memory = {
   project?: string
   kind: MemoryKind
   source?: string
+  /** Ids of associated memories; following them is the recall analogue of
+   * mental association. Treated as directional "see also" links. */
+  links?: string[]
+  /** Last explicit read (memory_get); drives rehearsal-based recency. */
+  lastAccessedAt?: number
+  /** How many times the memory was explicitly read via memory_get. */
+  accessCount?: number
   /** Id of the memory that replaced this one; superseded entries are hidden. */
   supersededBy?: string
   /** When this temporary state memory stops influencing new sessions. */
@@ -58,6 +65,8 @@ export type SaveMeta = {
   supersedes?: string[]
   /** Days before a state memory expires. 0 keeps it forever. */
   ttlDays?: number
+  /** Ids of associated memories to link from this memory. */
+  links?: string[]
   /** Concept lexicon used for cross-language duplicate detection. */
   lexicon?: Lexicon
 }
@@ -173,6 +182,24 @@ function coerceMemory(raw: any): Memory | undefined {
         : undefined,
     kind: coerceKind(raw.kind),
     source: typeof raw.source === "string" ? raw.source : undefined,
+    links: Array.isArray(raw.links)
+      ? Array.from(
+          new Set(
+            raw.links
+              .map((x: any) => String(x).trim())
+              .filter((x: string) => x.length > 0),
+          ),
+        )
+      : undefined,
+    lastAccessedAt:
+      typeof raw.lastAccessedAt === "number" &&
+      Number.isFinite(raw.lastAccessedAt)
+        ? raw.lastAccessedAt
+        : undefined,
+    accessCount:
+      typeof raw.accessCount === "number" && Number.isFinite(raw.accessCount)
+        ? Math.max(0, Math.trunc(raw.accessCount))
+        : undefined,
     supersededBy:
       typeof raw.supersededBy === "string" && raw.supersededBy
         ? raw.supersededBy
@@ -669,8 +696,9 @@ export function score(
   // No lexical match at all? Then it is not a hit, no matter how recent.
   if (s === 0) return 0
 
-  const ageDays = (Date.now() - m.updatedAt) / 86_400_000
-  s += 0.5 * Math.exp(-ageDays / 60) // gentle recency boost
+  const ageDays = (Date.now() - lastTouchedAt(m)) / 86_400_000
+  s += 0.5 * Math.exp(-ageDays / 60) // gentle recency boost (reads rehearse)
+  s += Math.min(m.accessCount ?? 0, 20) * 0.03 // small, capped familiarity boost
   if (m.pinned) s += 0.5
   return s
 }
@@ -686,15 +714,41 @@ export function searchMemories(
   } = {},
 ): Memory[] {
   const lexicon = opts.lexicon ?? BASE_LEXICON
-  return store.memories
-    .map((m) => ({ m, s: score(m, query, lexicon) }))
-    .filter(
-      (x) =>
-        x.s > 0 &&
-        (opts.includeSuperseded === true || !isSuperseded(x.m)) &&
-        (opts.includeExpired === true || !isExpired(x.m)),
-    )
-    .sort((a, b) => b.s - a.s || b.m.updatedAt - a.m.updatedAt)
+  const visible = (m: Memory) =>
+    (opts.includeSuperseded === true || !isSuperseded(m)) &&
+    (opts.includeExpired === true || !isExpired(m))
+  const byId = new Map(store.memories.map((m) => [m.id, m]))
+  const best = new Map<string, { m: Memory; s: number }>()
+  const offer = (m: Memory, s: number) => {
+    const existing = best.get(m.id)
+    if (!existing || s > existing.s) best.set(m.id, { m, s })
+  }
+  for (const m of store.memories) {
+    const s = score(m, query, lexicon)
+    if (s > 0 && visible(m)) offer(m, s)
+  }
+  // Spreading activation along association links (up to two hops, decaying):
+  // a hit also surfaces what it is linked to, even without a lexical match.
+  let frontier = [...best.values()]
+  for (let distance = 1; distance <= 2 && frontier.length > 0; distance++) {
+    const factor = Math.pow(0.6, distance)
+    const next: { m: Memory; s: number }[] = []
+    for (const hit of frontier) {
+      for (const linkId of hit.m.links ?? []) {
+        const target = byId.get(linkId)
+        if (!target || !visible(target)) continue
+        const derived = hit.s * factor
+        const before = best.get(target.id)?.s ?? -1
+        if (derived > before) {
+          best.set(target.id, { m: target, s: derived })
+          next.push({ m: target, s: derived })
+        }
+      }
+    }
+    frontier = next
+  }
+  return [...best.values()]
+    .sort((a, b) => b.s - a.s || lastTouchedAt(b.m) - lastTouchedAt(a.m))
     .slice(0, limit)
     .map((x) => x.m)
 }
@@ -735,6 +789,12 @@ export function isHidden(m: Memory): boolean {
   return isSuperseded(m) || isExpired(m)
 }
 
+/** Recency for ranking: an explicit read rehearses the memory, so the last
+ * access counts alongside the last edit (without changing updatedAt). */
+export function lastTouchedAt(m: Memory): number {
+  return Math.max(m.updatedAt, m.lastAccessedAt ?? 0)
+}
+
 function noteSnippet(m: Memory): string {
   const first =
     m.text
@@ -756,6 +816,8 @@ export function formatMemory(m: Memory): string {
   if (m.kind !== "fact") meta.push(m.kind)
   if (isSuperseded(m)) meta.push(`superseded by ${m.supersededBy}`)
   if (isExpired(m)) meta.push("expired state")
+  if (m.links && m.links.length > 0) meta.push(`links:${m.links.join(",")}`)
+  if ((m.accessCount ?? 0) > 0) meta.push(`accessed ${m.accessCount}`)
   const metaSuffix = meta.length ? ` {${meta.join(", ")}}` : ""
   return `- [${m.id}] ${pin}${m.text}${metaSuffix}${tags}`
 }
@@ -770,7 +832,7 @@ export function sortedMemories(memories: Memory[]): Memory[] {
     (a, b) =>
       Number(isHidden(a)) - Number(isHidden(b)) ||
       Number(b.pinned) - Number(a.pinned) ||
-      b.updatedAt - a.updatedAt,
+      lastTouchedAt(b) - lastTouchedAt(a),
   )
 }
 
@@ -785,6 +847,7 @@ export function statsText(store: Store): string {
   const lessons = plain.filter((m) => m.kind === "lesson").length
   const superseded = plain.filter(isSuperseded).length
   const expired = plain.filter((m) => isExpired(m)).length
+  const accessed = plain.filter((m) => (m.accessCount ?? 0) > 0).length
   const chars = plain.reduce((n, m) => n + m.text.length, 0)
   const tagCount = new Map<string, number>()
   for (const m of plain)
@@ -801,6 +864,7 @@ export function statsText(store: Store): string {
     `lessons: ${lessons}`,
     superseded > 0 ? `superseded: ${superseded}` : "",
     expired > 0 ? `expired state: ${expired}` : "",
+    accessed > 0 ? `accessed: ${accessed}` : "",
     `pinned: ${pinned}`,
     `total chars: ${chars}`,
     `last update: ${new Date(newest).toISOString()}`,
@@ -979,6 +1043,18 @@ export function mergeInto(
     base.text = text
   }
   base.tags = Array.from(new Set([...base.tags, ...incoming.tags]))
+  const links = Array.from(
+    new Set([...(base.links ?? []), ...(incoming.links ?? [])]),
+  ).filter((id) => id !== base.id)
+  if (links.length > 0) base.links = links
+  else delete base.links
+  const accessCount = (base.accessCount ?? 0) + (incoming.accessCount ?? 0)
+  if (accessCount > 0) base.accessCount = accessCount
+  const accessedAt = Math.max(
+    base.lastAccessedAt ?? 0,
+    incoming.lastAccessedAt ?? 0,
+  )
+  if (accessedAt > 0) base.lastAccessedAt = accessedAt
   base.pinned = base.pinned || incoming.pinned
   base.updatedAt = Math.max(base.updatedAt, incoming.updatedAt)
   return true
@@ -1027,14 +1103,25 @@ export function saveMemory(
       : kind === "state"
         ? 0
         : undefined
+  const candidateId = "mem_" + crypto.randomUUID().slice(0, 8)
+  const links = meta.links
+    ? Array.from(
+        new Set(
+          meta.links
+            .map((x) => String(x).trim())
+            .filter((x) => x.length > 0 && x !== candidateId),
+        ),
+      )
+    : []
   const candidate: Memory = {
-    id: "mem_" + crypto.randomUUID().slice(0, 8),
+    id: candidateId,
     text,
     tags,
     pinned,
     scope,
     project,
     kind,
+    links: links.length > 0 ? links : undefined,
     expiresAt,
     createdAt: now,
     updatedAt: now,
@@ -1158,10 +1245,30 @@ export function saveHandoff(
       kind: "state",
       supersedes: previous,
       ttlDays: meta.ttlDays,
+      links: meta.links,
       lexicon: meta.lexicon,
     },
   )
   return { id: res.id, merged: res.merged, superseded: previous.length }
+}
+
+/**
+ * Rehearsal: record an explicit read. Like human recall strengthening a
+ * trace, this bumps the access count and last-accessed time used for
+ * recency, without touching updatedAt (the fact itself did not change).
+ * Search and context injection never call this — only memory_get does.
+ */
+export function touchMemory(
+  layout: Layout,
+  store: Store,
+  id: string,
+): Memory | undefined {
+  const m = store.memories.find((x) => x.id === id)
+  if (!m) return undefined
+  m.accessCount = (m.accessCount ?? 0) + 1
+  m.lastAccessedAt = Date.now()
+  writeStore(layout, store)
+  return m
 }
 
 export type ImportResult = {
@@ -1586,10 +1693,19 @@ export function doctorText(layout: Layout, store: Store): string {
         .join(", ")}`,
     )
 
+  const allIds = new Set(store.memories.map((m) => m.id))
+  const danglingLinks = store.memories.flatMap((m) =>
+    (m.links ?? [])
+      .filter((id) => !allIds.has(id))
+      .map((id) => `${m.id} -> ${id}`),
+  )
+  if (danglingLinks.length > 0)
+    issues.push(`links to missing memories: ${danglingLinks.join(", ")}`)
+
   return [
     "memory doctor",
     `- total: ${store.memories.length} (plain: ${plain.length}, notes: ${notes.length})`,
-    "- checks: duplicates, possible conflicts, missing note files, oversized, stale projects, empty, expired state, temporal stale facts, possible secrets, dangling supersedes",
+    "- checks: duplicates, possible conflicts, missing note files, oversized, stale projects, empty, expired state, temporal stale facts, possible secrets, dangling supersedes, dangling links",
     issues.length > 0
       ? `issues:\n  - ${issues.join("\n  - ")}`
       : "issues: none ✅",
@@ -1696,10 +1812,20 @@ export function buildContextBlock(
       )
     const relevant = scored.map((x) => x.m)
     const seen = new Set(relevant.map((m) => m.id))
+    // Association: memories linked from a hit (or from a pinned memory)
+    // surface next, before the generic recent fallback.
+    const sources = [...pinned, ...relevant]
+    const linkedIds = new Set<string>()
+    for (const s of sources)
+      for (const id of s.links ?? []) if (!seen.has(id)) linkedIds.add(id)
+    const linked = rest
+      .filter((m) => linkedIds.has(m.id))
+      .sort(byRecentProjectFirst)
+    for (const m of linked) seen.add(m.id)
     const recent = rest
       .filter((m) => !seen.has(m.id))
       .sort(byRecentProjectFirst)
-    ordered = [...pinned, ...relevant, ...recent]
+    ordered = [...pinned, ...relevant, ...linked, ...recent]
   } else {
     ordered = [...pinned, ...rest.sort(byRecentProjectFirst)]
   }

@@ -17,7 +17,7 @@ calls, telemetry or embeddings in the core behaviour.
 - Repo: https://github.com/pouya-nasiri-2008/opencode-memory-local (public, MIT)
 - Install: `opencode plugin add github:pouya-nasiri-2008/opencode-memory-local`
 - Tests: `bun test` · Typecheck: `bun run typecheck`
-- Current scale: 82 tests in 3 files, all green; CI green; latest release
+- Current scale: 84 tests in 3 files, all green; CI green; latest release
   published as a GitHub release.
 
 ## Settled decisions — do not reopen
@@ -76,7 +76,8 @@ test/           unit tests + end-to-end lifecycle + seeded real-world scenario.
 
 Data model (`Memory`): `id`, `text`, `tags`, `pinned`, `scope`
 (`global`/`project`), `project`, `kind` (`fact`, `preference`, `decision`,
-`lesson`, `state`), `source` (notes), `supersededBy`, `expiresAt`,
+`lesson`, `state`), `source` (notes), `links`, `lastAccessedAt`,
+`accessCount`, `supersededBy`, `expiresAt`,
 `createdAt`, `updatedAt`.
 
 Storage layout (defaults, all overridable):
@@ -90,11 +91,16 @@ Important mechanics:
 
 - Hidden means superseded **or** expired (`isHidden` / `isExpired`). Search,
   context injection, merge targets and compaction must all respect it.
-- Context injection order: pinned → query-relevant → recent. When the budget is
-  tight, each memory gets a fair share; the rest gets a compact id index.
+- Context injection order: pinned → query-relevant → linked-to-relevant →
+  recent (current project's first). When the budget is tight, each memory
+  gets a fair share; the rest gets a compact id index.
+- Association and rehearsal: `links` spread activation in search (two hops,
+  0.6 decay) and surface linked memories in context; only explicit
+  `memory_get` reads call `touchMemory` (search/injection never write), and
+  recency uses `lastTouchedAt` while `updatedAt` stays the edit time.
 - `memory_doctor` checks duplicates, negation/value conflicts, missing note
   files, oversized entries, stale project paths, empty entries, expired state
-  and dangling supersedes.
+  and dangling supersedes/links.
 - `/memory` does not spend model tokens.
 
 ## Local development
@@ -185,8 +191,9 @@ For every user-facing change:
 Done: multilingual search (11 languages, scripts, custom lexicon), relevance
 injection, safe merging, `supersedes`, fair context budget, doctor conflict
 checks, state expiry, JSON export/import, end-to-end lifecycle test, seeded
-real-world scenario test, chat/model handoffs (`memory_handoff`) and
-project-first ordering for fresh chats.
+real-world scenario test, chat/model handoffs (`memory_handoff`),
+project-first ordering for fresh chats, associative links and
+access-reinforced recency.
 
 Deliberately not done: semantic matching of completely unrelated sentences.
 Without a model or embeddings it is not honest to promise it, and the

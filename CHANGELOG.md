@@ -41,7 +41,14 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   language-neutral concept sets and reported by id, without merging across
   languages. This also added the missing `plugin` concept group and the
   `گیتهاب` spelling variant.
-- 82 tests in total.
+- Human-inspired layering: memories can now carry association `links`
+  (set via save/handoff/update, preserved across merge/export/import);
+  linked memories surface in search (two-hop spreading activation) and in
+  context after direct hits. Explicit `memory_get` reads reinforce a
+  memory's recency (`lastAccessedAt`/`accessCount`, shown in stats and
+  list output) without changing its edit time, and doctor reports links
+  pointing at missing memories. Search and injection stay read-only.
+- 84 tests in total.
 
 ## [1.4.0] - 2026-12-11
 
