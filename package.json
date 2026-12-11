@@ -1,6 +1,6 @@
 {
   "name": "opencode-memory-local",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Local-first long-term memory for OpenCode: durable facts, project-scoped memories and a markdown notes knowledge base.",
   "type": "module",
   "exports": {
