@@ -4,6 +4,7 @@ import os from "node:os"
 import path from "node:path"
 import {
   buildContextBlock,
+  buildLexicon,
   compactStore,
   createLayout,
   doctorText,
@@ -11,6 +12,7 @@ import {
   looksSecret,
   mergeInto,
   normalize,
+  normalizeLexiconGroups,
   parseFacts,
   readStore,
   saveMemory,
@@ -247,6 +249,91 @@ describe("search and formatting", () => {
 
     expect(searchMemories(readStore(l), "code")).toHaveLength(1)
     expect(searchMemories(readStore(l), "code")[0].tags).toContain("dev")
+  })
+
+  test("bridges many languages, not just Persian and English", () => {
+    const l = layout()
+    const save = (text: string, tags: string[]) =>
+      saveMemory(l, readStore(l), text, tags, false)
+    save("Память плагина хранится локально", ["ru"])
+    save("Die Datei liegt im Ordner", ["de"])
+    save("La memoria del proyecto está aquí", ["es"])
+    save("الذاكرة محفوظة على القرص", ["ar"])
+    save("Bellek yerel olarak saklanır", ["tr"])
+    save("Η μνήμη είναι τοπική", ["el"])
+    save("Հիշողությունը տեղական է", ["hy"])
+    save("بیرگە بە شێوەی خۆجێیی هەڵدەگیرێت", ["ckb"])
+    save("Têbîniya bîranînê li vir e", ["kmr"])
+
+    const tags = searchMemories(readStore(l), "memory", 20).map(
+      (m) => m.tags[0],
+    )
+    for (const tag of ["ru", "de", "es", "ar", "tr", "el", "hy", "ckb", "kmr"]) {
+      if (tag === "de") continue // this one is about a file, not memory
+      expect(tags).toContain(tag)
+    }
+    expect(searchMemories(readStore(l), "فایل")[0].tags).toContain("de")
+    expect(searchMemories(readStore(l), "память")[0].tags).toContain("ru")
+  })
+
+  test("handles articles, plurals and inflected forms", () => {
+    const l = layout()
+    saveMemory(l, readStore(l), "الذاكرة محفوظة على القرص", ["ar"], false)
+    saveMemory(l, readStore(l), "فایل‌ها در پوشه هستند", ["fa"], false)
+    saveMemory(l, readStore(l), "Belleği temizle", ["tr"], false)
+
+    expect(
+      searchMemories(readStore(l), "ذاكرة", 20).some((m) =>
+        m.tags.includes("ar"),
+      ),
+    ).toBe(true)
+    expect(
+      searchMemories(readStore(l), "file", 20).some((m) =>
+        m.tags.includes("fa"),
+      ),
+    ).toBe(true)
+    expect(
+      searchMemories(readStore(l), "bellek", 20).some((m) =>
+        m.tags.includes("tr"),
+      ),
+    ).toBe(true)
+  })
+
+  test("skeletons bridge Cyrillic and Greek loans", () => {
+    const l = layout()
+    saveMemory(l, readStore(l), "Network traffic is high", ["net"], false)
+    saveMemory(l, readStore(l), "The garden needs water", ["home"], false)
+
+    expect(searchMemories(readStore(l), "трафик")[0].tags).toContain("net")
+  })
+
+  test("lookalike words do not become false hits", () => {
+    const l = layout()
+    saveMemory(l, readStore(l), "This will probably work", ["guess"], false)
+    saveMemory(l, readStore(l), "Software architecture notes", ["arch"], false)
+    saveMemory(l, readStore(l), "The problem is fixed", ["problem"], false)
+
+    const problemHits = searchMemories(readStore(l), "problem", 10)
+    expect(problemHits.map((m) => m.tags[0])).not.toContain("guess")
+    expect(problemHits.map((m) => m.tags[0])).toContain("problem")
+
+    const fileHits = searchMemories(readStore(l), "file", 10)
+    expect(fileHits.map((m) => m.tags[0])).not.toContain("arch")
+  })
+
+  test("custom lexicon groups extend any language", () => {
+    const l = layout()
+    saveMemory(l, readStore(l), "Ali is my colleague", ["work"], false)
+    saveMemory(l, readStore(l), "The printer is offline", ["hw"], false)
+
+    const lexicon = buildLexicon([["colleague", "همکار", "колега"]])
+    expect(
+      searchMemories(readStore(l), "همکار", 10, { lexicon })[0].tags,
+    ).toContain("work")
+    expect(searchMemories(readStore(l), "همکار")).toHaveLength(0)
+    expect(normalizeLexiconGroups([["a"], ["x", "y"], "bad"])).toEqual([
+      ["x", "y"],
+    ])
   })
 
   test("formats a list and stats", () => {

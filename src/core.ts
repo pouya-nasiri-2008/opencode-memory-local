@@ -2,6 +2,13 @@ import crypto from "node:crypto"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
+import {
+  CONCEPT_GROUPS,
+  isDistinctiveTerm,
+  skeleton,
+} from "./lexicon.ts"
+
+export { skeleton } from "./lexicon.ts"
 
 export const MEMORY_KINDS = [
   "fact",
@@ -255,10 +262,14 @@ export function writeStore(layout: Layout, store: Store): void {
 // ---------- text helpers ----------
 
 // Normalize Persian/Arabic variants and strip noise so "ميخوام" == "میخوام".
+// Unicode decomposition also folds Latin/Greek accents, so "memoire" finds
+// "mémoire" and "guc" finds "güç".
 export function normalize(s: string): string {
   return s
     .toLowerCase()
-    .replace(/[\u064B-\u0652\u0670\u0640]/g, "") // diacritics, tatweel
+    .normalize("NFD")
+    .replace(/\p{M}+/gu, "") // Latin/Greek accents and Arabic/Indic marks
+    .replace(/\u0640/g, "") // tatweel
     .replace(/\u200c/g, "") // ZWNJ: "مي‌خوام" -> "میخوام"
     .replace(/[يى]/g, "ی")
     .replace(/ك/g, "ک")
@@ -276,9 +287,15 @@ export function tokens(s: string): string[] {
   return n ? n.split(" ").filter(Boolean) : []
 }
 
+const bigramCache = new Map<string, Set<string>>()
+
 function bigrams(s: string): Set<string> {
+  const cached = bigramCache.get(s)
+  if (cached) return cached
   const out = new Set<string>()
   for (let i = 0; i < s.length - 1; i++) out.add(s.slice(i, i + 2))
+  if (bigramCache.size > 20_000) bigramCache.clear()
+  bigramCache.set(s, out)
   return out
 }
 
@@ -367,132 +384,89 @@ export function looksSecret(text: string): boolean {
 }
 
 // ---------- cross-language bridge ----------
-//
-// Memories are often written in English while questions arrive in Persian.
-// These concept groups let either side find the other without a model call or
-// an embedding model. Loanwords that are not listed are handled by comparing
-// consonant skeletons (پلاگین -> plgn == plugin -> plgn).
-const CONCEPT_GROUPS: string[][] = [
-  ["memory", "حافظه", "memories", "remember"],
-  ["project", "پروژه", "پروژه‌ها", "projects"],
-  ["install", "نصب", "installed", "installation"],
-  ["version", "نسخه", "versions"],
-  ["release", "publish", "انتشار", "ریلیز", "published", "released"],
-  ["update", "آپدیت", "به‌روزرسانی", "بروزرسانی", "updated"],
-  ["error", "خطا", "ارور", "errors"],
-  ["problem", "مشکل", "issue", "issues"],
-  ["config", "تنظیمات", "کانفیگ", "configuration", "settings"],
-  ["file", "فایل", "files"],
-  ["folder", "directory", "پوشه", "دایرکتوری"],
-  ["user", "کاربر", "یوزر", "users"],
-  ["app", "برنامه", "application", "program", "اپلیکیشن"],
-  ["tool", "ابزار", "tools"],
-  ["save", "ذخیره", "saved"],
-  ["search", "جستجو", "جست‌وجو", "جستوجو", "find"],
-  ["delete", "remove", "حذف", "پاک"],
-  ["note", "یادداشت", "نوت", "notes"],
-  ["network", "شبکه"],
-  ["vpn", "وی‌پی‌ان"],
-  ["browser", "مرورگر"],
-  ["language", "زبان"],
-  ["persian", "فارسی"],
-  ["english", "انگلیسی"],
-  ["computer", "کامپیوتر"],
-  ["laptop", "لپ‌تاپ", "لپ تاپ"],
-  ["phone", "گوشی", "موبایل", "mobile"],
-  ["raspberry", "رزبری"],
-  ["python", "پایتون"],
-  ["javascript", "جاوااسکریپت"],
-  ["typescript", "تایپ‌اسکریپت"],
-  ["code", "کد"],
-  ["commit", "کامیت"],
-  ["branch", "برنچ", "شاخه"],
-  ["repository", "ریپو", "مخزن", "repo"],
-  ["tag", "تگ", "برچسب"],
-  ["bug", "باگ"],
-  ["fix", "فیکس", "درست", "correct"],
-  ["restart", "ری‌استارت", "ریاستارت", "restarted"],
-  ["service", "سرویس"],
-  ["linux", "لینوکس"],
-  ["windows", "ویندوز"],
-  ["terminal", "ترمینال"],
-  ["command", "دستور"],
-  ["json", "جیسون"],
-  ["date", "تاریخ"],
-  ["time", "زمان", "وقت"],
-  ["path", "مسیر"],
-  ["password", "رمز", "پسورد"],
-  ["key", "کلید"],
-  ["image", "عکس", "تصویر"],
-  ["audio", "صدا"],
-  ["video", "ویدیو"],
-  ["game", "بازی"],
-  ["steam", "استیم"],
-  ["telegram", "تلگرام"],
-  ["email", "ایمیل"],
-  ["message", "پیام"],
-  ["translate", "ترجمه"],
-  ["wifi", "وای‌فای", "وای فای"],
-  ["bluetooth", "بلوتوث"],
-  ["internet", "اینترنت"],
-  ["battery", "باتری"],
-  ["power", "برق"],
-  ["screen", "صفحه", "نمایشگر"],
-  ["keyboard", "کیبورد"],
-  ["library", "کتابخانه"],
-  ["module", "ماژول"],
-  ["function", "تابع"],
-  ["variable", "متغیر"],
-  ["log", "لاگ"],
-  ["warning", "هشدار"],
-  ["supersede", "منسوخ", "superseded"],
-  ["git", "گیت"],
-  ["hub", "هاب"],
-  ["open", "اوپن"],
-]
 
-const CONCEPT_INDEX = (() => {
-  const map = new Map<string, string[]>()
-  for (const group of CONCEPT_GROUPS) {
-    const terms = Array.from(
-      new Set(group.map((t) => normalize(t)).filter(Boolean)),
-    )
-    for (const term of terms) map.set(term, terms)
+export type Lexicon = Map<string, string[]>
+
+const MAX_CUSTOM_GROUPS = 200
+const MAX_TERMS_PER_GROUP = 50
+const MAX_TERM_CHARS = 120
+
+function addGroup(map: Lexicon, raw: string[]): void {
+  const terms = Array.from(
+    new Set(raw.map((t) => normalize(t)).filter(Boolean)),
+  )
+  if (terms.length < 2) return
+  let merged = terms
+  for (const term of terms) {
+    const existing = map.get(term)
+    if (existing) merged = Array.from(new Set([...existing, ...merged]))
   }
+  for (const term of merged) map.set(term, merged)
+}
+
+const BASE_LEXICON: Lexicon = (() => {
+  const map: Lexicon = new Map()
+  for (const group of CONCEPT_GROUPS) addGroup(map, group)
   return map
 })()
 
-const PERSIAN_LATIN: Record<string, string> = {
-  ا: "a", ب: "b", پ: "p", ت: "t", ث: "s", ج: "j", چ: "ch", ح: "h",
-  خ: "kh", د: "d", ذ: "z", ر: "r", ز: "z", ژ: "zh", س: "s", ش: "sh",
-  ص: "s", ض: "z", ط: "t", ظ: "z", ع: "a", غ: "gh", ف: "f", ق: "gh",
-  ک: "k", گ: "g", ل: "l", م: "m", ن: "n", و: "v", ه: "h", ی: "y",
+// A custom group is just a list of synonyms, e.g. ["colleague", "همکار"].
+// Custom groups can extend or bridge any built-in concept.
+export function buildLexicon(extra: string[][] = []): Lexicon {
+  if (extra.length === 0) return BASE_LEXICON
+  const map = new Map(BASE_LEXICON)
+  for (const group of extra) addGroup(map, group)
+  return map
 }
 
-const skeletonCache = new Map<string, string>()
-
-// Consonant skeleton: server == سرور, plugin == پلاگین, database == دیتابیس.
-export function skeleton(word: string): string {
-  const cached = skeletonCache.get(word)
-  if (cached !== undefined) return cached
-  let latin = ""
-  for (const ch of word) {
-    if (/[a-z0-9]/.test(ch)) latin += ch
-    else latin += PERSIAN_LATIN[ch] ?? ""
+export function normalizeLexiconGroups(input: unknown): string[][] {
+  if (!Array.isArray(input)) return []
+  const out: string[][] = []
+  for (const group of input.slice(0, MAX_CUSTOM_GROUPS)) {
+    if (!Array.isArray(group)) continue
+    const terms = group
+      .filter((t): t is string => typeof t === "string")
+      .map((t) => t.trim().slice(0, MAX_TERM_CHARS))
+      .filter(Boolean)
+      .slice(0, MAX_TERMS_PER_GROUP)
+    if (terms.length >= 2) out.push(terms)
   }
-  const out = latin.replace(/[aeiouy]/g, "").replace(/(.)\1+/g, "$1")
-  if (skeletonCache.size > 5000) skeletonCache.clear()
-  skeletonCache.set(word, out)
   return out
 }
 
-function expandTerm(term: string): string[] {
-  return CONCEPT_INDEX.get(term) ?? [term]
+// Anyone can drop a lexicon.json next to memories.json:
+//   [["colleague", "همکار", "колега"], ["printer", "چاپگر", "принтер"]]
+export function readLexiconFile(file: string): string[][] {
+  try {
+    return normalizeLexiconGroups(JSON.parse(fs.readFileSync(file, "utf8")))
+  } catch {
+    return []
+  }
+}
+
+// Strip a known article/plural only when the remainder is a known term, so
+// normal words stay intact: الذاكرة -> ذاكرة, حافظه‌ها -> حافظه.
+function expandLexicon(lexicon: Lexicon, term: string): string[] {
+  const direct = lexicon.get(term)
+  if (direct) return direct
+  if (term.startsWith("ال") && term.length >= 4) {
+    const arabic = lexicon.get(term.slice(2))
+    if (arabic) return arabic
+  }
+  if (term.endsWith("ها") && term.length >= 4) {
+    const plural = lexicon.get(term.slice(0, -2))
+    if (plural) return plural
+  }
+  return [term]
 }
 
 // ---------- ranking ----------
 
-export function score(m: Memory, query: string): number {
+export function score(
+  m: Memory,
+  query: string,
+  lexicon: Lexicon = BASE_LEXICON,
+): number {
   const q = normalize(query)
   if (!q) return 0
   const text = normalize(m.text)
@@ -501,14 +475,17 @@ export function score(m: Memory, query: string): number {
   // Match on whole tokens so short Persian words cannot hide inside longer ones
   // ("کد" must not match "کدام").
   const padded = ` ${hay} `
-  const has = (term: string) => term.length > 0 && padded.includes(` ${term} `)
+  const has = (term: string) =>
+    term.length > 0 &&
+    (padded.includes(` ${term} `) ||
+      (term.length >= 3 && padded.includes(` ال${term} `)))
 
   let s = 0
   if (has(q)) s += 8
   else if (q.includes(" ")) {
     // Multi-word terms such as "لپ تاپ" are not searchable token by token.
-    for (const alias of expandTerm(q)) {
-      if (alias !== q && has(alias)) {
+    for (const alias of expandLexicon(lexicon, q)) {
+      if (alias !== q && isDistinctiveTerm(alias) && has(alias)) {
         s += 6
         break
       }
@@ -523,22 +500,52 @@ export function score(m: Memory, query: string): number {
     }
     let best = 0
     if (t.length >= 4) {
+      const tHead = t.slice(0, 2)
       for (const w of words) {
-        if (w.length < 4) continue
+        // Cheap pre-filter: typos and inflections almost always keep the first
+        // two characters and a similar length. This keeps 1000-memory stores fast.
+        if (
+          w.length < 4 ||
+          Math.abs(w.length - t.length) > 2 ||
+          w.slice(0, 2) !== tHead
+        )
+          continue
         const d = dice(t, w)
-        if (d > best) best = d
+        // 0.7 is strict enough to reject lookalikes such as problem/probably,
+        // while still accepting real typos in words of 6+ characters.
+        if (d >= 0.7 && d > best) best = d
       }
     }
 
-    // Cross-language bridge: a Persian question should find an English memory
-    // and vice versa. First try hand-curated concept synonyms ("حافظه" -> memory),
+    // Cross-language bridge: any supported question should find a memory in
+    // another language. First try curated concept synonyms ("حافظه" -> memory),
     // then fall back to consonant skeletons for loanwords ("پلاگین" == plugin).
     if (best < 0.6) {
-      for (const alias of expandTerm(t)) {
-        if (alias !== t && has(alias)) {
+      for (const alias of expandLexicon(lexicon, t)) {
+        if (alias === t || !isDistinctiveTerm(alias)) continue
+        if (has(alias)) {
           best = Math.max(best, 0.9)
           break
         }
+        // Inflected forms: belleği ~ bellek, памяти ~ память, حافظه‌ها ~ حافظه.
+        // A shared stem plus a close length covers suffixing languages without
+        // matching unrelated long words that merely start the same way.
+        if (alias.length >= 4) {
+          const stem = alias.slice(0, alias.length >= 6 ? 5 : 4)
+          const min = alias.length - 1
+          const max = alias.length + 3
+          for (const w of words) {
+            if (
+              w.length >= min &&
+              w.length <= max &&
+              w.startsWith(stem)
+            ) {
+              best = Math.max(best, 0.75)
+              break
+            }
+          }
+        }
+        if (best >= 0.75) break
       }
     }
     if (best < 0.6 && t.length >= 2) {
@@ -558,8 +565,13 @@ export function score(m: Memory, query: string): number {
     if (best >= 0.6) s += best * 2
   }
 
+  const qTokens = new Set(tokens(q))
   for (const tag of m.tags) {
-    if (normalize(tag).includes(q) || q.includes(normalize(tag))) s += 1
+    const tagTokens = tokens(tag)
+    if (tagTokens.length === 0) continue
+    const tagInQuery = tagTokens.every((w) => qTokens.has(w))
+    const queryInTag = [...qTokens].every((w) => tagTokens.includes(w))
+    if (tagInQuery || (qTokens.size > 0 && queryInTag)) s += 1
   }
 
   // No lexical match at all? Then it is not a hit, no matter how recent.
@@ -575,10 +587,11 @@ export function searchMemories(
   store: Store,
   query: string,
   limit = 10,
-  opts: { includeSuperseded?: boolean } = {},
+  opts: { includeSuperseded?: boolean; lexicon?: Lexicon } = {},
 ): Memory[] {
+  const lexicon = opts.lexicon ?? BASE_LEXICON
   return store.memories
-    .map((m) => ({ m, s: score(m, query) }))
+    .map((m) => ({ m, s: score(m, query, lexicon) }))
     .filter(
       (x) =>
         x.s > 0 && (opts.includeSuperseded === true || !isSuperseded(x.m)),
@@ -980,6 +993,7 @@ export function buildContextBlock(
     maxChars?: number
     noteIndexChars?: number
     query?: string
+    lexicon?: Lexicon
   } = {},
 ): string | undefined {
   const maxChars = opts.maxChars ?? DEFAULT_MAX_CHARS
@@ -1002,8 +1016,9 @@ export function buildContextBlock(
   let ordered: Memory[]
   const query = opts.query?.trim().slice(0, 4000)
   if (query) {
+    const lexicon = opts.lexicon ?? BASE_LEXICON
     const scored = rest
-      .map((m) => ({ m, s: score(m, query) }))
+      .map((m) => ({ m, s: score(m, query, lexicon) }))
       .filter((x) => x.s > 0)
       .sort((a, b) => b.s - a.s || b.m.updatedAt - a.m.updatedAt)
     const relevant = scored.map((x) => x.m)

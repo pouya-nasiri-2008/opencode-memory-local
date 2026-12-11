@@ -14,12 +14,21 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   discoverable through `memory_get`/`memory_search`.
 - Four unit tests for relevance ordering, pinned priority, the compact index and
   long-memory packing (30 total).
-- Cross-language search and injection: Persian queries find English memories and
-  vice versa, via curated concept synonyms and consonant skeletons for loanwords.
-  No model calls and no embeddings. Synonyms and fuzzy matching only match whole
-  words and 4+ character terms, so short words like `است` or fragments like
-  `کد` inside `کدام` cannot produce false hits.
-- Six cross-language and false-positive tests (36 total).
+- Cross-language search and injection: questions in one language find memories in
+  another via curated concept groups for English, Persian, Arabic, Turkish,
+  Kurdish (Sorani/Kurmanji), Armenian, Greek, Russian, Spanish, French and
+  German. No model calls and no embeddings.
+- Morphology handling: articles (`الذاكرة` ↔ `ذاكرة`), Persian plurals
+  (`حافظه‌ها` ↔ `حافظه`) and inflected forms (`bellek` ↔ `belleği`,
+  `память` ↔ `памяти`).
+- Script-aware consonant skeletons for loanwords across Latin, Persian/Arabic,
+  Cyrillic, Greek, Armenian, Hebrew and Devanagari (`پلاگین` ↔ plugin ↔ плагин).
+- User-extensible lexicon: `aliases` config option and an optional
+  `lexicon.json` next to `memories.json`, for any language not covered yet.
+- Synonyms and fuzzy matching only match whole words and 4+ character terms, so
+  short words like `است` or fragments like `کد` inside `کدام` cannot produce
+  false hits. Tags are matched by whole word too.
+- Eleven multilingual, morphology, lookalike and custom-lexicon tests (41 total).
 
 ## [1.1.0] - 2026-12-11
 

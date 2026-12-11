@@ -8,7 +8,7 @@ Plain files on your computer. No cloud. No telemetry. No extra model calls.
 
 [![CI](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml/badge.svg)](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pouya-nasiri-2008/opencode-memory-local?color=success)](https://github.com/pouya-nasiri-2008/opencode-memory-local/releases)
-[![Tests](https://img.shields.io/badge/tests-36%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
+[![Tests](https://img.shields.io/badge/tests-41%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 [English](README.md) · [کوردیی سۆرانی](README.ckb.md) · [Kurdî](README.kmr.md) · [Հայերեն](README.hy.md) · [Ελληνικά](README.el.md)
@@ -75,7 +75,8 @@ With options:
       "package": "opencode-memory-local",
       "options": {
         "maxChars": 3000,
-        "autoExtract": false
+        "autoExtract": false,
+        "aliases": [["colleague", "همکار", "колега"]]
       }
     }
   ]
@@ -179,6 +180,7 @@ All options are optional. Defaults are safe.
 | `inject` | `true` | Set `false` to keep the tools but stop injecting memories. |
 | `autoExtract` | `false` | Extract facts automatically after every turn (extra model call). |
 | `extractModel` | current model | Model used by `memory_extract` / `autoExtract`. |
+| `aliases` | — | Extra synonym groups for any language, e.g. `[["colleague", "همکار", "колега"]]`. |
 
 ## 📍 Where is my data?
 
@@ -193,6 +195,7 @@ Inside you will find:
 ```text
 memory/
 ├── memories.json   ← all memories
+├── lexicon.json    ← optional custom synonyms (any language)
 ├── notes/          ← your Markdown notes
 └── backups/        ← one backup per day
 ```
@@ -215,15 +218,36 @@ Injection is relevance-aware, not just "newest first":
 
 That way an old but relevant memory does not silently disappear behind newer ones.
 
-**Languages are bridged automatically.** A Persian question can find an English
-memory and vice versa, without any model call or embeddings:
+**Languages are bridged automatically.** A question in one language can find a
+memory written in another — locally, without a model call and without
+embeddings:
 
-- Curated concept pairs (`حافظه` ↔ memory, `وی‌پی‌ان` ↔ vpn, `انتشار` ↔ release).
-- Consonant skeletons for loanwords (`پلاگین` ↔ plugin, `دیتابیس` ↔ database,
-  `گیت‌هاب` ↔ github).
+- **Curated concepts** for everyday words in English, Persian, Arabic, Turkish,
+  Kurdish (Sorani and Kurmanji), Armenian, Greek, Russian, Spanish, French and
+  German (`حافظه` ↔ memory ↔ память ↔ memoria ↔ ذاكرة).
+- **Inflected forms** are matched through a shared stem (`bellek` ↔ `belleği`,
+  `память` ↔ `памяти`, `حافظه` ↔ `حافظه‌ها`, `الذاكرة` ↔ `ذاكرة`).
+- **Consonant skeletons** handle loanwords across scripts (`پلاگین` ↔ plugin ↔
+  плагин, `دیتابیس` ↔ database, `گیت‌هاب` ↔ github). The skeleton table covers
+  Latin, Persian/Arabic, Cyrillic, Greek, Armenian, Hebrew and Devanagari.
 
-This is lexical and local, not semantic: a completely different paraphrase can
-still be missed, but the common Persian/English mix in daily use is covered.
+This is lexical and local, not machine translation: a completely unrelated
+paraphrase can still be missed, and not every language has curated concepts yet.
+You can add your own synonyms without touching the code (see below).
+
+### Add your own language
+
+Either put a `lexicon.json` next to `memories.json`:
+
+```json
+[
+  ["colleague", "همکار", "колега", "meslektaş"],
+  ["printer", "چاپگر", "принтер", "yazıcı"]
+]
+```
+
+or set `aliases` in the plugin config to the same array. Each group is just a
+list of words that mean the same thing; at least two words are required.
 
 ## 🔒 Privacy & safety
 

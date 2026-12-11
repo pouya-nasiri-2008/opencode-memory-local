@@ -7,6 +7,7 @@ import {
   MEMORY_KINDS,
   SECRET_REFUSAL,
   buildContextBlock,
+  buildLexicon,
   compactStore,
   createLayout,
   doctorText,
@@ -17,7 +18,9 @@ import {
   isNote,
   looksSecret,
   noteTitle,
+  normalizeLexiconGroups,
   parseFacts,
+  readLexiconFile,
   readStore,
   saveMemory,
   searchMemories,
@@ -42,6 +45,7 @@ type PluginOptions = {
   inject?: boolean
   autoExtract?: boolean
   extractModel?: { providerID?: string; id?: string; modelID?: string }
+  aliases?: unknown
 }
 
 const NOTES_SYNC_INTERVAL_MS = 15_000
@@ -105,6 +109,12 @@ export default Plugin.define({
       notesDir: resolveDir(options.notesDir, projectDir),
       maxBackups: options.backups,
     })
+    // Built-in concepts + lexicon.json in the data dir + config `aliases`.
+    // The file lets people extend another language without editing config.
+    const lexicon = buildLexicon([
+      ...readLexiconFile(path.join(layout.dataDir, "lexicon.json")),
+      ...normalizeLexiconGroups(options.aliases),
+    ])
     const maxChars = clamp(
       options.maxChars,
       500,
@@ -320,6 +330,7 @@ export default Plugin.define({
             content: formatList(
               searchMemories(store, query, limit, {
                 includeSuperseded: input.includeSuperseded === true,
+                lexicon,
               }),
             ),
           }
@@ -540,6 +551,7 @@ export default Plugin.define({
           maxChars,
           noteIndexChars,
           query,
+          lexicon,
         })
         if (!block) return
         if (Array.isArray(event?.system)) {
@@ -616,7 +628,7 @@ export default Plugin.define({
                 break
               case "search":
                 out = arg
-                  ? formatList(searchMemories(store, arg, 20))
+                  ? formatList(searchMemories(store, arg, 20, { lexicon }))
                   : "Usage: /memory search <query>"
                 break
               case "pin":
