@@ -913,6 +913,61 @@ describe("maintenance", () => {
     expect(doctorText(l, readStore(l))).toContain("empty memories")
   })
 
+  test("doctor reports negation and value conflicts", () => {
+    const l = layout()
+    const now = Date.now()
+    const base = {
+      tags: [] as string[],
+      pinned: false,
+      scope: "global" as const,
+      kind: "fact" as const,
+      createdAt: now,
+      updatedAt: now,
+    }
+    writeStore(l, {
+      version: 2,
+      memories: [
+        { ...base, id: "mem_vpn_a", text: "VPN is enabled" },
+        { ...base, id: "mem_vpn_b", text: "VPN is not enabled" },
+        { ...base, id: "mem_port_a", text: "Server SSH port is 22" },
+        { ...base, id: "mem_port_b", text: "Server SSH port is 2222" },
+      ],
+    })
+
+    const result = doctorText(l, readStore(l))
+    expect(result).toContain("possible conflicts (supersede")
+    expect(result).toContain("mem_vpn_a ↔ mem_vpn_b")
+    expect(result).toContain("mem_port_a ↔ mem_port_b")
+    expect(result).toContain("negation")
+    expect(result).toContain("values")
+  })
+
+  test("doctor does not treat appended values as conflicts", () => {
+    const l = layout()
+    const now = Date.now()
+    const base = {
+      tags: [] as string[],
+      pinned: false,
+      scope: "global" as const,
+      kind: "fact" as const,
+      createdAt: now,
+      updatedAt: now,
+    }
+    writeStore(l, {
+      version: 2,
+      memories: [
+        { ...base, id: "mem_a", text: "Pi has 4GB RAM" },
+        {
+          ...base,
+          id: "mem_b",
+          text: "Pi has 4GB RAM and a 128GB SD card",
+        },
+      ],
+    })
+
+    expect(doctorText(l, readStore(l))).not.toContain("possible conflicts (supersede")
+  })
+
   test("mergeInto unions tags and pins", () => {
     const base = {
       id: "a",

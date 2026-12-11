@@ -1031,6 +1031,16 @@ export function syncNotes(layout: Layout, store: Store): SyncResult {
   return { added, updated, removed, total: notes.length }
 }
 
+// True when each text has a number the other lacks, e.g. port 22 / port 2222
+// or a backup at 2am / 3am. Appending a new number does not count.
+function replacesNumber(a: string, b: string): boolean {
+  const A = new Set(tokens(a).filter((word) => /\d/.test(word)))
+  const B = new Set(tokens(b).filter((word) => /\d/.test(word)))
+  const onlyA = [...A].some((word) => !B.has(word))
+  const onlyB = [...B].some((word) => !A.has(word))
+  return onlyA && onlyB
+}
+
 export function doctorText(layout: Layout, store: Store): string {
   const plain = store.memories.filter((m) => !isNote(m))
   const notes = store.memories.filter(isNote)
@@ -1050,6 +1060,31 @@ export function doctorText(layout: Layout, store: Store): string {
   }
   if (dupes.size > 0)
     issues.push(`duplicates: ${[...dupes].slice(0, 8).join("; ")}`)
+
+  const active = plain.filter((m) => !isSuperseded(m))
+  const conflicts: string[] = []
+  for (let i = 0; i < active.length; i++) {
+    for (let j = i + 1; j < active.length; j++) {
+      const a = active[i]
+      const b = active[j]
+      if (a.scope !== b.scope) continue
+      if (a.scope === "project" && !samePath(a.project, b.project)) continue
+      const sim = similarity(a.text, b.text)
+      if (sim < 0.75) continue
+      const kind = negationConflict(a.text, b.text)
+        ? "negation"
+        : replacesNumber(a.text, b.text)
+          ? "values"
+          : ""
+      if (kind) conflicts.push(`${a.id} ↔ ${b.id} (${kind})`)
+    }
+  }
+  if (conflicts.length > 0)
+    issues.push(
+      `possible conflicts (supersede the stale one): ${conflicts
+        .slice(0, 8)
+        .join("; ")}`,
+    )
 
   const missing = notes.filter((n) => {
     const file = (n.source ?? "").replace(/^notes\//, "")
@@ -1092,7 +1127,7 @@ export function doctorText(layout: Layout, store: Store): string {
   return [
     "memory doctor",
     `- total: ${store.memories.length} (plain: ${plain.length}, notes: ${notes.length})`,
-    "- checks: duplicates, missing note files, oversized, stale projects, empty, dangling supersedes",
+    "- checks: duplicates, possible conflicts, missing note files, oversized, stale projects, empty, dangling supersedes",
     issues.length > 0
       ? `issues:\n  - ${issues.join("\n  - ")}`
       : "issues: none ✅",

@@ -485,7 +485,7 @@ export default Plugin.define({
       editor.add({
         name: "doctor",
         description:
-          "Run local memory health checks: duplicates, missing note files, oversized entries, stale project memories. No model call.",
+          "Run local memory health checks: duplicates, possible conflicts (negation/value changes), missing note files, oversized entries, stale project memories. No model call.",
         input: { type: "object", properties: {}, additionalProperties: false },
         execute: async () => ({ content: doctorText(layout, readStore(layout)) }),
       })
