@@ -405,6 +405,34 @@ describe("search and formatting", () => {
     expect(hits[0].tags).toContain("origin")
   })
 
+  test("next-step and decision words bridge languages", () => {
+    const l = layout()
+    saveMemory(
+      l,
+      readStore(l),
+      "Handoff: latest release is ready, next step is the deploy dry run",
+      ["handoff"],
+      false,
+      { kind: "state" },
+    )
+    saveMemory(
+      l,
+      readStore(l),
+      "تصمیم گرفتیم انتشار را تا تکمیل تست‌ها عقب بیندازیم",
+      ["fa-decision"],
+      false,
+      { kind: "decision" },
+    )
+    saveMemory(l, readStore(l), "The project timeline is long and detailed", ["doc"], false)
+
+    expect(
+      searchMemories(readStore(l), "قدم بعدی چیه")[0].tags,
+    ).toContain("handoff")
+    expect(
+      searchMemories(readStore(l), "what did we decide")[0].tags,
+    ).toContain("fa-decision")
+  })
+
   test("curated memories outrank long notes on generic queries", () => {
     const l = layout()
     const now = Date.now()

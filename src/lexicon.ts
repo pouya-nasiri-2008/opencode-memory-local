@@ -143,6 +143,15 @@ export const CONCEPT_GROUPS: string[][] = [
     "δημιουργία", "строительство", "создание", "построил", "создал",
     "construcción", "creado", "construction", "créé", "bau", "gebaut",
     "erstellt"],
+  // next / step (found by live use: «قدم بعدی چیه؟» missed the handoff)
+  ["next", "step", "قدم", "بعدی", "گام", "التالي", "خطوة", "sonraki", "adım",
+    "دواتر", "هەنگاو", "հաջորդ", "քայլ", "επόμενο", "βήμα", "следующий",
+    "шаг", "siguiente", "paso", "suivant", "étape", "nächster", "schritt"],
+  // decision / decided
+  ["decision", "decided", "decide", "deciding", "تصمیم", "تصمیمی", "تصمیمگیری", "مقرر",
+    "قرار", "karar", "بڕیار", "biryar", "որոշում", "απόφαση", "решение",
+    "решил", "decisión", "decidió", "décision", "décidé", "entscheidung",
+    "entschied"],
   // computer
   ["computer", "کامپیوتر", "حاسوب", "bilgisayar", "کۆمپیوتەر", "kompûter",
     "համակարգիչ", "υπολογιστής", "компьютер", "computadora", "ordenador",

@@ -29,7 +29,10 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   `memory_handoff` tool (plus `/memory handoff <text>`) lets the current
   chat/model leave a one-paragraph state summary that replaces the previous
   handoff for the same scope and is injected into the next chat.
-- 78 tests in total.
+- Next-step and decision vocabulary (`next`/`قدم بعدی`, `decision`/`تصمیم`)
+  now bridges languages, so natural Persian questions reach handoff and
+  decision memories written in English.
+- 79 tests in total.
 
 ## [1.4.0] - 2026-12-11
 
