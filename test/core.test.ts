@@ -1546,6 +1546,38 @@ describe("maintenance", () => {
     expect(result).not.toContain("hunter2value")
   })
 
+  test("doctor stays fast and exact on a few hundred memories", () => {
+    const l = layout()
+    const now = Date.now()
+    const base = {
+      tags: [] as string[],
+      pinned: false,
+      scope: "global" as const,
+      kind: "fact" as const,
+      createdAt: now,
+      updatedAt: now,
+    }
+    const memories: any[] = [
+      { ...base, id: "mem_dup_a", text: "Deploy target is /srv/app" },
+      { ...base, id: "mem_neg_a", text: "Lab VPN is enabled" },
+    ]
+    for (let i = 0; i < 400; i++)
+      memories.push({
+        ...base,
+        id: `mem_f${i}`,
+        text: `Filler ${i} unique topic${i % 20} record ${i} about alpha${i % 13}`,
+      })
+    memories.push({ ...base, id: "mem_dup_b", text: "Deploy target is /srv/app" })
+    memories.push({ ...base, id: "mem_neg_b", text: "Lab VPN is not enabled" })
+    writeStore(l, { version: 2, memories })
+
+    const started = Date.now()
+    const result = doctorText(l, readStore(l))
+    expect(Date.now() - started).toBeLessThan(4000)
+    expect(result).toContain("mem_dup_a ≈ mem_dup_b")
+    expect(result).toContain("mem_neg_a ↔ mem_neg_b (negation)")
+  })
+
   test("mergeInto unions tags and pins", () => {
     const base = {
       id: "a",

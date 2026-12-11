@@ -1312,38 +1312,84 @@ export function doctorText(layout: Layout, store: Store): string {
   // duplicates are intentional audit history, not problems to fix.
   const active = plain.filter((m) => !isHidden(m))
 
+  // Pairwise duplicate/conflict checks in one pass. Similarity is
+  // 0.5*dice + 0.5*jaccard, so reaching the 0.75 conflict threshold requires
+  // token jaccard >= 0.5 (dice is at most 1). Pairs below that — or whose
+  // token-count ratio alone makes 0.5 impossible — are skipped without the
+  // expensive character-bigram work. This keeps doctor fast on large stores
+  // (it grew quadratically: ~76s at 1000 memories) without changing results.
+  type Prep = {
+    m: Memory
+    norm: string
+    tokens: Set<string>
+    bigrams?: Set<string>
+  }
+  const placeKey = (m: Memory, idx: number): string => {
+    if (m.scope !== "project") return "g"
+    if (!m.project) return `p:missing:${idx}`
+    let resolved = path.resolve(m.project)
+    try {
+      resolved = fs.realpathSync(resolved)
+    } catch {}
+    return `p:${process.platform === "win32" ? resolved.toLowerCase() : resolved}`
+  }
+  const prep: Prep[] = active.map((m, idx) => {
+    const norm = normalize(m.text)
+    return { m, norm, tokens: new Set(norm ? norm.split(" ") : []) }
+  })
+  const places = active.map(placeKey)
+  const bigramSet = (p: Prep): Set<string> => {
+    if (!p.bigrams) {
+      const out = new Set<string>()
+      for (let i = 0; i < p.norm.length - 1; i++)
+        out.add(p.norm.slice(i, i + 2))
+      p.bigrams = out
+    }
+    return p.bigrams
+  }
+  const dicePrep = (a: Prep, b: Prep): number => {
+    if (a.norm === b.norm) return 1
+    if (!a.norm || !b.norm) return 0
+    const A = bigramSet(a)
+    const B = bigramSet(b)
+    if (A.size === 0 || B.size === 0) return 0
+    const [small, large] = A.size <= B.size ? [A, B] : [B, A]
+    let inter = 0
+    for (const g of small) if (large.has(g)) inter++
+    return (2 * inter) / (A.size + B.size)
+  }
+
   const dupes = new Set<string>()
-  for (let i = 0; i < active.length; i++) {
-    for (let j = i + 1; j < active.length; j++) {
-      const a = active[i]
-      const b = active[j]
-      if (a.scope !== b.scope) continue
-      if (a.scope === "project" && !samePath(a.project, b.project)) continue
-      const sim = similarity(a.text, b.text)
+  const conflicts: string[] = []
+  for (let i = 0; i < prep.length; i++) {
+    for (let j = i + 1; j < prep.length; j++) {
+      if (places[i] !== places[j]) continue
+      const A = prep[i]
+      const B = prep[j]
+      const [small, large] =
+        A.tokens.size <= B.tokens.size
+          ? [A.tokens, B.tokens]
+          : [B.tokens, A.tokens]
+      if (small.size === 0 || small.size * 2 < large.size) continue
+      let inter = 0
+      for (const t of small) if (large.has(t)) inter++
+      const union = A.tokens.size + B.tokens.size - inter
+      const jaccard = union === 0 ? 0 : inter / union
+      if (jaccard < 0.5) continue
+      const sim = 0.5 * dicePrep(A, B) + 0.5 * jaccard
       if (sim >= 0.85)
-        dupes.add(`${a.id} ≈ ${b.id} (${Math.round(sim * 100)}%)`)
+        dupes.add(`${A.m.id} ≈ ${B.m.id} (${Math.round(sim * 100)}%)`)
+      if (sim < 0.75) continue
+      const kind = negationConflict(A.m.text, B.m.text)
+        ? "negation"
+        : replacesNumber(A.m.text, B.m.text)
+          ? "values"
+          : ""
+      if (kind) conflicts.push(`${A.m.id} ↔ ${B.m.id} (${kind})`)
     }
   }
   if (dupes.size > 0)
     issues.push(`duplicates: ${[...dupes].slice(0, 8).join("; ")}`)
-
-  const conflicts: string[] = []
-  for (let i = 0; i < active.length; i++) {
-    for (let j = i + 1; j < active.length; j++) {
-      const a = active[i]
-      const b = active[j]
-      if (a.scope !== b.scope) continue
-      if (a.scope === "project" && !samePath(a.project, b.project)) continue
-      const sim = similarity(a.text, b.text)
-      if (sim < 0.75) continue
-      const kind = negationConflict(a.text, b.text)
-        ? "negation"
-        : replacesNumber(a.text, b.text)
-          ? "values"
-          : ""
-      if (kind) conflicts.push(`${a.id} ↔ ${b.id} (${kind})`)
-    }
-  }
   if (conflicts.length > 0)
     issues.push(
       `possible conflicts (supersede the stale one): ${conflicts

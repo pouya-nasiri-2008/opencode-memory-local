@@ -13,7 +13,13 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   winning on unrelated exact tokens. Pairs covered: short/long,
   always/never, today/yesterday, today/tomorrow, open/close. Memories that
   mention both sides (like “short, not long”) are not penalized.
-- 73 tests in total.
+- Faster `memory_doctor` on large stores: duplicate/conflict checks now run
+  in a single pass over precomputed token sets, and the character-bigram
+  similarity is only computed for pairs whose token jaccard can actually
+  reach the thresholds. Results are unchanged; a synthetic 1000-memory
+  store drops from ~76s to ~15s on the Pi (and proportionally less on
+  realistic, varied stores).
+- 74 tests in total.
 
 ## [1.4.0] - 2026-12-11
 

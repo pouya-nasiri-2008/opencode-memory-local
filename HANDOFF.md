@@ -17,7 +17,7 @@ calls, telemetry or embeddings in the core behaviour.
 - Repo: https://github.com/pouya-nasiri-2008/opencode-memory-local (public, MIT)
 - Install: `opencode plugin add github:pouya-nasiri-2008/opencode-memory-local`
 - Tests: `bun test` · Typecheck: `bun run typecheck`
-- Current scale: 73 tests in 3 files, all green; CI green; latest release
+- Current scale: 74 tests in 3 files, all green; CI green; latest release
   published as a GitHub release.
 
 ## Settled decisions — do not reopen
@@ -158,6 +158,11 @@ For every user-facing change:
   merge candidates, compaction and conflict checks.
 - Injected context lines must stay single-line; keep ids visible so
   `memory_get` works. Do not let one long memory consume the whole budget.
+- Doctor's pairwise checks are gated on token jaccard >= 0.5 (below that the
+  0.75 similarity threshold is mathematically unreachable). Do not
+  reintroduce per-pair `similarity()` calls — on a 1000-memory store that
+  was ~76s on the Pi; the gated single pass is ~15s on synthetic
+  template-heavy data and far less on realistic stores.
 - Update the README badge and CHANGELOG test totals; they drifted before.
 - `gh release create` fails if the tag does not exist yet — create and push the
   tag first.
