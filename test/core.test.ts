@@ -716,6 +716,70 @@ describe("context injection", () => {
     const block = buildContextBlock(readStore(l), { maxChars: 600 })!
     expect(block).toContain("Short useful fact [short]")
   })
+
+  test("long memories are shortened fairly when the budget is tight", () => {
+    const l = layout()
+    const now = Date.now()
+    const longText = "Important detail. ".repeat(80)
+    const base = {
+      tags: [] as string[],
+      pinned: false,
+      scope: "global" as const,
+      kind: "fact" as const,
+      createdAt: now,
+      updatedAt: now,
+    }
+    writeStore(l, {
+      version: 2,
+      memories: [
+        { ...base, id: "mem_long", text: longText, pinned: true, tags: ["a"] },
+        { ...base, id: "mem_short", text: "Short useful fact", tags: ["b"] },
+      ],
+    })
+
+    const block = buildContextBlock(readStore(l), { maxChars: 800 })!
+    expect(block).toContain("Short useful fact [b]")
+    const longLine = block
+      .split("\n")
+      .find((line) => line.includes("mem_long"))!
+    expect(longLine).toContain("…")
+    expect(longLine.length).toBeLessThan(500)
+  })
+
+  test("maxMemoryChars overrides the cap and 0 disables it", () => {
+    const l = layout()
+    const longText = "Detail ".repeat(200)
+    const now = Date.now()
+    writeStore(l, {
+      version: 2,
+      memories: [
+        {
+          id: "mem_long",
+          text: longText,
+          tags: [],
+          pinned: false,
+          scope: "global",
+          kind: "fact",
+          createdAt: now,
+          updatedAt: now,
+        },
+      ],
+    })
+
+    const short = buildContextBlock(readStore(l), {
+      maxChars: 3000,
+      maxMemoryChars: 80,
+    })!
+    const shortLine = short.split("\n").find((line) => line.startsWith("- "))!
+    expect(shortLine).toContain("…")
+    expect(shortLine.length).toBeLessThan(180)
+
+    const full = buildContextBlock(readStore(l), {
+      maxChars: 3000,
+      maxMemoryChars: 0,
+    })!
+    expect(full).toContain(longText.trim())
+  })
 })
 
 describe("safe merging", () => {

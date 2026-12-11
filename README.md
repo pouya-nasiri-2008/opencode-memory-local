@@ -8,7 +8,7 @@ Plain files on your computer. No cloud. No telemetry. No extra model calls.
 
 [![CI](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml/badge.svg)](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pouya-nasiri-2008/opencode-memory-local?color=success)](https://github.com/pouya-nasiri-2008/opencode-memory-local/releases)
-[![Tests](https://img.shields.io/badge/tests-48%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
+[![Tests](https://img.shields.io/badge/tests-50%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 [English](README.md) · [کوردیی سۆرانی](README.ckb.md) · [Kurdî](README.kmr.md) · [Հայերեն](README.hy.md) · [Ελληνικά](README.el.md)
@@ -184,6 +184,7 @@ All options are optional. Defaults are safe.
 | `dataDir` | OpenCode data dir + `/memory` | Where `memories.json` and `backups/` live. `~` works. |
 | `notesDir` | `<dataDir>/notes` | Your Markdown notes folder. |
 | `maxChars` | `3000` | Size budget for the injected memory list. |
+| `maxMemoryChars` | auto | Max characters per memory in the injected list. `0` disables the cap; when unset, long entries are shortened only if the budget is tight. |
 | `noteIndexChars` | `600` | Size budget for the notes title index. `0` disables it. |
 | `backups` | `7` | Daily backups to keep. `0` disables backups. |
 | `inject` | `true` | Set `false` to keep the tools but stop injecting memories. |
@@ -226,6 +227,11 @@ Injection is relevance-aware, not just "newest first":
 4. If some memories still do not fit, a compact **index** with their ids is added, so an older fact can still be discovered and read with `memory_get`.
 
 That way an old but relevant memory does not silently disappear behind newer ones.
+
+When the budget is tight, each memory is shortened to a fair share instead of
+letting one long entry take everything. The id is always included, so the full
+text remains one `memory_get` away. `maxMemoryChars` controls the per-memory cap
+(`0` disables it).
 
 **Languages are bridged automatically.** A question in one language can find a
 memory written in another — locally, without a model call and without

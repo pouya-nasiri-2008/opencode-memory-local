@@ -66,6 +66,7 @@ export type SyncResult = {
 export const MERGE_THRESHOLD = 0.9
 export const COMPACT_THRESHOLD = 0.85
 export const DEFAULT_MAX_CHARS = 3000
+export const DEFAULT_MAX_MEMORY_CHARS = 600
 export const DEFAULT_NOTE_INDEX_CHARS = 600
 const CONTEXT_INDEX_RESERVE = 600
 const NOTE_MAX_CHARS = 20_000
@@ -1135,12 +1136,18 @@ function contextSnippet(m: Memory, max = 80): string {
   return text.length > max ? text.slice(0, max) + "…" : text
 }
 
-function contextLine(m: Memory): string {
+function contextLine(m: Memory, maxText?: number): string {
   const badge = m.kind === "lesson" ? "⚙ " : m.kind === "decision" ? "✔ " : ""
   const pin = m.pinned ? "📌 " : ""
   const proj = m.scope === "project" ? " [project]" : ""
   const tags = m.tags.length ? ` [${m.tags.join(", ")}]` : ""
-  return `- [${m.id}] ${badge}${pin}${m.text}${proj}${tags}\n`
+  // Keep injected lines single-line. Long memories can be shortened for the
+  // context; the full text stays available through memory_get.
+  let text = m.text.replace(/\s+/g, " ").trim()
+  if (maxText !== undefined && maxText > 0 && text.length > maxText) {
+    text = text.slice(0, maxText).trimEnd() + "…"
+  }
+  return `- [${m.id}] ${badge}${pin}${text}${proj}${tags}\n`
 }
 
 export function buildContextBlock(
@@ -1148,6 +1155,7 @@ export function buildContextBlock(
   opts: {
     projectDir?: string
     maxChars?: number
+    maxMemoryChars?: number
     noteIndexChars?: number
     query?: string
     lexicon?: Lexicon
@@ -1191,14 +1199,37 @@ export function buildContextBlock(
     ]
   }
 
-  const candidates = ordered.map((m) => ({ m, line: contextLine(m) }))
-  const total = candidates.reduce((n, c) => n + c.line.length, 0)
-  // When everything does not fit, keep room for a compact index of the rest so
-  // an older memory can still be discovered (and read with memory_get).
   const reserve = Math.min(
     CONTEXT_INDEX_RESERVE,
     Math.floor(maxChars * 0.3),
   )
+  let candidates = ordered.map((m) => ({ m, line: contextLine(m) }))
+  const fullTotal = candidates.reduce((n, c) => n + c.line.length, 0)
+  if (opts.maxMemoryChars !== undefined) {
+    // An explicit cap always applies; 0 disables it.
+    if (opts.maxMemoryChars > 0) {
+      candidates = ordered.map((m) => ({
+        m,
+        line: contextLine(m, opts.maxMemoryChars),
+      }))
+    }
+  } else if (fullTotal > maxChars) {
+    // Only shorten when the block is under pressure, so small stores keep full
+    // text. Share the body budget between up to eight memories so a few long
+    // pinned entries cannot push everything else into the index.
+    const slots = Math.min(8, Math.max(1, ordered.length))
+    const cap = Math.max(
+      120,
+      Math.min(
+        DEFAULT_MAX_MEMORY_CHARS,
+        Math.floor(Math.max(0, maxChars - reserve) / slots),
+      ),
+    )
+    candidates = ordered.map((m) => ({ m, line: contextLine(m, cap) }))
+  }
+  const total = candidates.reduce((n, c) => n + c.line.length, 0)
+  // When everything does not fit, keep room for a compact index of the rest so
+  // an older memory can still be discovered (and read with memory_get).
   const bodyBudget =
     total <= maxChars ? maxChars : Math.max(0, maxChars - reserve)
   let body = ""

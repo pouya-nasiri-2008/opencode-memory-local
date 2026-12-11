@@ -4,6 +4,16 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Fair context budget: when the injected memory list is too large, each memory
+  is shortened to a fair share instead of letting a few long entries push
+  everything else into the compact index. Full text stays available through
+  `memory_get`. New `maxMemoryChars` option (`0` disables the cap).
+- Two context-budget tests (50 total).
+
 ## [1.2.0] - 2026-12-11
 
 ### Added

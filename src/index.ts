@@ -3,6 +3,7 @@ import os from "node:os"
 import path from "node:path"
 import {
   DEFAULT_MAX_CHARS,
+  DEFAULT_MAX_MEMORY_CHARS,
   DEFAULT_NOTE_INDEX_CHARS,
   MEMORY_KINDS,
   SECRET_REFUSAL,
@@ -40,6 +41,7 @@ type PluginOptions = {
   dataDir?: string
   notesDir?: string
   maxChars?: number
+  maxMemoryChars?: number
   noteIndexChars?: number
   backups?: number
   inject?: boolean
@@ -121,6 +123,15 @@ export default Plugin.define({
       20_000,
       DEFAULT_MAX_CHARS,
     )
+    const maxMemoryChars =
+      options.maxMemoryChars === undefined
+        ? undefined
+        : clamp(
+            options.maxMemoryChars,
+            0,
+            10_000,
+            DEFAULT_MAX_MEMORY_CHARS,
+          )
     const noteIndexChars =
       options.noteIndexChars === 0
         ? 0
@@ -549,6 +560,7 @@ export default Plugin.define({
         const block = buildContextBlock(store, {
           projectDir,
           maxChars,
+          maxMemoryChars,
           noteIndexChars,
           query,
           lexicon,
