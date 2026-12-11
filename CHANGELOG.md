@@ -4,7 +4,7 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.3.0] - 2026-12-11
 
 ### Added
 
@@ -23,8 +23,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   `/memory export|import`. Imports are additive and idempotent: existing ids are
   never overwritten and near-duplicates merge instead of duplicating. Notes stay
   as Markdown files and are copied separately.
-- 62 unit tests in total, including context-budget, conflict, expiry and
-  export/import checks.
+- 63 tests in total (unit plus an end-to-end lifecycle test) covering
+  context-budget, conflict, expiry and export/import behaviour.
 
 ## [1.2.0] - 2026-12-11
 

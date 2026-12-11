@@ -8,7 +8,7 @@ Plain files on your computer. No cloud. No telemetry. No extra model calls.
 
 [![CI](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml/badge.svg)](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pouya-nasiri-2008/opencode-memory-local?color=success)](https://github.com/pouya-nasiri-2008/opencode-memory-local/releases)
-[![Tests](https://img.shields.io/badge/tests-62%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
+[![Tests](https://img.shields.io/badge/tests-63%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 [English](README.md) · [کوردیی سۆرانی](README.ckb.md) · [Kurdî](README.kmr.md) · [Հայերեն](README.hy.md) · [Ελληνικά](README.el.md)
@@ -311,7 +311,7 @@ list of words that mean the same thing; at least two words are required.
 
 **Does it know my other chats?** No. It only knows what was saved to memory.
 
-**How do I back up or move memories?** Copy the whole `memory/` folder.
+**How do I back up or move memories?** Copy the whole `memory/` folder, or run `/memory export ~/backups/memory.json` and import it on the other machine. Notes are plain Markdown files, so copy `notes/` too.
 
 **How do I start fresh?** Delete `memories.json` and `notes/`, then restart OpenCode.
 
@@ -325,7 +325,7 @@ bun run typecheck
 
 - `src/core.ts` — storage, search, notes, injection (no OpenCode imports)
 - `src/index.ts` — plugin wiring: tools, `/memory`, context hook
-- `test/` — unit tests
+- `test/` — unit tests and an end-to-end lifecycle test
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and [RELEASE.md](RELEASE.md).
 
