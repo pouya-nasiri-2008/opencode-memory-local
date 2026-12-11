@@ -350,7 +350,18 @@ export function looksSecret(text: string): boolean {
     if (/[0-9!@#$%^&*()_+\-=[\]{};:'",.<>/?\\|`~]/.test(value)) return true
     if (value.length >= 12) return true
   }
-  if (/\b\d{4,}\b/.test(text)) return true
+
+  // A bare 4+ digit number is only suspicious in the same clause as the
+  // secret word. This keeps harmless text such as
+  // "secret is not set; see github.com/user-2008/repo" valid.
+  const word = text.match(SECRET_WORD)
+  if (word) {
+    const at = word.index ?? 0
+    const before = text.slice(0, at).split(/[.;!?\n]/).pop() ?? ""
+    const after =
+      text.slice(at + word[0].length).split(/[.;!?\n]/)[0] ?? ""
+    if (/\b\d{4,}\b/.test(before + " " + after)) return true
+  }
   return false
 }
 

@@ -16,7 +16,14 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 - `memory_search` accepts `includeSuperseded` to inspect hidden entries.
 - `memory_list` marks superseded entries, `memory_stats` counts them and
   `memory_doctor` reports dangling supersede links.
-- Five new unit tests for supersede behaviour (25 total).
+- Four new unit tests for supersede behaviour (25 total).
+
+### Fixed
+
+- The secret guard now only treats a bare 4+ digit number as suspicious when it
+  sits in the same clause as the secret word. Text such as "secret is not set;
+  see github.com/user-2008/repo" is no longer refused.
+- One extra unit test covers the refined secret guard (26 total).
 - README translations: Sorani Kurdish (`README.ckb.md`), Kurmanji Kurdish
   (`README.kmr.md`), Armenian (`README.hy.md`) and Greek (`README.el.md`).
 

@@ -327,6 +327,17 @@ describe("secret guard", () => {
     expect(looksSecret("the token is refreshed every hour")).toBe(false)
     expect(looksSecret("User prefers short answers")).toBe(false)
   })
+
+  test("only treats bare numbers as suspicious near the secret word", () => {
+    expect(looksSecret("my password 1234")).toBe(true)
+    expect(looksSecret("api key 987654")).toBe(true)
+    expect(
+      looksSecret(
+        "The repository secret is not set; see github.com/pouya-2008/project",
+      ),
+    ).toBe(false)
+    expect(looksSecret("Pi 400 released in 2020")).toBe(false)
+  })
 })
 
 describe("notes", () => {
