@@ -4,6 +4,23 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.6.0] - 2026-12-11
+
+### Added
+
+- Fresh-chat handoff priority: with no query or only a weak match, the
+  latest handoff now surfaces right after pinned memories (project-scoped
+  first), so a new chat or model resumes from it even under a tight budget;
+  its line length is reserved during context packing. Strong queries still
+  rank their exact matches first.
+- Query-aware note snippets: search results for notes now show the text
+  around the first match (exact, concept alias, or small typo) instead of
+  always showing the opening line, so results explain why the note matched.
+- Import previews everywhere: `previewImport` in the core, used by the
+  `memory_import` dry run and the new `/memory import <file> --dry-run`
+  flag, reports added/merged/skipped/invalid counts without writing.
+- 88 tests in total.
+
 ## [1.5.0] - 2026-12-11
 
 ### Added
@@ -51,14 +68,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 - `memory_doctor` now also finds cross-language duplicates (the same fact
   stored in two languages) via concept-set overlap and suggests which one
   to keep (pinned, else newer); it only reports, never merges or deletes.
-- Fresh-chat handoff priority: with no query or only a weak match, the
-  latest handoff now surfaces right after pinned memories (project-scoped
-  first), so a new chat or model resumes from it even under a tight budget.
-  Strong queries still rank their exact matches first.
-- Query-aware note snippets: search results for notes now show the text
-  around the first match (exact, concept alias, or small typo) instead of
-  always showing the opening line, so results explain why the note matched.
-- 87 tests in total.
+- 85 tests in total.
 
 ## [1.4.0] - 2026-12-11
 
