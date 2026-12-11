@@ -804,9 +804,56 @@ function noteSnippet(m: Memory): string {
   return first.length > 120 ? first.slice(0, 120) + "…" : first
 }
 
-export function formatMemory(m: Memory): string {
+// Query-aware snippet: show the text around the first match (exact, concept
+// alias, or a small typo) instead of always showing the opening line, so a
+// search result explains why the note matched. Falls back to noteSnippet.
+function noteMatchSnippet(
+  m: Memory,
+  query: string,
+  lexicon: Lexicon = BASE_LEXICON,
+): string {
+  const queryTokens = tokens(query)
+  if (queryTokens.length === 0) return noteSnippet(m)
+  const aliases = new Set<string>()
+  for (const qt of queryTokens) {
+    aliases.add(qt)
+    for (const a of expandLexicon(lexicon, qt)) aliases.add(a)
+  }
+  const re = /[\p{L}\p{N}]+/gu
+  let match: RegExpExecArray | null
+  while ((match = re.exec(m.text)) !== null) {
+    const token = normalize(match[0]).split(" ")[0] ?? ""
+    if (!token) continue
+    const hit =
+      aliases.has(token) ||
+      queryTokens.some(
+        (qt) =>
+          qt.length >= 4 &&
+          Math.abs(qt.length - token.length) <= 2 &&
+          qt.slice(0, 2) === token.slice(0, 2) &&
+          dice(qt, token) >= 0.75,
+      )
+    if (!hit) continue
+    const start = Math.max(0, match.index - 60)
+    const end = Math.min(m.text.length, match.index + 120)
+    let slice = m.text.slice(start, end).replace(/\s+/g, " ").trim()
+    if (start > 0) slice = "…" + slice
+    if (end < m.text.length) slice += "…"
+    return slice
+  }
+  return noteSnippet(m)
+}
+
+export function formatMemory(
+  m: Memory,
+  query?: string,
+  lexicon: Lexicon = BASE_LEXICON,
+): string {
   if (isNote(m)) {
-    return `- [${m.id}] 📄 ${noteTitle(m)}: ${noteSnippet(m)} (use memory_get)`
+    const snippet = query
+      ? noteMatchSnippet(m, query, lexicon)
+      : noteSnippet(m)
+    return `- [${m.id}] 📄 ${noteTitle(m)}: ${snippet} (use memory_get)`
   }
   const pin = m.pinned ? "📌 " : ""
   const tags = m.tags.length ? ` (tags: ${m.tags.join(", ")})` : ""
@@ -822,9 +869,13 @@ export function formatMemory(m: Memory): string {
   return `- [${m.id}] ${pin}${m.text}${metaSuffix}${tags}`
 }
 
-export function formatList(list: Memory[]): string {
+export function formatList(
+  list: Memory[],
+  query?: string,
+  lexicon: Lexicon = BASE_LEXICON,
+): string {
   if (list.length === 0) return "No memories found."
-  return list.map(formatMemory).join("\n")
+  return list.map((m) => formatMemory(m, query, lexicon)).join("\n")
 }
 
 export function sortedMemories(memories: Memory[]): Memory[] {

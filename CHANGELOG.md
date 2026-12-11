@@ -55,7 +55,10 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   latest handoff now surfaces right after pinned memories (project-scoped
   first), so a new chat or model resumes from it even under a tight budget.
   Strong queries still rank their exact matches first.
-- 86 tests in total.
+- Query-aware note snippets: search results for notes now show the text
+  around the first match (exact, concept alias, or small typo) instead of
+  always showing the opening line, so results explain why the note matched.
+- 87 tests in total.
 
 ## [1.4.0] - 2026-12-11
 

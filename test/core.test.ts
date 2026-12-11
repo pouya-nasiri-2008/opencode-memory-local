@@ -1256,6 +1256,35 @@ describe("notes", () => {
     expect(third.removed).toBe(1)
     expect(readStore(l).memories).toHaveLength(0)
   })
+
+  test("search snippets center on the match, not the opening line", () => {
+    const l = layout()
+    fs.mkdirSync(l.notesDir, { recursive: true })
+    const filler = "Background detail about the lab network setup. ".repeat(20)
+    fs.writeFileSync(
+      path.join(l.notesDir, "deep.md"),
+      `# Deep\n${filler}\nThe backup uses rsync nightly at 2am for snapshots.\n${filler}`,
+    )
+    syncNotes(l, readStore(l))
+    const note = readStore(l).memories[0]
+
+    const plain = formatList([note])
+    expect(plain).toContain("Background detail")
+    expect(plain).not.toContain("rsync nightly")
+
+    const matched = formatList([note], "rsync")
+    expect(matched).toContain("rsync nightly")
+    expect(matched).toContain("…")
+
+    // Cross-language query still centers on the English match.
+    fs.writeFileSync(
+      path.join(l.notesDir, "deep.md"),
+      `# Deep\n${filler}\nThe memory plugin is installed from GitHub.\n${filler}`,
+    )
+    syncNotes(l, readStore(l))
+    const note2 = readStore(l).memories[0]
+    expect(formatMemory(note2, "پلاگین")).toContain("memory plugin is installed")
+  })
 })
 
 describe("context injection", () => {

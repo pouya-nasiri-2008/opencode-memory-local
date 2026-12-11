@@ -446,6 +446,8 @@ export default Plugin.define({
                 includeExpired: input.includeExpired === true,
                 lexicon,
               }),
+              query,
+              lexicon,
             ),
           }
         },
@@ -859,7 +861,7 @@ export default Plugin.define({
                 break
               case "search":
                 out = arg
-                  ? formatList(searchMemories(store, arg, 20, { lexicon }))
+                  ? formatList(searchMemories(store, arg, 20, { lexicon }), arg, lexicon)
                   : "Usage: /memory search <query>"
                 break
               case "pin":
