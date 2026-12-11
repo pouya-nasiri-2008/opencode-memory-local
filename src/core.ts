@@ -978,6 +978,111 @@ export function saveMemory(
   return { id: candidate.id, merged: false }
 }
 
+export type ImportResult = {
+  added: number
+  merged: number
+  skipped: number
+  invalid: number
+}
+
+/** Portable form of the plain memories. Notes are files and stay separate. */
+export function exportStore(store: Store): string {
+  return JSON.stringify(
+    {
+      version: 2,
+      exportedAt: new Date().toISOString(),
+      memories: store.memories.filter((m) => !isNote(m)),
+    },
+    null,
+    2,
+  )
+}
+
+export function exportToFile(
+  layout: Layout,
+  store: Store,
+  target?: string,
+): { path: string; count: number } {
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-")
+  const file =
+    target?.trim() ||
+    path.join(layout.dataDir, "exports", `memories-${stamp}.json`)
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  const memories = store.memories.filter((m) => !isNote(m))
+  fs.writeFileSync(
+    file,
+    JSON.stringify(
+      {
+        version: 2,
+        exportedAt: new Date().toISOString(),
+        memories,
+      },
+      null,
+      2,
+    ),
+    "utf8",
+  )
+  return { path: file, count: memories.length }
+}
+
+/**
+ * Merge an export (full store object or a bare array) into the current store.
+ * Existing ids are never overwritten; near-duplicates merge like a normal save.
+ * Notes are skipped because their Markdown files are not part of the export.
+ */
+export function importMemories(store: Store, raw: string): ImportResult {
+  const result: ImportResult = { added: 0, merged: 0, skipped: 0, invalid: 0 }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    result.invalid++
+    return result
+  }
+  const list = Array.isArray(parsed)
+    ? parsed
+    : parsed && typeof parsed === "object" && Array.isArray((parsed as any).memories)
+      ? (parsed as any).memories
+      : undefined
+  if (!list) {
+    result.invalid++
+    return result
+  }
+
+  const ids = new Set(store.memories.map((m) => m.id))
+  for (const entry of list) {
+    const incoming = coerceMemory(entry)
+    if (!incoming || incoming.text.trim().length === 0) {
+      result.invalid++
+      continue
+    }
+    if (isNote(incoming)) {
+      result.skipped++
+      continue
+    }
+    if (ids.has(incoming.id)) {
+      result.skipped++
+      continue
+    }
+    const target = store.memories.find(
+      (m) =>
+        !isNote(m) &&
+        !isHidden(m) &&
+        m.scope === incoming.scope &&
+        (m.scope !== "project" || samePath(m.project, incoming.project)) &&
+        similarity(m.text, incoming.text) >= MERGE_THRESHOLD,
+    )
+    if (target && mergeInto(target, incoming)) {
+      result.merged++
+      continue
+    }
+    store.memories.push(incoming)
+    ids.add(incoming.id)
+    result.added++
+  }
+  return result
+}
+
 export function compactStore(
   layout: Layout,
   store: Store,

@@ -19,7 +19,12 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   default). Expired state is hidden from search and context injection, kept on
   disk for auditing, and can be inspected with `includeExpired` or
   `memory_get`. `0` keeps state forever; durable kinds never expire.
-- 57 unit tests in total, including context-budget, conflict and expiry checks.
+- JSON export/import through `memory_export`/`memory_import` and
+  `/memory export|import`. Imports are additive and idempotent: existing ids are
+  never overwritten and near-duplicates merge instead of duplicating. Notes stay
+  as Markdown files and are copied separately.
+- 62 unit tests in total, including context-budget, conflict, expiry and
+  export/import checks.
 
 ## [1.2.0] - 2026-12-11
 

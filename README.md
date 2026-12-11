@@ -8,7 +8,7 @@ Plain files on your computer. No cloud. No telemetry. No extra model calls.
 
 [![CI](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml/badge.svg)](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pouya-nasiri-2008/opencode-memory-local?color=success)](https://github.com/pouya-nasiri-2008/opencode-memory-local/releases)
-[![Tests](https://img.shields.io/badge/tests-57%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
+[![Tests](https://img.shields.io/badge/tests-62%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 [English](README.md) · [کوردیی سۆرانی](README.ckb.md) · [Kurdî](README.kmr.md) · [Հայերեն](README.hy.md) · [Ελληνικά](README.el.md)
@@ -130,6 +130,8 @@ The plugin registers a `memory` namespace. Models see `memory_*`; Code Mode sees
 | `memory_update` | Edit text/tags, pin, change kind, move global ↔ project, supersede old ids |
 | `memory_forget` | Delete a memory by id |
 | `memory_sync` | Re-index the notes folder |
+| `memory_export` | Write all memories to a JSON file (notes stay as Markdown files) |
+| `memory_import` | Merge a JSON export; existing ids are never overwritten and near-duplicates merge |
 | `memory_doctor` | Local health checks: duplicates, possible conflicts, expired state, missing files, oversized entries |
 | `memory_stats` | Counts, size and tags |
 | `memory_compact` | Merge near-duplicates |
@@ -167,6 +169,20 @@ still be read with `memory_get` or listed with `includeExpired`, until you
 forget them. Set `stateTtlDays` to `0` to keep state memories forever. Durable
 kinds (`fact`, `preference`, `decision`, `lesson`) never expire.
 
+### Backup and move between machines
+
+`/memory export` writes a JSON snapshot. Point it at a file to choose where:
+
+```text
+/memory export ~/backups/memory-2026-12-11.json
+```
+
+`/memory import <file>` merges a snapshot back. Existing ids are never
+overwritten; a fact that already exists under a different id is merged instead
+of duplicated, so importing the same file twice is safe. Notes are ordinary
+Markdown files, not part of the JSON snapshot — copy `notes/` next to
+`memories.json` when moving to a new machine, then run `/memory sync`.
+
 ## 💬 The `/memory` command
 
 `/memory` costs **no model tokens** — it just prints a message.
@@ -182,6 +198,8 @@ kinds (`fact`, `preference`, `decision`, `lesson`) never expire.
 /memory forget <id>     delete a memory (for notes, edit the file)
 /memory compact         merge near-duplicates
 /memory sync            re-index notes
+/memory export [file]   write memories to JSON
+/memory import <file>   merge memories from JSON
 /memory extract         extract facts from the latest message (uses tokens)
 ```
 

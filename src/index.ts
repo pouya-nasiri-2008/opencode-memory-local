@@ -1,4 +1,5 @@
 import { Plugin } from "@opencode/plugin"
+import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import {
@@ -15,8 +16,10 @@ import {
   doctorText,
   ensureLayout,
   extractionPrompt,
+  exportToFile,
   formatList,
   formatMemory,
+  importMemories,
   isNote,
   looksSecret,
   noteTitle,
@@ -506,6 +509,92 @@ export default Plugin.define({
       })
 
       editor.add({
+        name: "export",
+        description:
+          "Write all plain memories to a JSON file (notes are Markdown files and stay separate). Without a path, exports into the memory data directory under exports/. No model call.",
+        input: {
+          type: "object",
+          properties: {
+            path: {
+              type: "string",
+              description:
+                "Optional destination file path; ~ and relative paths work.",
+            },
+          },
+          additionalProperties: false,
+        },
+        execute: async (input: any) => {
+          const target = resolveDir(input.path, projectDir)
+          try {
+            const { path: file, count } = exportToFile(
+              layout,
+              readStore(layout),
+              target,
+            )
+            return { content: `Exported ${count} memories to ${file}.` }
+          } catch (err: any) {
+            return { content: `Export failed: ${String(err?.message ?? err)}` }
+          }
+        },
+      })
+
+      editor.add({
+        name: "import",
+        description:
+          "Merge memories from a JSON export (full store object or bare array) into the local store. Existing ids are never overwritten, near-duplicates merge, and notes are skipped. No model call.",
+        input: {
+          type: "object",
+          properties: {
+            path: {
+              type: "string",
+              description: "Export file path; ~ and relative paths work.",
+            },
+            json: {
+              type: "string",
+              description: "Raw export JSON, instead of a path.",
+            },
+            dryRun: {
+              type: "boolean",
+              description:
+                "Report what would change without writing to disk. Default false.",
+            },
+          },
+          additionalProperties: false,
+        },
+        execute: async (input: any) => {
+          let raw: string | undefined
+          if (typeof input.json === "string" && input.json.trim())
+            raw = input.json
+          else {
+            const file = resolveDir(input.path, projectDir)
+            if (!file)
+              return { content: "Nothing to import: pass a path or json." }
+            try {
+              raw = fs.readFileSync(file, "utf8")
+            } catch (err: any) {
+              return {
+                content: `Could not read ${file}: ${String(err?.message ?? err)}`,
+              }
+            }
+          }
+          const store = readStore(layout)
+          const target =
+            input.dryRun === true
+              ? (JSON.parse(JSON.stringify(store)) as typeof store)
+              : store
+          const res = importMemories(target, raw!)
+          if (input.dryRun !== true) writeStore(layout, store)
+          return {
+            content:
+              `${input.dryRun === true ? "Would import" : "Imported"}: ` +
+              `${res.added} added, ${res.merged} merged, ` +
+              `${res.skipped} skipped, ${res.invalid} invalid.` +
+              (input.dryRun === true ? " (dry run, nothing written)" : ""),
+          }
+        },
+      })
+
+      editor.add({
         name: "doctor",
         description:
           "Run local memory health checks: duplicates, possible conflicts (negation/value changes), missing note files, oversized entries, stale project memories. No model call.",
@@ -641,7 +730,7 @@ export default Plugin.define({
       editor.add({
         name: "memory",
         description:
-          "Manage long-term memory: /memory | /memory stats | /memory doctor | /memory search <q> | /memory get <id> | /memory pin <id> | /memory unpin <id> | /memory forget <id> | /memory compact | /memory sync | /memory extract",
+          "Manage long-term memory: /memory | /memory stats | /memory doctor | /memory search <q> | /memory get <id> | /memory pin <id> | /memory unpin <id> | /memory forget <id> | /memory compact | /memory sync | /memory export [file] | /memory import <file> | /memory extract",
         execute: async ({ sessionID, prompt }: any) => {
           const raw = String(prompt?.text ?? "").trim()
           const [verb, ...rest] = raw.split(/\s+/).filter(Boolean)
@@ -704,6 +793,34 @@ export default Plugin.define({
                 out = `Notes synced: ${res.total} files (${res.added} added, ${res.updated} updated, ${res.removed} removed).`
                 break
               }
+              case "export": {
+                const target = resolveDir(arg, projectDir)
+                try {
+                  const res = exportToFile(layout, store, target)
+                  out = `Exported ${res.count} memories to ${res.path}.`
+                } catch (err: any) {
+                  out = `Export failed: ${String(err?.message ?? err)}`
+                }
+                break
+              }
+              case "import": {
+                const file = resolveDir(arg, projectDir)
+                if (!file) {
+                  out = "Usage: /memory import <file>"
+                  break
+                }
+                try {
+                  const raw = fs.readFileSync(file, "utf8")
+                  const res = importMemories(store, raw)
+                  writeStore(layout, store)
+                  out =
+                    `Imported: ${res.added} added, ${res.merged} merged, ` +
+                    `${res.skipped} skipped, ${res.invalid} invalid.`
+                } catch (err: any) {
+                  out = `Import failed: ${String(err?.message ?? err)}`
+                }
+                break
+              }
               case "doctor":
                 out = doctorText(layout, store)
                 break
@@ -732,7 +849,7 @@ export default Plugin.define({
               }
               default:
                 out =
-                  "Usage: /memory | /memory stats | /memory doctor | /memory search <q> | /memory get <id> | /memory pin <id> | /memory unpin <id> | /memory forget <id> | /memory compact | /memory sync | /memory extract"
+                  "Usage: /memory | /memory stats | /memory doctor | /memory search <q> | /memory get <id> | /memory pin <id> | /memory unpin <id> | /memory forget <id> | /memory compact | /memory sync | /memory export [file] | /memory import <file> | /memory extract"
             }
           } catch (err) {
             out = `Memory command failed: ${String(err)}`

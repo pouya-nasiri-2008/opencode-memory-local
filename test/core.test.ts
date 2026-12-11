@@ -24,6 +24,9 @@ import {
   statsText,
   syncNotes,
   writeStore,
+  exportStore,
+  exportToFile,
+  importMemories,
   type Layout,
 } from "../src/core.ts"
 
@@ -596,6 +599,148 @@ describe("state expiry", () => {
     const result = doctorText(l, readStore(l))
     expect(result).toContain("expired state memories")
     expect(result).toContain(saved.id)
+  })
+})
+
+describe("export and import", () => {
+  test("round-trips all memory fields", () => {
+    const l = layout()
+    const project = fs.mkdtempSync(path.join(os.tmpdir(), "proj-export-"))
+    tempDirs.push(project)
+    const old = saveMemory(l, readStore(l), "Old deploy target", [], false, {
+      kind: "decision",
+    })
+    const state = saveMemory(
+      l,
+      readStore(l),
+      "Currently migrating the auth module",
+      ["auth"],
+      true,
+      { kind: "state", ttlDays: 3 },
+    )
+    const projectMem = saveMemory(
+      l,
+      readStore(l),
+      "This repo uses pnpm",
+      ["pnpm"],
+      false,
+      { scope: "project", project, kind: "preference" },
+    )
+    const replacement = saveMemory(
+      l,
+      readStore(l),
+      "New deploy target",
+      ["deploy"],
+      false,
+      { supersedes: [old.id] },
+    )
+
+    const source = readStore(l)
+    expect(source.memories).toHaveLength(4)
+    const json = exportStore(source)
+
+    const l2 = layout()
+    const target = readStore(l2)
+    const res = importMemories(target, json)
+    expect(res).toEqual({ added: 4, merged: 0, skipped: 0, invalid: 0 })
+    writeStore(l2, target)
+
+    const round = readStore(l2)
+    expect(round.memories).toEqual(source.memories)
+    for (const id of [state.id, projectMem.id, replacement.id]) {
+      const mem = round.memories.find((m) => m.id === id)!
+      expect(mem.text.length).toBeGreaterThan(0)
+    }
+    expect(round.memories.find((m) => m.id === state.id)?.expiresAt).toBe(
+      source.memories.find((m) => m.id === state.id)?.expiresAt,
+    )
+    expect(
+      round.memories.find((m) => m.id === old.id)?.supersededBy,
+    ).toBe(replacement.id)
+    expect(round.memories.find((m) => m.id === projectMem.id)?.project).toBe(
+      project,
+    )
+  })
+
+  test("importing twice is idempotent", () => {
+    const l = layout()
+    saveMemory(l, readStore(l), "Pi has 4GB RAM", ["pi"], false)
+    const json = exportStore(readStore(l))
+
+    const target = readStore(layout())
+    expect(importMemories(target, json).added).toBe(1)
+    const second = importMemories(target, json)
+    expect(second.added).toBe(0)
+    expect(second.skipped).toBe(1)
+    expect(target.memories).toHaveLength(1)
+  })
+
+  test("near-duplicates merge instead of duplicating", () => {
+    const l = layout()
+    saveMemory(
+      l,
+      readStore(l),
+      "VPN uses Windscribe on the Pi 400",
+      ["vpn"],
+      false,
+    )
+    const store = readStore(l)
+    const res = importMemories(
+      store,
+      JSON.stringify([
+        {
+          id: "mem_imported",
+          text: "VPN uses Windscribe on the Pi 400",
+          tags: ["killswitch"],
+          pinned: false,
+          scope: "global",
+          kind: "fact",
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+        },
+      ]),
+    )
+    expect(res.merged).toBe(1)
+    expect(store.memories).toHaveLength(1)
+    expect(store.memories[0].tags).toContain("killswitch")
+  })
+
+  test("rejects bad input and skips notes", () => {
+    const store = readStore(layout())
+    expect(importMemories(store, "not json").invalid).toBe(1)
+    expect(importMemories(store, '{"nope":true}').invalid).toBe(1)
+
+    const res = importMemories(
+      store,
+      JSON.stringify([
+        {
+          id: "mem_note",
+          text: "# Note",
+          source: "notes/note.md",
+          tags: [],
+          pinned: false,
+          scope: "global",
+          kind: "fact",
+          createdAt: 1,
+          updatedAt: 1,
+        },
+        { id: "mem_empty", text: "   " },
+        { id: "mem_ok", text: "Keep me", tags: [], pinned: false, scope: "global", kind: "fact", createdAt: 1, updatedAt: 1 },
+      ]),
+    )
+    expect(res).toMatchObject({ added: 1, skipped: 1, invalid: 1 })
+    expect(store.memories.map((m) => m.id)).toEqual(["mem_ok"])
+  })
+
+  test("writes an export file", () => {
+    const l = layout()
+    saveMemory(l, readStore(l), "Backup this fact", ["backup"], false)
+    const { path: file, count } = exportToFile(l, readStore(l))
+    expect(count).toBe(1)
+    expect(fs.existsSync(file)).toBe(true)
+    const parsed = JSON.parse(fs.readFileSync(file, "utf8"))
+    expect(parsed.memories).toHaveLength(1)
+    expect(parsed.memories[0].text).toBe("Backup this fact")
   })
 })
 
