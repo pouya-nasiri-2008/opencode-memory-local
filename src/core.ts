@@ -1427,6 +1427,12 @@ export function importMemories(store: Store, raw: string): ImportResult {
   return result
 }
 
+/** Dry-run import preview: same counts as importMemories, store untouched. */
+export function previewImport(store: Store, raw: string): ImportResult {
+  const copy = JSON.parse(JSON.stringify(store)) as Store
+  return importMemories(copy, raw)
+}
+
 export function compactStore(
   layout: Layout,
   store: Store,

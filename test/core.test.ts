@@ -30,6 +30,7 @@ import {
   exportStore,
   exportToFile,
   importMemories,
+  previewImport,
   type Layout,
 } from "../src/core.ts"
 
@@ -1185,6 +1186,39 @@ describe("export and import", () => {
     )
     expect(res).toMatchObject({ added: 1, skipped: 1, invalid: 1 })
     expect(store.memories.map((m) => m.id)).toEqual(["mem_ok"])
+  })
+
+  test("previewImport reports counts without mutating the store", () => {
+    const l = layout()
+    saveMemory(l, readStore(l), "Existing fact about servers", ["srv"], false)
+    const store = readStore(l)
+    const before = JSON.stringify(store)
+    const raw = JSON.stringify([
+      {
+        id: "mem_new1",
+        text: "A brand new memory about printers",
+        tags: [],
+        pinned: false,
+        scope: "global",
+        kind: "fact",
+        createdAt: 1,
+        updatedAt: 1,
+      },
+      {
+        id: "mem_new2",
+        text: "Existing fact about servers",
+        tags: ["merged-tag"],
+        pinned: false,
+        scope: "global",
+        kind: "fact",
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    ])
+    const res = previewImport(store, raw)
+    expect(res.added).toBe(1)
+    expect(res.merged).toBe(1)
+    expect(JSON.stringify(store)).toBe(before)
   })
 
   test("writes an export file", () => {

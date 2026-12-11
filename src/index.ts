@@ -25,6 +25,7 @@ import {
   noteTitle,
   normalizeLexiconGroups,
   parseFacts,
+  previewImport,
   readLexiconFile,
   readStore,
   saveHandoff,
@@ -685,11 +686,10 @@ export default Plugin.define({
             }
           }
           const store = readStore(layout)
-          const target =
+          const res =
             input.dryRun === true
-              ? (JSON.parse(JSON.stringify(store)) as typeof store)
-              : store
-          const res = importMemories(target, raw!)
+              ? previewImport(store, raw!)
+              : importMemories(store, raw!)
           if (input.dryRun !== true) writeStore(layout, store)
           return {
             content:
@@ -839,7 +839,7 @@ export default Plugin.define({
       editor.add({
         name: "memory",
         description:
-          "Manage long-term memory: /memory | /memory stats | /memory doctor | /memory search <q> | /memory get <id> | /memory pin <id> | /memory unpin <id> | /memory forget <id> | /memory compact | /memory sync | /memory export [file] | /memory import <file> | /memory handoff <text> | /memory extract",
+          "Manage long-term memory: /memory | /memory stats | /memory doctor | /memory search <q> | /memory get <id> | /memory pin <id> | /memory unpin <id> | /memory forget <id> | /memory compact | /memory sync | /memory export [file] | /memory import <file> [--dry-run] | /memory handoff <text> | /memory extract",
         execute: async ({ sessionID, prompt }: any) => {
           const raw = String(prompt?.text ?? "").trim()
           const [verb, ...rest] = raw.split(/\s+/).filter(Boolean)
@@ -913,18 +913,25 @@ export default Plugin.define({
                 break
               }
               case "import": {
-                const file = resolveDir(arg, projectDir)
+                const dryRun = /(?:^|\s)--?dry[-_]?run(?=\s|$)/i.test(arg)
+                const fileArg = arg
+                  .replace(/(?:^|\s)--?dry[-_]?run(?=\s|$)/i, " ")
+                  .trim()
+                const file = resolveDir(fileArg, projectDir)
                 if (!file) {
-                  out = "Usage: /memory import <file>"
+                  out = "Usage: /memory import <file> [--dry-run]"
                   break
                 }
                 try {
                   const raw = fs.readFileSync(file, "utf8")
-                  const res = importMemories(store, raw)
-                  writeStore(layout, store)
+                  const res = dryRun
+                    ? previewImport(store, raw)
+                    : importMemories(store, raw)
+                  if (!dryRun) writeStore(layout, store)
                   out =
-                    `Imported: ${res.added} added, ${res.merged} merged, ` +
-                    `${res.skipped} skipped, ${res.invalid} invalid.`
+                    `${dryRun ? "Would import" : "Imported"}: ${res.added} added, ${res.merged} merged, ` +
+                    `${res.skipped} skipped, ${res.invalid} invalid.` +
+                    (dryRun ? " (dry run, nothing written)" : "")
                 } catch (err: any) {
                   out = `Import failed: ${String(err?.message ?? err)}`
                 }
@@ -979,7 +986,7 @@ export default Plugin.define({
               }
               default:
                 out =
-                  "Usage: /memory | /memory stats | /memory doctor | /memory search <q> | /memory get <id> | /memory pin <id> | /memory unpin <id> | /memory forget <id> | /memory compact | /memory sync | /memory export [file] | /memory import <file> | /memory handoff <text> | /memory extract"
+                  "Usage: /memory | /memory stats | /memory doctor | /memory search <q> | /memory get <id> | /memory pin <id> | /memory unpin <id> | /memory forget <id> | /memory compact | /memory sync | /memory export [file] | /memory import <file> [--dry-run] | /memory handoff <text> | /memory extract"
             }
           } catch (err) {
             out = `Memory command failed: ${String(err)}`
