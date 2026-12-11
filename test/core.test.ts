@@ -709,6 +709,50 @@ describe("supersede", () => {
   })
 })
 
+describe("smart save warnings", () => {
+  test("conflicting saves report the existing memory id", () => {
+    const l = layout()
+    const port = saveMemory(l, readStore(l), "Server SSH port is 2222", [], false)
+    const clash = saveMemory(l, readStore(l), "Server SSH port is 22", [], false)
+    expect(clash.merged).toBe(false)
+    expect(clash.conflicts).toEqual([port.id])
+
+    const vpnOn = saveMemory(l, readStore(l), "Lab VPN is enabled", [], false)
+    const vpnOff = saveMemory(l, readStore(l), "Lab VPN is not enabled", [], false)
+    expect(vpnOff.conflicts).toContain(vpnOn.id)
+
+    // Explicitly replacing the old fact suppresses the warning for it.
+    const replaced = saveMemory(l, readStore(l), "Server SSH port is 2200", [], false, {
+      supersedes: [port.id],
+    })
+    expect(replaced.conflicts).not.toContain(port.id)
+  })
+
+  test("time-sensitive wording is flagged unless saved as state", () => {
+    const l = layout()
+    const asFact = saveMemory(
+      l,
+      readStore(l),
+      "Currently migrating the auth module",
+      [],
+      false,
+      { kind: "fact" },
+    )
+    expect(asFact.temporal).toBe(true)
+
+    const asState = saveMemory(
+      l,
+      readStore(l),
+      "Currently drafting the release notes",
+      [],
+      false,
+      { kind: "state" },
+    )
+    expect(asState.temporal).toBe(false)
+    expect(asState.conflicts).toEqual([])
+  })
+})
+
 describe("state expiry", () => {
   function expire(l: Layout, id: string) {
     const store = readStore(l)

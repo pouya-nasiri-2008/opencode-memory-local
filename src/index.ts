@@ -261,7 +261,7 @@ export default Plugin.define({
       editor.add({
         name: "save",
         description:
-          "Save a durable fact, preference, decision or lesson to long-term memory so it persists across sessions. Near-duplicates are merged without dropping unique details instead of duplicated. Refuses obvious secrets.",
+          "Save a durable fact, preference, decision or lesson to long-term memory so it persists across sessions. Near-duplicates are merged without dropping unique details instead of duplicated. Warns when the new fact conflicts with an active memory or sounds time-sensitive. Refuses obvious secrets.",
         input: {
           type: "object",
           properties: {
@@ -321,9 +321,16 @@ export default Plugin.define({
             ttlDays: stateTtlDays,
           })
           return {
-            content: res.merged
-              ? `Merged into existing memory ${res.id}.`
-              : `Saved memory ${res.id}${scope === "project" ? " (project)" : ""}.`,
+            content:
+              (res.merged
+                ? `Merged into existing memory ${res.id}.`
+                : `Saved memory ${res.id}${scope === "project" ? " (project)" : ""}.`) +
+              (res.conflicts.length
+                ? ` Warning: possible conflict with ${res.conflicts.join(", ")} (negation/value difference); supersede the stale one if needed.`
+                : "") +
+              (res.temporal
+                ? " Note: wording sounds time-sensitive; kind=state may fit better."
+                : ""),
           }
         },
       })

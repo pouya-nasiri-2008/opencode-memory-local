@@ -990,7 +990,7 @@ export function saveMemory(
   tags: string[],
   pinned: boolean,
   meta: SaveMeta = {},
-): { id: string; merged: boolean } {
+): { id: string; merged: boolean; conflicts: string[]; temporal: boolean } {
   const now = Date.now()
   const scope: MemoryScope = meta.scope === "project" ? "project" : "global"
   const project = scope === "project" ? meta.project : undefined
@@ -1025,6 +1025,7 @@ export function saveMemory(
   const supersedeIds = new Set(supersedes.filter(Boolean))
 
   let best: { m: Memory; sim: number } | undefined
+  const conflicts: string[] = []
   for (const m of store.memories) {
     if (isNote(m)) continue // never merge plain memories into a note
     if (isHidden(m)) continue // never revive an outdated or expired memory
@@ -1033,7 +1034,26 @@ export function saveMemory(
     if (!samePlace(m)) continue // global and project memories stay separate
     const sim = similarity(m.text, text)
     if (!best || sim > best.sim) best = { m, sim }
+    // Smart save-time check: a near-identical active memory that differs by
+    // negation or by a replaced value is a likely conflict, not a duplicate.
+    if (
+      sim >= 0.75 &&
+      (negationConflict(m.text, text) || replacesNumber(m.text, text))
+    )
+      conflicts.push(m.id)
   }
+  // Time-sensitive wording saved as a durable kind is a common mistake;
+  // flag it so the caller can use kind=state (with its TTL) instead.
+  const normText = normalize(text)
+  const textWords = new Set(tokens(text))
+  const temporal =
+    kind !== "state" &&
+    (["currently", "today", "presently", "امروز", "فعلا", "فعلی", "الان", "اکنون"].some(
+      (w) => textWords.has(w),
+    ) ||
+      normText.includes("at the moment") ||
+      normText.includes("right now") ||
+      normText.includes("در حال حاضر"))
 
   if (best && best.sim >= MERGE_THRESHOLD && mergeInto(best.m, candidate)) {
     if (kind !== "fact") best.m.kind = kind
@@ -1046,14 +1066,19 @@ export function saveMemory(
     }
     supersedeMemories(store, supersedes, best.m.id)
     writeStore(layout, store)
-    return { id: best.m.id, merged: true }
+    return {
+      id: best.m.id,
+      merged: true,
+      conflicts: conflicts.filter((id) => id !== best.m.id),
+      temporal,
+    }
   }
 
   store.memories.push(candidate)
   supersedeMemories(store, supersedes, candidate.id)
   if (store.memories.length > COMPACT_AFTER) compactStore(layout, store)
   else writeStore(layout, store)
-  return { id: candidate.id, merged: false }
+  return { id: candidate.id, merged: false, conflicts, temporal }
 }
 
 /**

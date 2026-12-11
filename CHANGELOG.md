@@ -32,7 +32,11 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 - Next-step and decision vocabulary (`next`/`قدم بعدی`, `decision`/`تصمیم`)
   now bridges languages, so natural Persian questions reach handoff and
   decision memories written in English.
-- 79 tests in total.
+- Smarter saves: `memory_save` now warns at write time when the new fact
+  likely conflicts with an active memory (negation or replaced value) or
+  when time-sensitive wording was saved as a durable kind instead of
+  `state`. The warning names the conflicting ids; nothing is auto-deleted.
+- 81 tests in total.
 
 ## [1.4.0] - 2026-12-11
 
