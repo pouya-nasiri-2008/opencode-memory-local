@@ -19,6 +19,7 @@ import {
   parseFacts,
   readStore,
   saveMemory,
+  score,
   searchMemories,
   similarity,
   statsText,
@@ -340,6 +341,56 @@ describe("search and formatting", () => {
     expect(hasTag("always", "en-never")).toBe(false)
     expect(hasTag("always", "fa-never")).toBe(false)
     expect(hasTag("tomorrow", "fa-today")).toBe(false)
+  })
+
+  test("antonym memories are down-ranked, both-sides mentions are not", () => {
+    const l = layout()
+    const now = Date.now()
+    const base = {
+      tags: [] as string[],
+      pinned: false,
+      scope: "global" as const,
+      kind: "fact" as const,
+      createdAt: now,
+      updatedAt: now,
+    }
+    const faShort = {
+      ...base,
+      id: "mem_fa_short",
+      text: "پویا پاسخ‌های کوتاه فارسی را ترجیح می‌دهد",
+      tags: ["preference"],
+    }
+    const enLong = {
+      ...base,
+      id: "mem_en_long",
+      text: "User prefers long detailed answers in Persian",
+      tags: ["preference-long"],
+    }
+    const both = {
+      ...base,
+      id: "mem_both",
+      text: "User prefers short answers, not long ones",
+      tags: ["both"],
+    }
+    writeStore(l, { version: 2, memories: [faShort, enLong, both] })
+
+    const q = "prefers short answers in Persian"
+    expect(score(faShort as any, q)).toBeGreaterThan(score(enLong as any, q))
+    expect(searchMemories(readStore(l), q)[0].id).toBe("mem_fa_short")
+    // Mentioning both sides ("short, not long") keeps the full score.
+    expect(score(both as any, q)).toBeGreaterThan(score(enLong as any, q))
+
+    const alwaysMem = {
+      ...base,
+      id: "mem_always",
+      text: "The server always stays on",
+    }
+    expect(score(alwaysMem as any, "server never")).toBeLessThan(
+      score(
+        { ...alwaysMem, text: "The server never stays off" } as any,
+        "server never",
+      ),
+    )
   })
 
   test("loanword skeletons match transliterations", () => {

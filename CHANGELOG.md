@@ -4,6 +4,17 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Antonym-aware ranking: memories that only carry the opposite side of the
+  query (for example `long` for a `short` query) are down-ranked instead of
+  winning on unrelated exact tokens. Pairs covered: short/long,
+  always/never, today/yesterday, today/tomorrow, open/close. Memories that
+  mention both sides (like “short, not long”) are not penalized.
+- 73 tests in total.
+
 ## [1.4.0] - 2026-12-11
 
 ### Added

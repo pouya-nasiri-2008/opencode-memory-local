@@ -114,10 +114,10 @@ describe("real-world scenario (seeded weeks of daily use)", () => {
     const ids = (q: string, n = 10) => searchMemories(store(), q, n).map((m) => m.id)
 
     // ---------- multilingual search over the realistic store ----------
-    // The exact-language English memory may outrank the Persian one; the
-    // regression that matters is that the Persian preference is found at all
-    // (before the prefer/short/answer/Persian groups it scored zero).
-    expect(ids("prefers short answers in Persian")).toContain(faShort.id)
+    // Antonym-aware ranking: for a "short answers" query the English
+    // "long answers" memory is down-ranked, so the Persian short preference
+    // (previously not found at all) now wins.
+    expect(searchMemories(store(), "prefers short answers in Persian")[0]?.id).toBe(faShort.id)
     expect(ids("پاسخ کوتاه")).toContain(faShort.id)
     expect(ids("بلوتوث")).toContain(btLesson.id)
     expect(ids("bluetooth")).toContain(btLesson.id)

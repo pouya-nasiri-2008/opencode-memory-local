@@ -496,6 +496,52 @@ function expandLexicon(lexicon: Lexicon, term: string): string[] {
   return [term]
 }
 
+// Antonym concept pairs, referenced by a representative term from each group.
+// A memory that only has the opposite side of what was asked for (a "long
+// answers" memory for a "short answers" query) is down-ranked instead of
+// winning on unrelated exact tokens such as "in". Memories mentioning both
+// sides are never penalized.
+const ANTONYM_PAIRS: [string, string][] = [
+  ["short", "long"],
+  ["always", "never"],
+  ["today", "yesterday"],
+  ["today", "tomorrow"],
+  ["open", "close"],
+]
+const ANTONYM_PENALTY = 0.35
+
+function hasConcept(
+  lexicon: Lexicon,
+  words: Set<string>,
+  representative: string,
+): boolean {
+  for (const w of words)
+    if (expandLexicon(lexicon, w).includes(representative)) return true
+  return false
+}
+
+function antonymMismatch(
+  lexicon: Lexicon,
+  queryWords: Set<string>,
+  hayWords: Set<string>,
+): boolean {
+  for (const [a, b] of ANTONYM_PAIRS) {
+    if (
+      hasConcept(lexicon, queryWords, a) &&
+      !hasConcept(lexicon, hayWords, a) &&
+      hasConcept(lexicon, hayWords, b)
+    )
+      return true
+    if (
+      hasConcept(lexicon, queryWords, b) &&
+      !hasConcept(lexicon, hayWords, b) &&
+      hasConcept(lexicon, hayWords, a)
+    )
+      return true
+  }
+  return false
+}
+
 // ---------- ranking ----------
 
 export function score(
@@ -609,6 +655,8 @@ export function score(
     const queryInTag = [...qTokens].every((w) => tagTokens.includes(w))
     if (tagInQuery || (qTokens.size > 0 && queryInTag)) s += 1
   }
+
+  if (s > 0 && antonymMismatch(lexicon, qTokens, words)) s *= ANTONYM_PENALTY
 
   // No lexical match at all? Then it is not a hit, no matter how recent.
   if (s === 0) return 0
