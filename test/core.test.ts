@@ -1341,6 +1341,14 @@ describe("context injection", () => {
         text: `Newer unrelated bulletin ${i} about weather and lunch plans`,
         updatedAt: now - i * 100,
       })
+    for (let i = 0; i < 3; i++)
+      memories.push({
+        ...base,
+        id: `mem_pin${i}`,
+        text: `Pinned bulletin ${i} that must stay visible in every chat session today`,
+        pinned: true,
+        updatedAt: now - i * 50,
+      })
     writeStore(l, { version: 2, memories })
 
     const fresh = buildContextBlock(readStore(l), { maxChars: 600 })!

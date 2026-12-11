@@ -1881,6 +1881,7 @@ export function buildContextBlock(
       ? [latestHandoff, ...list.filter((m) => m.id !== latestHandoff.id)]
       : list
   let ordered: Memory[]
+  let guaranteedHandoffId: string | undefined
   const query = opts.query?.trim().slice(0, 4000)
   if (query) {
     const lexicon = opts.lexicon ?? BASE_LEXICON
@@ -1910,10 +1911,12 @@ export function buildContextBlock(
       .sort(byRecentProjectFirst)
     const tail = [...relevant, ...linked, ...recent]
     const weakQuery = scored.length === 0 || scored[0].s < 4
+    if (weakQuery) guaranteedHandoffId = latestHandoff?.id
     ordered = weakQuery
       ? [...pinned, ...withHandoffEarly(tail)]
       : [...pinned, ...tail]
   } else {
+    guaranteedHandoffId = latestHandoff?.id
     ordered = [...pinned, ...withHandoffEarly(rest.sort(byRecentProjectFirst))]
   }
 
@@ -1952,10 +1955,21 @@ export function buildContextBlock(
     total <= maxChars ? maxChars : Math.max(0, maxChars - reserve)
   let body = ""
   const included = new Set<string>()
+  // Reserve the guaranteed handoff's line length against every other entry
+  // so pinned/recent fillers cannot crowd it into the index under pressure.
+  const guaranteedLine = guaranteedHandoffId
+    ? candidates.find((c) => c.m.id === guaranteedHandoffId)
+    : undefined
+  const handoffReserve =
+    guaranteedLine && guaranteedLine.line.length <= bodyBudget
+      ? guaranteedLine.line.length
+      : 0
   for (const c of candidates) {
     // Skip what does not fit instead of stopping: a very long memory should
     // not block shorter, still-useful ones. Skipped entries go to the index.
-    if (body.length + c.line.length > bodyBudget) continue
+    const limit =
+      c.m.id === guaranteedHandoffId ? bodyBudget : bodyBudget - handoffReserve
+    if (body.length + c.line.length > limit) continue
     body += c.line
     included.add(c.m.id)
   }
