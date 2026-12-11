@@ -238,6 +238,8 @@ function backupStore(layout: Layout): void {
   if (layout.maxBackups <= 0) return
   try {
     if (!fs.existsSync(layout.storeFile)) return
+    // Never snapshot a corrupt file into today's backup slot.
+    if (!parseStore(fs.readFileSync(layout.storeFile, "utf8"))) return
     fs.mkdirSync(layout.backupDir, { recursive: true })
     const day = new Date().toISOString().slice(0, 10)
     const target = path.join(layout.backupDir, `memories-${day}.json`)
@@ -256,8 +258,30 @@ function backupStore(layout: Layout): void {
   }
 }
 
+/**
+ * Preserve an unreadable store file next to the store before a write
+ * replaces it, so manual recovery stays possible. Reads stay non-mutating:
+ * a corrupt main still recovers from backup on every read until a write
+ * lands the recovered content (and this quarantine copy) in place.
+ */
+function quarantineCorruptStore(layout: Layout): void {
+  try {
+    if (!fs.existsSync(layout.storeFile)) return
+    if (parseStore(fs.readFileSync(layout.storeFile, "utf8"))) return
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-")
+    const target = path.join(
+      layout.dataDir,
+      `memories.corrupt-${stamp}-${process.pid}.json`,
+    )
+    fs.copyFileSync(layout.storeFile, target)
+  } catch {
+    // Quarantine is best-effort and must never block a save.
+  }
+}
+
 export function writeStore(layout: Layout, store: Store): void {
   fs.mkdirSync(layout.dataDir, { recursive: true })
+  quarantineCorruptStore(layout)
   backupStore(layout)
   const tmp = `${layout.storeFile}.${process.pid}.${Date.now()}.tmp`
   const fd = fs.openSync(tmp, "w")

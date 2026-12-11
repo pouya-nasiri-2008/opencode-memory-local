@@ -25,7 +25,12 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   over 1500 chars instead of 500, and doctor newly reports possibly stale
   temporal facts (today/now wording untouched for 30+ days) and possible
   secrets by id/title only — never the suspected text itself.
-- 69 tests in total.
+- Corrupt-store quarantine: before a write replaces an unreadable
+  `memories.json`, the corrupt bytes are preserved as
+  `memories.corrupt-<timestamp>.json` for manual recovery, and a corrupt file
+  is never copied into the daily backup slot. Reads stay non-mutating and
+  keep recovering from the newest valid backup.
+- 71 tests in total.
 
 ## [1.3.0] - 2026-12-11
 

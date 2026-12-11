@@ -181,6 +181,44 @@ describe("storage", () => {
     fs.writeFileSync(l.storeFile, "{ not json", "utf8")
     expect(readStore(l).memories[0]?.text).toBe("survivor")
   })
+
+  test("quarantines a corrupt store before the next write replaces it", () => {
+    const l = layout()
+    saveMemory(l, readStore(l), "First fact survives", [], false)
+    saveMemory(l, readStore(l), "Second fact", [], false)
+    fs.writeFileSync(l.storeFile, "garbage{{{", "utf8")
+
+    const recovered = readStore(l)
+    expect(recovered.memories.length).toBeGreaterThanOrEqual(1)
+    writeStore(l, recovered)
+
+    const quarantined = fs
+      .readdirSync(l.dataDir)
+      .filter((f) => f.startsWith("memories.corrupt-"))
+    expect(quarantined).toHaveLength(1)
+    expect(
+      fs.readFileSync(path.join(l.dataDir, quarantined[0]), "utf8"),
+    ).toBe("garbage{{{")
+    // The corrupt bytes never became today's backup.
+    const backups = fs.readdirSync(l.backupDir)
+    expect(backups).toHaveLength(1)
+    const backup = JSON.parse(
+      fs.readFileSync(path.join(l.backupDir, backups[0]), "utf8"),
+    )
+    expect(backup.memories.length).toBeGreaterThanOrEqual(1)
+    // And the store itself is healthy again with the recovered content.
+    expect(readStore(l).memories.length).toBeGreaterThanOrEqual(1)
+  })
+
+  test("does not quarantine a healthy store", () => {
+    const l = layout()
+    saveMemory(l, readStore(l), "Healthy fact", [], false)
+    saveMemory(l, readStore(l), "Another healthy fact", [], false)
+    const corrupt = fs
+      .readdirSync(l.dataDir)
+      .filter((f) => f.startsWith("memories.corrupt-"))
+    expect(corrupt).toHaveLength(0)
+  })
 })
 
 describe("search and formatting", () => {

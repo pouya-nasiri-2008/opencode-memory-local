@@ -17,7 +17,7 @@ calls, telemetry or embeddings in the core behaviour.
 - Repo: https://github.com/pouya-nasiri-2008/opencode-memory-local (public, MIT)
 - Install: `opencode plugin add github:pouya-nasiri-2008/opencode-memory-local`
 - Tests: `bun test` · Typecheck: `bun run typecheck`
-- Current scale: 69 tests in 3 files, all green; CI green; latest release
+- Current scale: 71 tests in 3 files, all green; CI green; latest release
   published as a GitHub release.
 
 ## Settled decisions — do not reopen
@@ -150,6 +150,9 @@ For every user-facing change:
 - **`coerceMemory` must preserve every `Memory` field.** A field missing there
   is silently dropped on the next read/write (this already happened once with
   `expiresAt`).
+- Corrupt stores are quarantined on write (`memories.corrupt-*.json`) and
+  never copied into the daily backup; `readStore` stays non-mutating and
+  recovers from the newest valid backup until a write lands.
 - Do not merge notes into plain memories, and never stitch note revisions.
 - A new hidden/expired state must be excluded in **all** of: search, context,
   merge candidates, compaction and conflict checks.
