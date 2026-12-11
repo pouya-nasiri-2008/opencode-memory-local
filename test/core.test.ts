@@ -200,6 +200,115 @@ describe("search and formatting", () => {
   })
 })
 
+describe("supersede", () => {
+  test("hides replaced memories from search and context", () => {
+    const l = layout()
+    const old = saveMemory(
+      l,
+      readStore(l),
+      "Plugin lives at /home/pouya/Projects/opencode-memory-local",
+      ["plugin"],
+      false,
+    )
+    const next = saveMemory(
+      l,
+      readStore(l),
+      "Plugin is installed from GitHub",
+      ["plugin"],
+      false,
+      { supersedes: [old.id] },
+    )
+    const store = readStore(l)
+    expect(store.memories).toHaveLength(2)
+    expect(store.memories.find((m) => m.id === old.id)?.supersededBy).toBe(
+      next.id,
+    )
+    expect(searchMemories(store, "plugin")).toHaveLength(1)
+    expect(searchMemories(store, "plugin")[0].id).toBe(next.id)
+    expect(
+      searchMemories(store, "plugin", 10, { includeSuperseded: true }),
+    ).toHaveLength(2)
+    const block = buildContextBlock(store)!
+    expect(block).toContain(next.id)
+    expect(block).not.toContain(old.id)
+  })
+
+  test("does not merge into a memory that is being replaced", () => {
+    const l = layout()
+    const old = saveMemory(
+      l,
+      readStore(l),
+      "Deploy target is /srv/app",
+      [],
+      false,
+    )
+    const next = saveMemory(
+      l,
+      readStore(l),
+      "Deploy target is /opt/app",
+      [],
+      false,
+      { supersedes: [old.id] },
+    )
+    expect(next.merged).toBe(false)
+    const store = readStore(l)
+    expect(store.memories.find((m) => m.id === next.id)?.text).toBe(
+      "Deploy target is /opt/app",
+    )
+    expect(store.memories.find((m) => m.id === old.id)?.supersededBy).toBe(
+      next.id,
+    )
+  })
+
+  test("does not revive or merge into a superseded memory", () => {
+    const l = layout()
+    const old = saveMemory(
+      l,
+      readStore(l),
+      "Deploy target is /srv/app",
+      [],
+      false,
+    )
+    const next = saveMemory(
+      l,
+      readStore(l),
+      "Deploy target is /opt/app",
+      [],
+      false,
+      { supersedes: [old.id] },
+    )
+    const again = saveMemory(
+      l,
+      readStore(l),
+      "Deploy target is /srv/app",
+      [],
+      false,
+    )
+    expect(again.id).not.toBe(old.id)
+    expect(again.merged).toBe(false)
+    const store = readStore(l)
+    expect(store.memories.find((m) => m.id === old.id)?.supersededBy).toBe(
+      next.id,
+    )
+    expect(
+      searchMemories(store, "deploy target")
+        .map((m) => m.id)
+        .sort(),
+    ).toEqual([next.id, again.id].sort())
+  })
+
+  test("list marks superseded entries and stats count them", () => {
+    const l = layout()
+    const old = saveMemory(l, readStore(l), "Old fact", [], false)
+    saveMemory(l, readStore(l), "New fact", [], false, {
+      supersedes: [old.id],
+    })
+    const store = readStore(l)
+    expect(formatList(store.memories)).toContain("superseded by")
+    expect(statsText(store)).toContain("superseded: 1")
+  })
+})
+
 describe("secret guard", () => {
   test("refuses obvious credentials", () => {
     expect(looksSecret("My wifi password is 12345678")).toBe(true)

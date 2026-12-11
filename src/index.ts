@@ -23,6 +23,7 @@ import {
   searchMemories,
   sortedMemories,
   statsText,
+  supersedeMemories,
   syncNotes,
   writeStore,
   type Layout,
@@ -253,6 +254,12 @@ export default Plugin.define({
               description:
                 "kind of memory. Use lesson for things learned while working, decision for choices made.",
             },
+            supersedes: {
+              type: "array",
+              items: { type: "string" },
+              description:
+                "Optional ids of older memories this fact replaces or contradicts. They become hidden (superseded) so stale facts are no longer injected.",
+            },
           },
           required: ["text"],
           additionalProperties: false,
@@ -265,11 +272,15 @@ export default Plugin.define({
           const scope: MemoryScope =
             input.scope === "project" && projectDir ? "project" : "global"
           const kind = parseKind(input.kind)
+          const supersedes = Array.isArray(input.supersedes)
+            ? input.supersedes.map(String)
+            : []
           const store = readStore(layout)
           const res = saveMemory(layout, store, text, tags, input.pinned === true, {
             scope,
             project: projectDir,
             kind,
+            supersedes,
           })
           return {
             content: res.merged
@@ -282,12 +293,17 @@ export default Plugin.define({
       editor.add({
         name: "search",
         description:
-          "Search long-term memory by keywords. Handles Persian/Arabic character variants, partial words and small typos.",
+          "Search long-term memory by keywords. Handles Persian/Arabic character variants, partial words and small typos. Superseded (outdated) memories are hidden unless includeSuperseded is true.",
         input: {
           type: "object",
           properties: {
             query: { type: "string" },
             limit: { type: "integer", minimum: 1, maximum: 50 },
+            includeSuperseded: {
+              type: "boolean",
+              description:
+                "Also return memories that were replaced by newer ones. Default false.",
+            },
           },
           required: ["query"],
           additionalProperties: false,
@@ -296,13 +312,20 @@ export default Plugin.define({
           const query = String(input.query ?? "")
           const limit = clamp(input.limit, 1, 50, 10)
           const store = readStore(layout)
-          return { content: formatList(searchMemories(store, query, limit)) }
+          return {
+            content: formatList(
+              searchMemories(store, query, limit, {
+                includeSuperseded: input.includeSuperseded === true,
+              }),
+            ),
+          }
         },
       })
 
       editor.add({
         name: "list",
-        description: "List long-term memories, pinned first then most recent.",
+        description:
+          "List long-term memories, pinned first then most recent. Superseded (outdated) entries appear last and are marked with the id that replaced them.",
         input: {
           type: "object",
           properties: {
@@ -320,7 +343,7 @@ export default Plugin.define({
       editor.add({
         name: "update",
         description:
-          "Edit an existing memory by id: change its text, replace/add tags, pin or unpin it, change its kind or move it between global and project scope.",
+          "Edit an existing memory by id: change its text, replace/add tags, pin or unpin it, change its kind or move it between global and project scope. Can also supersede older memories.",
         input: {
           type: "object",
           properties: {
@@ -330,6 +353,12 @@ export default Plugin.define({
             pinned: { type: "boolean" },
             scope: { type: "string", enum: ["global", "project"] },
             kind: { type: "string", enum: [...MEMORY_KINDS] },
+            supersedes: {
+              type: "array",
+              items: { type: "string" },
+              description:
+                "Optional ids of older memories this memory replaces or contradicts. They become hidden.",
+            },
           },
           required: ["id"],
           additionalProperties: false,
@@ -360,9 +389,14 @@ export default Plugin.define({
             mem.scope = input.scope
             mem.project = input.scope === "project" ? projectDir : undefined
           }
+          const superseded = Array.isArray(input.supersedes)
+            ? supersedeMemories(store, input.supersedes.map(String), mem.id)
+            : 0
           mem.updatedAt = Date.now()
           writeStore(layout, store)
-          return { content: `Updated memory ${id}.` }
+          return {
+            content: `Updated memory ${id}${superseded ? `; superseded ${superseded} older ${superseded === 1 ? "memory" : "memories"}` : ""}.`,
+          }
         },
       })
 

@@ -23,6 +23,8 @@ export type Memory = {
   project?: string
   kind: MemoryKind
   source?: string
+  /** Id of the memory that replaced this one; superseded entries are hidden. */
+  supersededBy?: string
   createdAt: number
   updatedAt: number
 }
@@ -43,6 +45,8 @@ export type SaveMeta = {
   scope?: MemoryScope
   project?: string
   kind?: MemoryKind
+  /** Ids of older memories that this fact replaces. */
+  supersedes?: string[]
 }
 
 export type SyncResult = {
@@ -151,6 +155,10 @@ function coerceMemory(raw: any): Memory | undefined {
         : undefined,
     kind: coerceKind(raw.kind),
     source: typeof raw.source === "string" ? raw.source : undefined,
+    supersededBy:
+      typeof raw.supersededBy === "string" && raw.supersededBy
+        ? raw.supersededBy
+        : undefined,
     createdAt: Number.isFinite(createdAt) ? createdAt : now,
     updatedAt: Number.isFinite(updatedAt)
       ? updatedAt
@@ -388,10 +396,18 @@ export function score(m: Memory, query: string): number {
   return s
 }
 
-export function searchMemories(store: Store, query: string, limit = 10): Memory[] {
+export function searchMemories(
+  store: Store,
+  query: string,
+  limit = 10,
+  opts: { includeSuperseded?: boolean } = {},
+): Memory[] {
   return store.memories
     .map((m) => ({ m, s: score(m, query) }))
-    .filter((x) => x.s > 0)
+    .filter(
+      (x) =>
+        x.s > 0 && (opts.includeSuperseded === true || !isSuperseded(x.m)),
+    )
     .sort((a, b) => b.s - a.s || b.m.updatedAt - a.m.updatedAt)
     .slice(0, limit)
     .map((x) => x.m)
@@ -405,6 +421,10 @@ export function noteTitle(m: Memory): string {
 
 export function isNote(m: Memory): boolean {
   return m.source?.startsWith("notes/") === true
+}
+
+export function isSuperseded(m: Memory): boolean {
+  return typeof m.supersededBy === "string" && m.supersededBy.length > 0
 }
 
 function noteSnippet(m: Memory): string {
@@ -426,6 +446,7 @@ export function formatMemory(m: Memory): string {
   if (m.scope === "project")
     meta.push(`project:${path.basename(m.project ?? "") || "?"}`)
   if (m.kind !== "fact") meta.push(m.kind)
+  if (isSuperseded(m)) meta.push(`superseded by ${m.supersededBy}`)
   const metaSuffix = meta.length ? ` {${meta.join(", ")}}` : ""
   return `- [${m.id}] ${pin}${m.text}${metaSuffix}${tags}`
 }
@@ -437,7 +458,10 @@ export function formatList(list: Memory[]): string {
 
 export function sortedMemories(memories: Memory[]): Memory[] {
   return [...memories].sort(
-    (a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt,
+    (a, b) =>
+      Number(isSuperseded(a)) - Number(isSuperseded(b)) ||
+      Number(b.pinned) - Number(a.pinned) ||
+      b.updatedAt - a.updatedAt,
   )
 }
 
@@ -450,6 +474,7 @@ export function statsText(store: Store): string {
   const globalCount = plain.filter((m) => m.scope !== "project").length
   const projectCount = plain.length - globalCount
   const lessons = plain.filter((m) => m.kind === "lesson").length
+  const superseded = plain.filter(isSuperseded).length
   const chars = plain.reduce((n, m) => n + m.text.length, 0)
   const tagCount = new Map<string, number>()
   for (const m of plain)
@@ -464,6 +489,7 @@ export function statsText(store: Store): string {
     `memories: ${plain.length} (global: ${globalCount}, project: ${projectCount})`,
     `notes: ${notes.length}`,
     `lessons: ${lessons}`,
+    superseded > 0 ? `superseded: ${superseded}` : "",
     `pinned: ${pinned}`,
     `total chars: ${chars}`,
     `last update: ${new Date(newest).toISOString()}`,
@@ -479,6 +505,21 @@ export function mergeInto(base: Memory, incoming: Memory): void {
   base.tags = Array.from(new Set([...base.tags, ...incoming.tags]))
   base.pinned = base.pinned || incoming.pinned
   base.updatedAt = Math.max(base.updatedAt, incoming.updatedAt)
+}
+
+export function supersedeMemories(
+  store: Store,
+  ids: string[],
+  byId: string,
+): number {
+  const wanted = new Set(ids.filter((id) => id && id !== byId))
+  let changed = 0
+  for (const m of store.memories) {
+    if (isNote(m) || !wanted.has(m.id) || isSuperseded(m)) continue
+    m.supersededBy = byId
+    changed++
+  }
+  return changed
 }
 
 export function saveMemory(
@@ -508,9 +549,15 @@ export function saveMemory(
   const samePlace = (m: Memory) =>
     m.scope === scope && (scope !== "project" || samePath(m.project, project))
 
+  const supersedes = meta.supersedes ?? []
+  const supersedeIds = new Set(supersedes.filter(Boolean))
+
   let best: { m: Memory; sim: number } | undefined
   for (const m of store.memories) {
     if (isNote(m)) continue // never merge plain memories into a note
+    if (isSuperseded(m)) continue // never revive an outdated memory
+    // A memory the caller explicitly replaces must not absorb the new text.
+    if (supersedeIds.has(m.id)) continue
     if (!samePlace(m)) continue // global and project memories stay separate
     const sim = similarity(m.text, text)
     if (!best || sim > best.sim) best = { m, sim }
@@ -519,11 +566,13 @@ export function saveMemory(
   if (best && best.sim >= MERGE_THRESHOLD) {
     mergeInto(best.m, candidate)
     if (kind !== "fact") best.m.kind = kind
+    supersedeMemories(store, supersedes, best.m.id)
     writeStore(layout, store)
     return { id: best.m.id, merged: true }
   }
 
   store.memories.push(candidate)
+  supersedeMemories(store, supersedes, candidate.id)
   if (store.memories.length > COMPACT_AFTER) compactStore(layout, store)
   else writeStore(layout, store)
   return { id: candidate.id, merged: false }
@@ -539,11 +588,18 @@ export function compactStore(
     a.scope === b.scope &&
     (a.scope !== "project" || samePath(a.project, b.project))
   for (const m of sorted) {
+    // Keep superseded entries untouched: merging them into active ones would
+    // silently resurrect outdated facts.
+    if (isSuperseded(m)) {
+      kept.push({ ...m })
+      continue
+    }
     const target = isNote(m)
       ? kept.find((k) => k.source === m.source)
       : kept.find(
           (k) =>
             !isNote(k) &&
+            !isSuperseded(k) &&
             samePlace(k, m) &&
             similarity(k.text, m.text) >= COMPACT_THRESHOLD,
         )
@@ -676,10 +732,21 @@ export function doctorText(layout: Layout, store: Store): string {
   if (empty.length > 0)
     issues.push(`empty memories: ${empty.map((m) => m.id).join(", ")}`)
 
+  const ids = new Set(plain.map((m) => m.id))
+  const dangling = plain.filter(
+    (m) => isSuperseded(m) && !ids.has(m.supersededBy as string),
+  )
+  if (dangling.length > 0)
+    issues.push(
+      `superseded by a missing memory: ${dangling
+        .map((m) => `${m.id} -> ${m.supersededBy}`)
+        .join(", ")}`,
+    )
+
   return [
     "memory doctor",
     `- total: ${store.memories.length} (plain: ${plain.length}, notes: ${notes.length})`,
-    "- checks: duplicates, missing note files, oversized, stale projects, empty",
+    "- checks: duplicates, missing note files, oversized, stale projects, empty, dangling supersedes",
     issues.length > 0
       ? `issues:\n  - ${issues.join("\n  - ")}`
       : "issues: none ✅",
@@ -696,7 +763,7 @@ export function doctorText(layout: Layout, store: Store): string {
 export const MEMORY_BLOCK_HEADER =
   "Durable memory about the user, their environment and lessons learned, carried over from past sessions. Use it when relevant; do not recite it unnecessarily."
 export const MEMORY_BLOCK_FOOTER =
-  "When you learn a new durable fact, preference, decision or lesson, save it with memory_save (use kind=lesson/decision when appropriate). Use memory_search to recall details that are not listed here."
+  "When you learn a new durable fact, preference, decision or lesson, save it with memory_save (use kind=lesson/decision when appropriate). If a new fact replaces an older memory, pass supersedes with the old id(s) so the outdated entry is hidden. When the injected memories conflict, trust the most recent one. Use memory_search to recall details that are not listed here."
 
 function noteIndexLine(notes: Memory[], maxChars: number): string {
   const prefix = "Notes available (find with memory_search, read with memory_get): "
@@ -732,6 +799,7 @@ export function buildContextBlock(
   const visible = store.memories.filter(
     (m) =>
       !isNote(m) &&
+      !isSuperseded(m) &&
       (m.scope !== "project" || samePath(m.project, opts.projectDir)),
   )
   if (visible.length === 0 && notes.length === 0) return undefined
@@ -744,7 +812,7 @@ export function buildContextBlock(
     const pin = m.pinned ? "📌 " : ""
     const proj = m.scope === "project" ? " [project]" : ""
     const tags = m.tags.length ? ` [${m.tags.join(", ")}]` : ""
-    const line = `- ${badge}${pin}${m.text}${proj}${tags}\n`
+    const line = `- [${m.id}] ${badge}${pin}${m.text}${proj}${tags}\n`
     if (body.length + line.length > maxChars) break
     body += line
   }

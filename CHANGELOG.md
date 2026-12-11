@@ -4,7 +4,21 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.1.0] - 2026-12-11
+
+### Added
+
+- `supersedes` option on `memory_save` and `memory_update`: replaced memories are
+  kept for auditing but hidden from search results and from the injected context,
+  so stale facts cannot override current ones.
+- Injected memories now include their id, letting the model supersede a fact it
+  saw in context without an extra search.
+- `memory_search` accepts `includeSuperseded` to inspect hidden entries.
+- `memory_list` marks superseded entries, `memory_stats` counts them and
+  `memory_doctor` reports dangling supersede links.
+- Five new unit tests for supersede behaviour (25 total).
+- README translations: Sorani Kurdish (`README.ckb.md`), Kurmanji Kurdish
+  (`README.kmr.md`), Armenian (`README.hy.md`) and Greek (`README.el.md`).
 
 ### Changed
 
@@ -12,11 +26,6 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   plain-language structure.
 - Rewrote the Sorani and Kurmanji READMEs in more natural, conversational Kurdish
   with a short summary at the top.
-
-### Added
-
-- README translations: Sorani Kurdish (`README.ckb.md`), Kurmanji Kurdish
-  (`README.kmr.md`), Armenian (`README.hy.md`) and Greek (`README.el.md`).
 
 ### Removed
 

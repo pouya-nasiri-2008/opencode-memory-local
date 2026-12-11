@@ -8,7 +8,7 @@ Plain files on your computer. No cloud. No telemetry. No extra model calls.
 
 [![CI](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml/badge.svg)](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pouya-nasiri-2008/opencode-memory-local?color=success)](https://github.com/pouya-nasiri-2008/opencode-memory-local/releases)
-[![Tests](https://img.shields.io/badge/tests-21%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
+[![Tests](https://img.shields.io/badge/tests-25%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 [English](README.md) · [کوردیی سۆرانی](README.ckb.md) · [Kurdî](README.kmr.md) · [Հայերեն](README.hy.md) · [Ελληνικά](README.el.md)
@@ -121,17 +121,31 @@ The plugin registers a `memory` namespace. Models see `memory_*`; Code Mode sees
 
 | Tool | What it does |
 | --- | --- |
-| `memory_save` | Save a fact, preference, decision or lesson (near-duplicates are merged) |
+| `memory_save` | Save a fact; pass `supersedes: ["id"]` to hide outdated ones (near-duplicates are merged) |
 | `memory_search` | Search by keyword, tolerates typos and Persian/Arabic spelling variants |
 | `memory_list` | List memories: pinned first, then newest |
 | `memory_get` | Read a full memory or a whole note |
-| `memory_update` | Edit text/tags, pin, change kind, move global ↔ project |
+| `memory_update` | Edit text/tags, pin, change kind, move global ↔ project, supersede old ids |
 | `memory_forget` | Delete a memory by id |
 | `memory_sync` | Re-index the notes folder |
 | `memory_doctor` | Local health checks: duplicates, missing files, oversized entries |
 | `memory_stats` | Counts, size and tags |
 | `memory_compact` | Merge near-duplicates |
 | `memory_extract` | Ask a model to extract facts (uses tokens, opt-in) |
+
+### Keeping facts fresh
+
+When a new fact replaces an old one, pass the old id(s) in `supersedes`:
+
+```text
+memory_save { text: "The plugin is installed from GitHub", supersedes: ["mem_119a9a79"] }
+```
+
+Superseded memories are kept on disk for auditing, but they are hidden from
+search results and from the injected context, so stale facts cannot compete
+with the current one. `memory_list` still shows them, marked with
+`superseded by <id>`. Injected memories now include their ids, which makes this
+possible without a separate search.
 
 ## 💬 The `/memory` command
 
