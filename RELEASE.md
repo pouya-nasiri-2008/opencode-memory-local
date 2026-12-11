@@ -1,98 +1,78 @@
 # Release checklist
 
-Maintainer notes for publishing `opencode-memory-local`.
+Maintainer notes for `opencode-memory-local`.
 
-## One-time setup
-
-1. Pick the GitHub owner name and run:
-
-   ```sh
-   ./scripts/set-repo.sh <github-username>
-   ```
-
-   This replaces `YOUR_GITHUB_USER` in `package.json` and `README.md`.
-
-2. Create an empty repository named `opencode-memory-local` on GitHub (public),
-   then push:
-
-   ```sh
-   git remote add origin git@github.com:<github-username>/opencode-memory-local.git
-   git push -u origin main
-   ```
-
-3. Check that CI passes on the first push.
-
-4. Create an npm access token with **publish** permission for the
-   `opencode-memory-local` package (or for all public packages), then add it to
-   the GitHub repository as an Actions secret named `NPM_TOKEN`:
-
-   **Settings → Secrets and variables → Actions → New repository secret**
-
-   Alternatively, publish manually from a machine with Node/npm:
-
-   ```sh
-   npm login
-   npm publish --access public
-   ```
+> **Distribution is GitHub-only.** npm publishing is explicitly out of scope
+> and must not be planned or prepared unless the owner reopens that decision.
+> The `publish.yml` workflow skips its npm step cleanly when no token exists;
+> that is expected.
 
 ## Every release
 
 1. Update the version in `package.json` (semver).
-2. Add an entry to `CHANGELOG.md`.
-3. Run the full check:
+2. Add a `## [X.Y.Z] - YYYY-MM-DD` entry to `CHANGELOG.md`.
+3. Update the README test badge to the current test count.
+4. Run the full check:
 
    ```sh
    bun install --frozen-lockfile
    bun test
    bun run typecheck
-   npm pack --dry-run
    ```
 
-4. Commit and push:
+5. Commit and push `main`:
 
    ```sh
    git add -A
    git commit -m "release: vX.Y.Z"
-   git push
+   git push origin main
    ```
 
-5. Tag and push the tag. The `publish.yml` workflow tests the package and
-   publishes it to npm:
+6. Wait for CI to pass on `main`.
+7. Create and push the tag **before** creating the release (a release cannot
+   target a tag that does not exist yet):
 
    ```sh
    git tag vX.Y.Z
    git push origin vX.Y.Z
    ```
 
-6. Verify:
+8. Create the GitHub release:
 
    ```sh
-   npm view opencode-memory-local version
-   opencode plugin add opencode-memory-local
+   gh release create vX.Y.Z \
+     --title "vX.Y.Z — short summary" \
+     --notes-file /tmp/release-notes.md
    ```
 
-7. Create a GitHub release from the tag (paste the changelog section).
+9. Update and verify the installed plugin:
 
-## Installing before npm is ready
+   ```sh
+   opencode plugin update 'github:pouya-nasiri-2008/opencode-memory-local#main'
+   opencode plugin list     # run from $HOME
+   opencode plugin check    # should report "<commit> (current)"
+   ```
 
-Git installs work as soon as the repo is pushed:
+10. Verify against real data with the plugin tools (`doctor`, `stats`,
+    `export`, `import` with `dryRun`) or a copy of `memories.json`. Never run
+    destructive experiments on the live store.
+11. Save a `state` memory describing the release and supersede the previous
+    release-state memory.
+
+## Install paths
 
 ```sh
-opencode plugin add github:<github-username>/opencode-memory-local
-```
+# latest main
+opencode plugin add github:pouya-nasiri-2008/opencode-memory-local
 
-To pin a commit or branch:
-
-```sh
-opencode plugin add github:<github-username>/opencode-memory-local#main
+# or pin a ref
+opencode plugin add github:pouya-nasiri-2008/opencode-memory-local#vX.Y.Z
 ```
 
 ## Notes
 
-- The npm package contains only `src/`, `README*`, `LICENSE`, `CHANGELOG.md` and
-  `package.json` (see the `files` field). Tests and examples stay in the repo.
-- `prepublishOnly` runs the tests and type check, so a broken build cannot be
-  published manually.
-- The package ships TypeScript source on purpose: OpenCode executes plugin
-  TypeScript with its own runtime, and the docs recommend `"exports": { ".": "./src/index.ts" }`.
-- Never commit an `.npmrc` with a token. CI uses the `NPM_TOKEN` secret.
+- The plugin ships TypeScript source on purpose; OpenCode runs it directly.
+- Runtime dependencies stay limited to `@opencode/plugin` and Node built-ins.
+- `prepublishOnly` still runs tests and typecheck if a manual pack is ever
+  attempted; it does not publish anything.
+- Never commit tokens or `.npmrc` credentials.

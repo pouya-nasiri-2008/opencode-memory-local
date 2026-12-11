@@ -47,14 +47,6 @@ Everything is stored **on your machine** in two simple things: one JSON file and
 opencode plugin add github:pouya-nasiri-2008/opencode-memory-local
 ```
 
-### From npm
-
-```sh
-opencode plugin add opencode-memory-local
-```
-
-> 📦 npm publishing is coming. GitHub install works today.
-
 ### Manual (any method)
 
 Add the plugin to your OpenCode config:
@@ -326,6 +318,7 @@ bun run typecheck
 - `src/core.ts` — storage, search, notes, injection (no OpenCode imports)
 - `src/index.ts` — plugin wiring: tools, `/memory`, context hook
 - `test/` — unit tests and an end-to-end lifecycle test
+- `HANDOFF.md` — current state, settled decisions and release steps for the next maintainer
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and [RELEASE.md](RELEASE.md).
 

@@ -2,6 +2,9 @@
 
 Thanks for taking the time to improve `opencode-memory-local`.
 
+New maintainer (human or AI)? Read [HANDOFF.md](HANDOFF.md) first: it records
+the current state and the decisions that should not be reopened.
+
 ## Development
 
 ```sh

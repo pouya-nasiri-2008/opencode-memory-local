@@ -1,0 +1,205 @@
+# Handoff
+
+Last updated: 2026-12-11 · Latest release: **v1.3.0** · Branch: `main`
+
+This is the first document a new maintainer (human or AI agent) should read.
+It records the project state, the decisions that must not be reopened, and how
+to ship changes without breaking behaviour that was already agreed with the
+owner.
+
+## TL;DR
+
+`opencode-memory-local` is a local-first long-term memory plugin for OpenCode.
+It stores durable facts, preferences, decisions, lessons, temporary state and a
+Markdown notes knowledge base. Everything stays on disk; there are no network
+calls, telemetry or embeddings in the core behaviour.
+
+- Repo: https://github.com/pouya-nasiri-2008/opencode-memory-local (public, MIT)
+- Install: `opencode plugin add github:pouya-nasiri-2008/opencode-memory-local`
+- Tests: `bun test` · Typecheck: `bun run typecheck`
+- Current scale: 63 tests in 2 files, all green; CI green; latest release
+  published as a GitHub release.
+
+## Settled decisions — do not reopen
+
+These were explicitly agreed with the owner. Treat them as constraints, not
+suggestions.
+
+1. **npm publishing is out of scope.** Do not plan it, prepare it or suggest
+   it. Distribution is GitHub-only. Only the owner can reverse this, by asking
+   explicitly.
+2. **Local-first core.** Memory search, merging and injection must not use a
+   model, embeddings or network calls. `memory_extract` / `autoExtract` are the
+   only opt-in model features and they must stay off by default.
+3. **No telemetry, no logging of memory text or secrets.** The secret guard
+   (`looksSecret`) must keep refusing passwords/tokens/keys.
+4. **Safe merging.** A near-duplicate save must never silently lose detail:
+   - a small wording edit (synonym/spelling fix) replaces the old wording;
+   - unique older sentences are appended, not discarded;
+   - negation differences are never collapsed;
+   - if the union would be too large, both memories stay separate;
+   - `supersedes` is the explicit way to hide a wrong/stale fact.
+5. **Notes are file-authoritative.** Markdown files are the source of truth.
+   The newest note revision wins; never stitch two note revisions together.
+6. **Temporary `state` memories expire.** Default `stateTtlDays = 14`; expired
+   state is hidden from search, injection, merging and compaction, but kept on
+   disk for auditing and readable through `memory_get` / `includeExpired`.
+   `0` keeps state forever. Durable kinds never expire.
+7. **OpenCode V2** is the target. The package ships TypeScript source on
+   purpose; do not add a build step.
+8. **Runtime dependency budget:** only `@opencode/plugin`, plus Node built-ins.
+
+## Working with the owner
+
+- Pouya communicates in **Persian** and prefers concise, plain Persian
+  explanations. Code, comments, commit messages and docs are in English.
+- Work on **one problem at a time**, solve it thoroughly, then move on.
+  Generalise the fix instead of patching one example.
+- The owner gave full authority over the project, but keep changes explainable
+  and reversible.
+- When a fact changes, save it with `supersedes` so stale memories cannot
+  mislead a later session.
+- Before calling something done: run tests + typecheck, check the real store,
+  update README/CHANGELOG, commit, push, watch CI.
+
+## Architecture
+
+```text
+src/core.ts     storage, search/ranking, lexicon scoring, merging, expiry,
+                notes sync, doctor, stats, context injection, export/import.
+                No OpenCode imports; fully unit-tested.
+src/lexicon.ts  multilingual concept groups, script-aware skeletons, aliases.
+src/index.ts    Plugin.define wiring: tools, /memory command, context hook,
+                option parsing, note auto-sync.
+test/           unit tests + one end-to-end lifecycle test.
+```
+
+Data model (`Memory`): `id`, `text`, `tags`, `pinned`, `scope`
+(`global`/`project`), `project`, `kind` (`fact`, `preference`, `decision`,
+`lesson`, `state`), `source` (notes), `supersededBy`, `expiresAt`,
+`createdAt`, `updatedAt`.
+
+Storage layout (defaults, all overridable):
+
+- `$XDG_DATA_HOME/opencode/memory/memories.json` (atomic writes + daily backups)
+- `$XDG_DATA_HOME/opencode/memory/notes/*.md` (indexed into memory)
+- `$XDG_DATA_HOME/opencode/memory/exports/` (JSON snapshots)
+- `lexicon.json` next to `memories.json` extends the vocabulary.
+
+Important mechanics:
+
+- Hidden means superseded **or** expired (`isHidden` / `isExpired`). Search,
+  context injection, merge targets and compaction must all respect it.
+- Context injection order: pinned → query-relevant → recent. When the budget is
+  tight, each memory gets a fair share; the rest gets a compact id index.
+- `memory_doctor` checks duplicates, negation/value conflicts, missing note
+  files, oversized entries, stale project paths, empty entries, expired state
+  and dangling supersedes.
+- `/memory` does not spend model tokens.
+
+## Local development
+
+```sh
+bun install --frozen-lockfile
+bun test
+bun run typecheck
+```
+
+If `bun` is not on `PATH` on this machine, the binary used previously was at
+`/tmp/opencode/bun/bun-linux-aarch64/bun` (temporary; find or install Bun if it
+is gone).
+
+CI runs both commands on every push and tag
+(`.github/workflows/ci.yml`). The publish workflow
+(`.github/workflows/publish.yml`) skips its npm step cleanly when no token is
+configured; that is expected and must not be “fixed”.
+
+## Release and installation
+
+For every user-facing change:
+
+1. Add tests first; make them fail, then pass.
+2. Update `CHANGELOG.md` (new `## [X.Y.Z] - YYYY-MM-DD` section).
+3. Bump `package.json` version and the README test badge count.
+4. Run `bun test && bun run typecheck`, then commit and push `main`.
+5. Wait for CI green.
+6. Tag locally and push the tag **before** creating the release:
+
+   ```sh
+   git tag vX.Y.Z
+   git push origin vX.Y.Z
+   gh release create vX.Y.Z --title "..." --notes-file /tmp/notes.md
+   ```
+
+7. Update the installed plugin and verify it live:
+
+   ```sh
+   opencode plugin update 'github:pouya-nasiri-2008/opencode-memory-local#main'
+   opencode plugin list     # run from $HOME; a random repo dir reports none
+   opencode plugin check    # should say "<commit> (current)"
+   ```
+
+8. Verify against the real store through the plugin tools (`doctor`, `stats`,
+   `export` + `import --dryRun`) or a **copy** of `memories.json`. Never run
+   destructive experiments on the real store.
+9. Save a `state` memory describing the release and supersede the previous
+   release-state memory.
+
+## Known pitfalls
+
+- **`coerceMemory` must preserve every `Memory` field.** A field missing there
+  is silently dropped on the next read/write (this already happened once with
+  `expiresAt`).
+- Do not merge notes into plain memories, and never stitch note revisions.
+- A new hidden/expired state must be excluded in **all** of: search, context,
+  merge candidates, compaction and conflict checks.
+- Injected context lines must stay single-line; keep ids visible so
+  `memory_get` works. Do not let one long memory consume the whole budget.
+- Update the README badge and CHANGELOG test totals; they drifted before.
+- `gh release create` fails if the tag does not exist yet — create and push the
+  tag first.
+- Run `opencode plugin list` / `plugin check` from `$HOME`; outside the config
+  context they can report “No plugins found”.
+- `opencode plugin update memory` does not work; always pass the full GitHub
+  source string.
+- Keep the core free of model calls. If a feature seems to need semantics
+  beyond keywords, stop and discuss trade-offs instead of quietly adding an
+  embedding dependency.
+- Windows/macOS path handling must use `node:path`; no string concatenation.
+- `superseded` and `expired` memories must stay readable for auditing; hiding
+  is not deletion.
+
+## Roadmap and next steps
+
+Done: multilingual search (11 languages, scripts, custom lexicon), relevance
+injection, safe merging, `supersedes`, fair context budget, doctor conflict
+checks, state expiry, JSON export/import, end-to-end lifecycle test.
+
+Deliberately not done: semantic matching of completely unrelated sentences.
+Without a model or embeddings it is not honest to promise it, and the
+local-first decision rules those out.
+
+Best next move: **use the plugin daily and fix real friction**, in this order:
+
+1. Collect concrete failures from actual sessions (missed recall, wrong merge,
+   noisy injection, confusing output).
+2. Turn each into a failing test, then a minimal general fix.
+3. Re-check the real store and the installed plugin after every change.
+4. Avoid speculative features; this project improves through real use.
+
+One known rough edge: `memory_doctor` currently calls anything over 500
+characters “very long”, which flags several intentionally detailed lessons.
+If it becomes noisy, tune the threshold deliberately (with a test), not by
+removing the check.
+
+## First 15 minutes checklist
+
+1. Read this file and `CHANGELOG.md`.
+2. `git status` and `git log --oneline -5`; the tree should be clean.
+3. `bun test && bun run typecheck`.
+4. If the memory plugin is installed, search memory for
+   `opencode-memory-local` and read the latest release-state memory.
+5. Run `opencode plugin list` from `$HOME` to confirm the installed commit.
+6. Pick one real problem, reproduce it on a copy of the store, write a test,
+   then fix it.
+7. Reply to Pouya in Persian when reporting back.
