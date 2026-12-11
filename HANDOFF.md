@@ -17,7 +17,7 @@ calls, telemetry or embeddings in the core behaviour.
 - Repo: https://github.com/pouya-nasiri-2008/opencode-memory-local (public, MIT)
 - Install: `opencode plugin add github:pouya-nasiri-2008/opencode-memory-local`
 - Tests: `bun test` · Typecheck: `bun run typecheck`
-- Current scale: 85 tests in 3 files, all green; CI green; latest release
+- Current scale: 86 tests in 3 files, all green; CI green; latest release
   published as a GitHub release.
 
 ## Settled decisions — do not reopen
@@ -91,9 +91,10 @@ Important mechanics:
 
 - Hidden means superseded **or** expired (`isHidden` / `isExpired`). Search,
   context injection, merge targets and compaction must all respect it.
-- Context injection order: pinned → query-relevant → linked-to-relevant →
-  recent (current project's first). When the budget is tight, each memory
-  gets a fair share; the rest gets a compact id index.
+- Context injection order: pinned → latest handoff (fresh/weak-query chats
+  only) → query-relevant → linked-to-relevant → recent (current project's
+  first). When the budget is tight, each memory gets a fair share; the rest
+  gets a compact id index.
 - Association and rehearsal: `links` spread activation in search (two hops,
   0.6 decay) and surface linked memories in context; only explicit
   `memory_get` reads call `touchMemory` (search/injection never write), and

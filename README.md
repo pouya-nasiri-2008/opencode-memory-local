@@ -8,7 +8,7 @@ Plain files on your computer. No cloud. No telemetry. No extra model calls.
 
 [![CI](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml/badge.svg)](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pouya-nasiri-2008/opencode-memory-local?color=success)](https://github.com/pouya-nasiri-2008/opencode-memory-local/releases)
-[![Tests](https://img.shields.io/badge/tests-85%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
+[![Tests](https://img.shields.io/badge/tests-86%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 [English](README.md) · [کوردیی سۆرانی](README.ckb.md) · [Kurdî](README.kmr.md) · [Հայերեն](README.hy.md) · [Ελληνικά](README.el.md)
@@ -171,7 +171,9 @@ the current assistant can call `memory_handoff` (or you can run
 changed, and the next step. It is saved as a state memory for the current
 project, replaces the previous handoff there, and is injected at the start
 of the next chat. A fresh chat also sees the current project's recent
-memories before unrelated global ones.
+memories before unrelated global ones, and the latest handoff surfaces
+right after pinned memories when the first message has no strong match —
+even under a tight context budget.
 
 Memories can also be **associated** with each other via `links` (set with
 `memory_save`, `memory_handoff`, or `memory_update`): when one memory

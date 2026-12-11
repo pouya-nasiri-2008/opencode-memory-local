@@ -1866,6 +1866,20 @@ export function buildContextBlock(
   const byRecentProjectFirst = (a: Memory, b: Memory) =>
     Number(b.scope === "project") - Number(a.scope === "project") ||
     b.updatedAt - a.updatedAt
+  // Latest handoff (project-scoped first): in a fresh chat or with a weak
+  // query it surfaces right after pinned memories, so the next chat/model
+  // resumes from it instead of scrolling past newer unrelated entries.
+  const latestHandoff = visible
+    .filter((m) => m.kind === "state" && m.tags.includes("handoff"))
+    .sort(
+      (a, b) =>
+        Number(b.scope === "project") - Number(a.scope === "project") ||
+        lastTouchedAt(b) - lastTouchedAt(a),
+    )[0]
+  const withHandoffEarly = (list: Memory[]) =>
+    latestHandoff && !pinned.some((m) => m.id === latestHandoff.id)
+      ? [latestHandoff, ...list.filter((m) => m.id !== latestHandoff.id)]
+      : list
   let ordered: Memory[]
   const query = opts.query?.trim().slice(0, 4000)
   if (query) {
@@ -1894,9 +1908,13 @@ export function buildContextBlock(
     const recent = rest
       .filter((m) => !seen.has(m.id))
       .sort(byRecentProjectFirst)
-    ordered = [...pinned, ...relevant, ...linked, ...recent]
+    const tail = [...relevant, ...linked, ...recent]
+    const weakQuery = scored.length === 0 || scored[0].s < 4
+    ordered = weakQuery
+      ? [...pinned, ...withHandoffEarly(tail)]
+      : [...pinned, ...tail]
   } else {
-    ordered = [...pinned, ...rest.sort(byRecentProjectFirst)]
+    ordered = [...pinned, ...withHandoffEarly(rest.sort(byRecentProjectFirst))]
   }
 
   const reserve = Math.min(

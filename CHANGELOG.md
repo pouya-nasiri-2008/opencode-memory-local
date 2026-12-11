@@ -51,7 +51,11 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 - `memory_doctor` now also finds cross-language duplicates (the same fact
   stored in two languages) via concept-set overlap and suggests which one
   to keep (pinned, else newer); it only reports, never merges or deletes.
-- 85 tests in total.
+- Fresh-chat handoff priority: with no query or only a weak match, the
+  latest handoff now surfaces right after pinned memories (project-scoped
+  first), so a new chat or model resumes from it even under a tight budget.
+  Strong queries still rank their exact matches first.
+- 86 tests in total.
 
 ## [1.4.0] - 2026-12-11
 

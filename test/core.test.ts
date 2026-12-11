@@ -1306,6 +1306,63 @@ describe("context injection", () => {
     )
   })
 
+  test("the latest handoff surfaces early in fresh or weak-query chats", () => {
+    const l = layout()
+    const now = Date.now()
+    const base = {
+      tags: [] as string[],
+      pinned: false,
+      scope: "global" as const,
+      kind: "fact" as const,
+      createdAt: now,
+    }
+    const memories: any[] = [
+      {
+        ...base,
+        id: "mem_handoff",
+        text: "Handoff: next step is the deploy dry run",
+        kind: "state",
+        tags: ["handoff"],
+        expiresAt: now + 86_400_000,
+        updatedAt: now - 10_000,
+      },
+      {
+        ...base,
+        id: "mem_relevant",
+        text: "The backup server uses rsync nightly for snapshots",
+        tags: ["backup"],
+        updatedAt: now - 20_000,
+      },
+    ]
+    for (let i = 0; i < 20; i++)
+      memories.push({
+        ...base,
+        id: `mem_f${i}`,
+        text: `Newer unrelated bulletin ${i} about weather and lunch plans`,
+        updatedAt: now - i * 100,
+      })
+    writeStore(l, { version: 2, memories })
+
+    const fresh = buildContextBlock(readStore(l), { maxChars: 600 })!
+    const freshBody = fresh.split("Other memories")[0]
+    expect(freshBody).toContain("deploy dry run")
+
+    const weak = buildContextBlock(readStore(l), {
+      maxChars: 600,
+      query: "hello there friend",
+    })!
+    expect(weak.split("Other memories")[0]).toContain("deploy dry run")
+
+    // A strong query still puts its exact match before the handoff.
+    const strong = buildContextBlock(readStore(l), {
+      maxChars: 3000,
+      query: "backup server rsync nightly snapshots",
+    })!
+    expect(strong.indexOf("rsync nightly")).toBeLessThan(
+      strong.indexOf("deploy dry run"),
+    )
+  })
+
   test("respects the character budget", () => {
     const l = layout()
     const store = readStore(l)
