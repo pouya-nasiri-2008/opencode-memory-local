@@ -27,6 +27,7 @@ import {
   parseFacts,
   readLexiconFile,
   readStore,
+  saveHandoff,
   saveMemory,
   searchMemories,
   sortedMemories,
@@ -323,6 +324,55 @@ export default Plugin.define({
             content: res.merged
               ? `Merged into existing memory ${res.id}.`
               : `Saved memory ${res.id}${scope === "project" ? " (project)" : ""}.`,
+          }
+        },
+      })
+
+      editor.add({
+        name: "handoff",
+        description:
+          "Leave a concise handoff for the next chat or model: a state memory summarizing where work stands, what changed, and the next step. Stored like any other memory (same shared store for every model), tagged handoff, and replaces the previous handoff for the same scope. Write the summary yourself in the text; this costs no extra model call.",
+        input: {
+          type: "object",
+          properties: {
+            text: {
+              type: "string",
+              description:
+                "The handoff summary: current state, recent changes, and the next step.",
+            },
+            scope: {
+              type: "string",
+              enum: ["project", "global"],
+              description:
+                "project (default when a project directory is known) for continuity in this project; global for notes that apply everywhere.",
+            },
+            tags: {
+              type: "array",
+              items: { type: "string" },
+              description: "Optional extra keywords for later retrieval.",
+            },
+          },
+          required: ["text"],
+          additionalProperties: false,
+        },
+        execute: async (input: any) => {
+          const text = String(input.text ?? "").trim()
+          if (!text) return { content: "Nothing to hand off: text was empty." }
+          if (looksSecret(text)) return { content: SECRET_REFUSAL }
+          const scope: MemoryScope =
+            input.scope === "global" ? "global" : projectDir ? "project" : "global"
+          const tags = Array.isArray(input.tags) ? input.tags.map(String) : []
+          const res = saveHandoff(layout, readStore(layout), text, {
+            scope,
+            project: projectDir,
+            tags,
+            ttlDays: stateTtlDays,
+          })
+          return {
+            content:
+              `Handoff saved ${res.id}${scope === "project" ? " (project)" : ""}` +
+              `${res.merged ? " (merged)" : ""}` +
+              `${res.superseded ? `; superseded ${res.superseded} older handoff${res.superseded === 1 ? "" : "s"}` : ""}.`,
           }
         },
       })
@@ -730,7 +780,7 @@ export default Plugin.define({
       editor.add({
         name: "memory",
         description:
-          "Manage long-term memory: /memory | /memory stats | /memory doctor | /memory search <q> | /memory get <id> | /memory pin <id> | /memory unpin <id> | /memory forget <id> | /memory compact | /memory sync | /memory export [file] | /memory import <file> | /memory extract",
+          "Manage long-term memory: /memory | /memory stats | /memory doctor | /memory search <q> | /memory get <id> | /memory pin <id> | /memory unpin <id> | /memory forget <id> | /memory compact | /memory sync | /memory export [file] | /memory import <file> | /memory handoff <text> | /memory extract",
         execute: async ({ sessionID, prompt }: any) => {
           const raw = String(prompt?.text ?? "").trim()
           const [verb, ...rest] = raw.split(/\s+/).filter(Boolean)
@@ -821,6 +871,25 @@ export default Plugin.define({
                 }
                 break
               }
+              case "handoff": {
+                if (!arg) {
+                  out = "Usage: /memory handoff <summary text>"
+                  break
+                }
+                if (looksSecret(arg)) {
+                  out = SECRET_REFUSAL
+                  break
+                }
+                const res = saveHandoff(layout, store, arg, {
+                  scope: projectDir ? "project" : "global",
+                  project: projectDir,
+                  ttlDays: stateTtlDays,
+                })
+                out =
+                  `Handoff saved ${res.id}` +
+                  `${res.superseded ? `; superseded ${res.superseded} older handoff${res.superseded === 1 ? "" : "s"}` : ""}.`
+                break
+              }
               case "doctor":
                 out = doctorText(layout, store)
                 break
@@ -849,7 +918,7 @@ export default Plugin.define({
               }
               default:
                 out =
-                  "Usage: /memory | /memory stats | /memory doctor | /memory search <q> | /memory get <id> | /memory pin <id> | /memory unpin <id> | /memory forget <id> | /memory compact | /memory sync | /memory export [file] | /memory import <file> | /memory extract"
+                  "Usage: /memory | /memory stats | /memory doctor | /memory search <q> | /memory get <id> | /memory pin <id> | /memory unpin <id> | /memory forget <id> | /memory compact | /memory sync | /memory export [file] | /memory import <file> | /memory handoff <text> | /memory extract"
             }
           } catch (err) {
             out = `Memory command failed: ${String(err)}`

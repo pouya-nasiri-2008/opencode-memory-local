@@ -24,7 +24,12 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   (`build`/`ساخت`, `status`/`وضعیت`, `latest`/`آخرین`, `current`/`فعلی`,
   DeepSeek brand forms) now bridges languages. Both were found by using
   the live tools the way a fresh session would.
-- 76 tests in total.
+- Cross-chat/cross-model continuity: fresh chats now see the current
+  project's recent memories before unrelated global ones, and a new
+  `memory_handoff` tool (plus `/memory handoff <text>`) lets the current
+  chat/model leave a one-paragraph state summary that replaces the previous
+  handoff for the same scope and is injected into the next chat.
+- 78 tests in total.
 
 ## [1.4.0] - 2026-12-11
 

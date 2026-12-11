@@ -8,7 +8,7 @@ Plain files on your computer. No cloud. No telemetry. No extra model calls.
 
 [![CI](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml/badge.svg)](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pouya-nasiri-2008/opencode-memory-local?color=success)](https://github.com/pouya-nasiri-2008/opencode-memory-local/releases)
-[![Tests](https://img.shields.io/badge/tests-76%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
+[![Tests](https://img.shields.io/badge/tests-78%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 [English](README.md) · [کوردیی سۆرانی](README.ckb.md) · [Kurdî](README.kmr.md) · [Հայերեն](README.hy.md) · [Ελληνικά](README.el.md)
@@ -121,6 +121,7 @@ The plugin registers a `memory` namespace. Models see `memory_*`; Code Mode sees
 | `memory_get` | Read a full memory or a whole note |
 | `memory_update` | Edit text/tags, pin, change kind, move global ↔ project, supersede old ids |
 | `memory_forget` | Delete a memory by id |
+| `memory_handoff` | Leave a one-paragraph state summary for the next chat or model; replaces the previous handoff for the same scope |
 | `memory_sync` | Re-index the notes folder |
 | `memory_export` | Write all memories to a JSON file (notes stay as Markdown files) |
 | `memory_import` | Merge a JSON export; existing ids are never overwritten and near-duplicates merge |
@@ -161,6 +162,17 @@ still be read with `memory_get` or listed with `includeExpired`, until you
 forget them. Set `stateTtlDays` to `0` to keep state memories forever. Durable
 kinds (`fact`, `preference`, `decision`, `lesson`) never expire.
 
+### Continuing in a new chat or with another model
+
+Memory lives in one shared local store, so every chat and every model using
+this OpenCode install sees the same memories. To hand work over explicitly,
+the current assistant can call `memory_handoff` (or you can run
+`/memory handoff <text>`) with a short summary: where things stand, what
+changed, and the next step. It is saved as a state memory for the current
+project, replaces the previous handoff there, and is injected at the start
+of the next chat. A fresh chat also sees the current project's recent
+memories before unrelated global ones.
+
 ### Backup and move between machines
 
 `/memory export` writes a JSON snapshot. Point it at a file to choose where:
@@ -192,6 +204,7 @@ Markdown files, not part of the JSON snapshot — copy `notes/` next to
 /memory sync            re-index notes
 /memory export [file]   write memories to JSON
 /memory import <file>   merge memories from JSON
+/memory handoff <text>  leave a summary for the next chat/model
 /memory extract         extract facts from the latest message (uses tokens)
 ```
 

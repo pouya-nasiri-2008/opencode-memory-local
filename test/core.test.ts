@@ -18,6 +18,7 @@ import {
   normalizeLexiconGroups,
   parseFacts,
   readStore,
+  saveHandoff,
   saveMemory,
   score,
   searchMemories,
@@ -818,6 +819,56 @@ describe("state expiry", () => {
   })
 })
 
+describe("handoff across chats and models", () => {
+  test("a new handoff supersedes the previous one for the same place", () => {
+    const l = layout()
+    const project = fs.mkdtempSync(path.join(os.tmpdir(), "proj-handoff-"))
+    tempDirs.push(project)
+
+    const first = saveHandoff(
+      l,
+      readStore(l),
+      "Handoff one: auth migration halfway, next step is token refresh",
+      { scope: "project", project, tags: ["auth"] },
+    )
+    expect(first.superseded).toBe(0)
+    const firstMem = readStore(l).memories.find((m) => m.id === first.id)!
+    expect(firstMem.kind).toBe("state")
+    expect(firstMem.tags).toContain("handoff")
+    expect(firstMem.tags).toContain("auth")
+    expect(firstMem.expiresAt).toBeGreaterThan(Date.now())
+
+    const second = saveHandoff(
+      l,
+      readStore(l),
+      "Handoff two: auth migration done, next step is the deploy dry run",
+      { scope: "project", project },
+    )
+    expect(second.superseded).toBe(1)
+    const store = readStore(l)
+    expect(store.memories.find((m) => m.id === first.id)?.supersededBy).toBe(
+      second.id,
+    )
+    // The next chat/model sees only the latest handoff.
+    expect(searchMemories(store, "auth migration").map((m) => m.id)).toEqual([
+      second.id,
+    ])
+    const block = buildContextBlock(store, { projectDir: project })!
+    expect(block).toContain("deploy dry run")
+    expect(block).not.toContain("token refresh")
+
+    // A global handoff is a different place and does not replace it.
+    const global = saveHandoff(l, readStore(l), "Global note for every project", {
+      scope: "global",
+    })
+    expect(global.superseded).toBe(0)
+    expect(
+      readStore(l).memories.find((m) => m.id === second.id)?.supersededBy,
+    ).toBeUndefined()
+    expect(saveHandoff(l, readStore(l), "  ", {}).id).toBe("")
+  })
+})
+
 describe("export and import", () => {
   test("round-trips all memory fields", () => {
     const l = layout()
@@ -1040,6 +1091,31 @@ describe("context injection", () => {
     expect(block).toContain("Global fact")
     expect(block).toContain("Project A fact")
     expect(block).not.toContain("Project B fact")
+  })
+
+  test("fresh chats see the current project's recent memories first", () => {
+    const l = layout()
+    const projectA = fs.mkdtempSync(path.join(os.tmpdir(), "proj-order-"))
+    tempDirs.push(projectA)
+    // Project fact saved first (older), global fact later (newer).
+    saveMemory(l, readStore(l), "Project checkpoint alpha", [], false, {
+      scope: "project",
+      project: projectA,
+    })
+    saveMemory(l, readStore(l), "Global bulletin beta", [], false)
+
+    const fresh = buildContextBlock(readStore(l), { projectDir: projectA })!
+    expect(fresh.indexOf("Project checkpoint alpha")).toBeLessThan(
+      fresh.indexOf("Global bulletin beta"),
+    )
+
+    const unrelated = buildContextBlock(readStore(l), {
+      projectDir: projectA,
+      query: "hello there friend",
+    })!
+    expect(unrelated.indexOf("Project checkpoint alpha")).toBeLessThan(
+      unrelated.indexOf("Global bulletin beta"),
+    )
   })
 
   test("respects the character budget", () => {

@@ -17,7 +17,7 @@ calls, telemetry or embeddings in the core behaviour.
 - Repo: https://github.com/pouya-nasiri-2008/opencode-memory-local (public, MIT)
 - Install: `opencode plugin add github:pouya-nasiri-2008/opencode-memory-local`
 - Tests: `bun test` · Typecheck: `bun run typecheck`
-- Current scale: 76 tests in 3 files, all green; CI green; latest release
+- Current scale: 78 tests in 3 files, all green; CI green; latest release
   published as a GitHub release.
 
 ## Settled decisions — do not reopen
@@ -181,7 +181,9 @@ For every user-facing change:
 
 Done: multilingual search (11 languages, scripts, custom lexicon), relevance
 injection, safe merging, `supersedes`, fair context budget, doctor conflict
-checks, state expiry, JSON export/import, end-to-end lifecycle test.
+checks, state expiry, JSON export/import, end-to-end lifecycle test, seeded
+real-world scenario test, chat/model handoffs (`memory_handoff`) and
+project-first ordering for fresh chats.
 
 Deliberately not done: semantic matching of completely unrelated sentences.
 Without a model or embeddings it is not honest to promise it, and the

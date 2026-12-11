@@ -1056,6 +1056,51 @@ export function saveMemory(
   return { id: candidate.id, merged: false }
 }
 
+/**
+ * Save a handoff: a concise state summary the current chat/model leaves for
+ * the next chat or model. It is a normal state memory tagged `handoff`, so
+ * it appears in search/injection like any state and expires with the state
+ * TTL. Any previous handoff for the same place is superseded, keeping a
+ * single "latest handoff" per project/global scope.
+ */
+export function saveHandoff(
+  layout: Layout,
+  store: Store,
+  text: string,
+  meta: SaveMeta & { tags?: string[] } = {},
+): { id: string; merged: boolean; superseded: number } {
+  if (!text.trim()) return { id: "", merged: false, superseded: 0 }
+  const scope: MemoryScope = meta.scope === "project" ? "project" : "global"
+  const project = scope === "project" ? meta.project : undefined
+  const samePlace = (m: Memory) =>
+    m.scope === scope && (scope !== "project" || samePath(m.project, project))
+  const previous = store.memories
+    .filter(
+      (m) =>
+        !isNote(m) &&
+        !isHidden(m) &&
+        m.kind === "state" &&
+        m.tags.includes("handoff") &&
+        samePlace(m),
+    )
+    .map((m) => m.id)
+  const res = saveMemory(
+    layout,
+    store,
+    text,
+    Array.from(new Set([...(meta.tags ?? []), "handoff"])),
+    false,
+    {
+      scope,
+      project,
+      kind: "state",
+      supersedes: previous,
+      ttlDays: meta.ttlDays,
+    },
+  )
+  return { id: res.id, merged: res.merged, superseded: previous.length }
+}
+
 export type ImportResult = {
   added: number
   merged: number
@@ -1562,11 +1607,17 @@ export function buildContextBlock(
   if (visible.length === 0 && notes.length === 0) return undefined
 
   // Pinned memories always come first (the user asked for that), then memories
-  // that match the current request, then the most recent ones.
+  // that match the current request, then the most recent ones. Among the
+  // recent fallback, memories for the current project come before global
+  // ones so a fresh chat in a project resumes from that project's latest
+  // state (cross-chat/cross-model continuity) instead of unrelated globals.
   const pinned = visible
     .filter((m) => m.pinned)
     .sort((a, b) => b.updatedAt - a.updatedAt)
   const rest = visible.filter((m) => !m.pinned)
+  const byRecentProjectFirst = (a: Memory, b: Memory) =>
+    Number(b.scope === "project") - Number(a.scope === "project") ||
+    b.updatedAt - a.updatedAt
   let ordered: Memory[]
   const query = opts.query?.trim().slice(0, 4000)
   if (query) {
@@ -1574,18 +1625,20 @@ export function buildContextBlock(
     const scored = rest
       .map((m) => ({ m, s: score(m, query, lexicon) }))
       .filter((x) => x.s > 0)
-      .sort((a, b) => b.s - a.s || b.m.updatedAt - a.m.updatedAt)
+      .sort(
+        (a, b) =>
+          b.s - a.s ||
+          Number(b.m.scope === "project") - Number(a.m.scope === "project") ||
+          b.m.updatedAt - a.m.updatedAt,
+      )
     const relevant = scored.map((x) => x.m)
     const seen = new Set(relevant.map((m) => m.id))
     const recent = rest
       .filter((m) => !seen.has(m.id))
-      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .sort(byRecentProjectFirst)
     ordered = [...pinned, ...relevant, ...recent]
   } else {
-    ordered = [
-      ...pinned,
-      ...rest.sort((a, b) => b.updatedAt - a.updatedAt),
-    ]
+    ordered = [...pinned, ...rest.sort(byRecentProjectFirst)]
   }
 
   const reserve = Math.min(
