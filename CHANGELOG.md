@@ -13,7 +13,10 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   30 by default; 0 keeps them forever), with links to deleted episodes
   pruned. The policy is owned by the plugin/assistant — durable facts,
   notes, and pinned entries are never touched by it.
-- 89 tests in total.
+- Doctor now also suggests which entry to keep for same-language
+  duplicates (pinned, else newer), matching the existing cross-language
+  duplicate guidance.
+- 90 tests in total.
 
 ## [1.6.0] - 2026-12-11
 

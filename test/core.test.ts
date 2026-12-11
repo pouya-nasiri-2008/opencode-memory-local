@@ -2114,6 +2114,31 @@ describe("maintenance", () => {
     expect(result).not.toContain("mem_other ≈")
   })
 
+  test("doctor suggests a keeper for same-language duplicates too", () => {
+    const l = layout()
+    const now = Date.now()
+    const base = {
+      tags: [] as string[],
+      pinned: false,
+      scope: "global" as const,
+      kind: "fact" as const,
+      createdAt: now,
+    }
+    writeStore(l, {
+      version: 2,
+      memories: [
+        { ...base, id: "mem_old_deploy", text: "Deploy target is /srv/app", updatedAt: now - 1000 },
+        { ...base, id: "mem_new_deploy", text: "Deploy target is /srv/app", updatedAt: now },
+        { ...base, id: "mem_pin_backup", text: "Backup retention is seven days", pinned: true, updatedAt: now - 2000 },
+        { ...base, id: "mem_new_backup", text: "Backup retention is seven days", updatedAt: now },
+      ],
+    })
+
+    const result = doctorText(l, readStore(l))
+    expect(result).toContain("mem_old_deploy ≈ mem_new_deploy (100%, keep mem_new_deploy)")
+    expect(result).toContain("mem_pin_backup ≈ mem_new_backup (100%, keep mem_pin_backup)")
+  })
+
   test("mergeInto unions tags and pins", () => {
     const base = {
       id: "a",

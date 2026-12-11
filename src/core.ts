@@ -1704,6 +1704,14 @@ export function doctorText(
   const replacesNum = (A: Prep, B: Prep) =>
     [...A.numbers].some((w) => !B.tokens.has(w)) &&
     [...B.numbers].some((w) => !A.tokens.has(w))
+  const suggestedKeeper = (A: Prep, B: Prep) =>
+    A.m.pinned !== B.m.pinned
+      ? A.m.pinned
+        ? A.m
+        : B.m
+      : B.m.updatedAt >= A.m.updatedAt
+        ? B.m
+        : A.m
   for (let i = 0; i < prep.length; i++) {
     for (let j = i + 1; j < prep.length; j++) {
       if (places[i] !== places[j]) continue
@@ -1724,7 +1732,9 @@ export function doctorText(
       if (jaccard >= 0.5) {
         const sim = 0.5 * dicePrep(A, B) + 0.5 * jaccard
         if (sim >= 0.85) {
-          dupes.add(`${A.m.id} ≈ ${B.m.id} (${Math.round(sim * 100)}%)`)
+          dupes.add(
+            `${A.m.id} ≈ ${B.m.id} (${Math.round(sim * 100)}%, keep ${suggestedKeeper(A, B).id})`,
+          )
           reported = true
         } else if (sim >= 0.75) {
           const kind = negConflict(A, B)
@@ -1757,14 +1767,7 @@ export function doctorText(
         const cUnion = A.concepts.size + B.concepts.size - cInter
         const conceptJaccard = cUnion === 0 ? 0 : cInter / cUnion
         if (conceptJaccard >= 0.8) {
-          const keeper =
-            A.m.pinned !== B.m.pinned
-              ? A.m.pinned
-                ? A.m
-                : B.m
-              : B.m.updatedAt >= A.m.updatedAt
-                ? B.m
-                : A.m
+          const keeper = suggestedKeeper(A, B)
           crossDupes.add(
             `${A.m.id} ≈ ${B.m.id} (concepts ${Math.round(conceptJaccard * 100)}%, keep ${keeper.id})`,
           )
