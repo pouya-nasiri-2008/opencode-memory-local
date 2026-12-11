@@ -9,6 +9,8 @@ import {
   createLayout,
   doctorText,
   formatList,
+  formatMemory,
+  isExpired,
   looksSecret,
   mergeInto,
   mergeTexts,
@@ -456,6 +458,144 @@ describe("supersede", () => {
     const store = readStore(l)
     expect(formatList(store.memories)).toContain("superseded by")
     expect(statsText(store)).toContain("superseded: 1")
+  })
+})
+
+describe("state expiry", () => {
+  function expire(l: Layout, id: string) {
+    const store = readStore(l)
+    const mem = store.memories.find((m) => m.id === id)!
+    mem.expiresAt = Date.now() - 1000
+    writeStore(l, store)
+  }
+
+  test("expired state memories disappear from search and context", () => {
+    const l = layout()
+    const saved = saveMemory(
+      l,
+      readStore(l),
+      "Currently migrating the auth module",
+      ["auth"],
+      false,
+      { kind: "state", ttlDays: 2 },
+    )
+    const fresh = readStore(l)
+    const mem = fresh.memories.find((m) => m.id === saved.id)!
+    expect(mem.expiresAt).toBeGreaterThan(Date.now())
+    expect(isExpired(mem)).toBe(false)
+
+    expire(l, saved.id)
+    const store = readStore(l)
+    expect(searchMemories(store, "auth")).toHaveLength(0)
+    expect(
+      searchMemories(store, "auth", 10, { includeExpired: true }),
+    ).toHaveLength(1)
+    expect(buildContextBlock(store)).toBeUndefined()
+    expect(formatList(store.memories)).toContain("expired state")
+    expect(formatMemory(store.memories[0])).toContain("{state, expired state}")
+    expect(statsText(store)).toContain("expired state: 1")
+  })
+
+  test("only state memories expire", () => {
+    const l = layout()
+    const fact = saveMemory(l, readStore(l), "Pi has 4GB RAM", [], false, {
+      kind: "fact",
+    })
+    const lesson = saveMemory(
+      l,
+      readStore(l),
+      "Wayland needs XWayland for Hiddify",
+      [],
+      false,
+      { kind: "lesson" },
+    )
+    const forever = saveMemory(
+      l,
+      readStore(l),
+      "Long-running migration of the auth module",
+      [],
+      false,
+      { kind: "state", ttlDays: 0 },
+    )
+    const store = readStore(l)
+    for (const id of [fact.id, lesson.id, forever.id]) {
+      const mem = store.memories.find((m) => m.id === id)!
+      mem.updatedAt = Date.now() - 400 * 86_400_000
+      expect(isExpired(mem)).toBe(false)
+    }
+    expect(store.memories.find((m) => m.id === forever.id)?.expiresAt).toBe(0)
+  })
+
+  test("legacy state memories expire from their last update", () => {
+    const now = Date.now()
+    const base = {
+      tags: [],
+      pinned: false,
+      scope: "global" as const,
+      kind: "state" as const,
+      createdAt: now,
+    }
+    expect(
+      isExpired({
+        ...base,
+        id: "mem_old",
+        text: "Old transient context",
+        updatedAt: now - 20 * 86_400_000,
+      }),
+    ).toBe(true)
+    expect(
+      isExpired({
+        ...base,
+        id: "mem_new",
+        text: "Fresh transient context",
+        updatedAt: now - 60_000,
+      }),
+    ).toBe(false)
+  })
+
+  test("an expired memory never absorbs a new fact", () => {
+    const l = layout()
+    const first = saveMemory(
+      l,
+      readStore(l),
+      "Deploy target is /srv/old",
+      ["deploy"],
+      false,
+      { kind: "state", ttlDays: 1 },
+    )
+    expire(l, first.id)
+    const second = saveMemory(
+      l,
+      readStore(l),
+      "Deploy target is /srv/old",
+      ["deploy"],
+      false,
+    )
+    expect(second.merged).toBe(false)
+    expect(second.id).not.toBe(first.id)
+    const store = readStore(l)
+    expect(store.memories.find((m) => m.id === first.id)?.expiresAt).toBeLessThan(
+      Date.now(),
+    )
+    expect(store.memories.find((m) => m.id === second.id)?.expiresAt).toBe(
+      undefined,
+    )
+  })
+
+  test("doctor reports expired state memories", () => {
+    const l = layout()
+    const saved = saveMemory(
+      l,
+      readStore(l),
+      "Temporary deploy target",
+      [],
+      false,
+      { kind: "state", ttlDays: 1 },
+    )
+    expire(l, saved.id)
+    const result = doctorText(l, readStore(l))
+    expect(result).toContain("expired state memories")
+    expect(result).toContain(saved.id)
   })
 })
 

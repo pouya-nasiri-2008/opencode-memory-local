@@ -15,7 +15,11 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 - `memory_doctor` now flags possible conflicts between active memories when a
   negation or a numeric value differs (for example `port 22` vs `port 2222`),
   and points at the ids to supersede.
-- 52 unit tests in total, including context-budget and conflict checks.
+- Temporary `state` memories now expire after `stateTtlDays` (14 days by
+  default). Expired state is hidden from search and context injection, kept on
+  disk for auditing, and can be inspected with `includeExpired` or
+  `memory_get`. `0` keeps state forever; durable kinds never expire.
+- 57 unit tests in total, including context-budget, conflict and expiry checks.
 
 ## [1.2.0] - 2026-12-11
 

@@ -7,6 +7,7 @@ import {
   DEFAULT_NOTE_INDEX_CHARS,
   MEMORY_KINDS,
   SECRET_REFUSAL,
+  STATE_TTL_DAYS,
   buildContextBlock,
   buildLexicon,
   compactStore,
@@ -43,6 +44,7 @@ type PluginOptions = {
   maxChars?: number
   maxMemoryChars?: number
   noteIndexChars?: number
+  stateTtlDays?: number
   backups?: number
   inject?: boolean
   autoExtract?: boolean
@@ -141,6 +143,12 @@ export default Plugin.define({
             5_000,
             DEFAULT_NOTE_INDEX_CHARS,
           )
+    const stateTtlDays = clamp(
+      options.stateTtlDays,
+      0,
+      3650,
+      STATE_TTL_DAYS,
+    )
     const inject = options.inject !== false
     const autoExtract = options.autoExtract === true
 
@@ -277,7 +285,7 @@ export default Plugin.define({
               type: "string",
               enum: [...MEMORY_KINDS],
               description:
-                "kind of memory. Use lesson for things learned while working, decision for choices made.",
+                "kind of memory. Use lesson for things learned while working, decision for choices made. state is temporary context: it expires after the configured stateTtlDays (14 by default).",
             },
             supersedes: {
               type: "array",
@@ -306,6 +314,7 @@ export default Plugin.define({
             project: projectDir,
             kind,
             supersedes,
+            ttlDays: stateTtlDays,
           })
           return {
             content: res.merged
@@ -318,7 +327,7 @@ export default Plugin.define({
       editor.add({
         name: "search",
         description:
-          "Search long-term memory by keywords. Handles Persian/Arabic character variants, partial words and small typos. Superseded (outdated) memories are hidden unless includeSuperseded is true.",
+          "Search long-term memory by keywords. Handles Persian/Arabic character variants, partial words and small typos. Superseded and expired memories are hidden unless includeSuperseded/includeExpired is true.",
         input: {
           type: "object",
           properties: {
@@ -328,6 +337,11 @@ export default Plugin.define({
               type: "boolean",
               description:
                 "Also return memories that were replaced by newer ones. Default false.",
+            },
+            includeExpired: {
+              type: "boolean",
+              description:
+                "Also return expired temporary state memories. Default false.",
             },
           },
           required: ["query"],
@@ -341,6 +355,7 @@ export default Plugin.define({
             content: formatList(
               searchMemories(store, query, limit, {
                 includeSuperseded: input.includeSuperseded === true,
+                includeExpired: input.includeExpired === true,
                 lexicon,
               }),
             ),
@@ -414,6 +429,14 @@ export default Plugin.define({
           if (input.scope === "global" || input.scope === "project") {
             mem.scope = input.scope
             mem.project = input.scope === "project" ? projectDir : undefined
+          }
+          if (mem.kind === "state") {
+            mem.expiresAt =
+              stateTtlDays > 0
+                ? Date.now() + stateTtlDays * 86_400_000
+                : 0
+          } else {
+            delete mem.expiresAt
           }
           const superseded = Array.isArray(input.supersedes)
             ? supersedeMemories(store, input.supersedes.map(String), mem.id)

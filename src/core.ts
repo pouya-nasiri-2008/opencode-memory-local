@@ -32,6 +32,8 @@ export type Memory = {
   source?: string
   /** Id of the memory that replaced this one; superseded entries are hidden. */
   supersededBy?: string
+  /** When this temporary state memory stops influencing new sessions. */
+  expiresAt?: number
   createdAt: number
   updatedAt: number
 }
@@ -54,6 +56,8 @@ export type SaveMeta = {
   kind?: MemoryKind
   /** Ids of older memories that this fact replaces. */
   supersedes?: string[]
+  /** Days before a state memory expires. 0 keeps it forever. */
+  ttlDays?: number
 }
 
 export type SyncResult = {
@@ -68,6 +72,9 @@ export const COMPACT_THRESHOLD = 0.85
 export const DEFAULT_MAX_CHARS = 3000
 export const DEFAULT_MAX_MEMORY_CHARS = 600
 export const DEFAULT_NOTE_INDEX_CHARS = 600
+/** State memories are temporary context; by default they fade after two weeks. */
+export const STATE_TTL_DAYS = 14
+const DAY_MS = 86_400_000
 const CONTEXT_INDEX_RESERVE = 600
 const NOTE_MAX_CHARS = 20_000
 const COMPACT_AFTER = 200
@@ -167,6 +174,10 @@ function coerceMemory(raw: any): Memory | undefined {
     supersededBy:
       typeof raw.supersededBy === "string" && raw.supersededBy
         ? raw.supersededBy
+        : undefined,
+    expiresAt:
+      typeof raw.expiresAt === "number" && Number.isFinite(raw.expiresAt)
+        ? raw.expiresAt
         : undefined,
     createdAt: Number.isFinite(createdAt) ? createdAt : now,
     updatedAt: Number.isFinite(updatedAt)
@@ -588,14 +599,20 @@ export function searchMemories(
   store: Store,
   query: string,
   limit = 10,
-  opts: { includeSuperseded?: boolean; lexicon?: Lexicon } = {},
+  opts: {
+    includeSuperseded?: boolean
+    includeExpired?: boolean
+    lexicon?: Lexicon
+  } = {},
 ): Memory[] {
   const lexicon = opts.lexicon ?? BASE_LEXICON
   return store.memories
     .map((m) => ({ m, s: score(m, query, lexicon) }))
     .filter(
       (x) =>
-        x.s > 0 && (opts.includeSuperseded === true || !isSuperseded(x.m)),
+        x.s > 0 &&
+        (opts.includeSuperseded === true || !isSuperseded(x.m)) &&
+        (opts.includeExpired === true || !isExpired(x.m)),
     )
     .sort((a, b) => b.s - a.s || b.m.updatedAt - a.m.updatedAt)
     .slice(0, limit)
@@ -614,6 +631,28 @@ export function isNote(m: Memory): boolean {
 
 export function isSuperseded(m: Memory): boolean {
   return typeof m.supersededBy === "string" && m.supersededBy.length > 0
+}
+
+/**
+ * State memories describe temporary context. Once their TTL passes they stop
+ * appearing in search and context injection, but stay readable through
+ * memory_get until someone forgets them. Legacy state rows without expiresAt
+ * fall back to the same default TTL from their last update.
+ */
+export function isExpired(m: Memory, now = Date.now()): boolean {
+  if (isNote(m) || m.kind !== "state") return false
+  // expiresAt === 0 marks a state memory the user chose to keep forever.
+  if (m.expiresAt === 0) return false
+  const expiresAt =
+    typeof m.expiresAt === "number"
+      ? m.expiresAt
+      : m.updatedAt + STATE_TTL_DAYS * DAY_MS
+  return now > expiresAt
+}
+
+/** Memories that should not influence new sessions or absorb new facts. */
+export function isHidden(m: Memory): boolean {
+  return isSuperseded(m) || isExpired(m)
 }
 
 function noteSnippet(m: Memory): string {
@@ -636,6 +675,7 @@ export function formatMemory(m: Memory): string {
     meta.push(`project:${path.basename(m.project ?? "") || "?"}`)
   if (m.kind !== "fact") meta.push(m.kind)
   if (isSuperseded(m)) meta.push(`superseded by ${m.supersededBy}`)
+  if (isExpired(m)) meta.push("expired state")
   const metaSuffix = meta.length ? ` {${meta.join(", ")}}` : ""
   return `- [${m.id}] ${pin}${m.text}${metaSuffix}${tags}`
 }
@@ -648,7 +688,7 @@ export function formatList(list: Memory[]): string {
 export function sortedMemories(memories: Memory[]): Memory[] {
   return [...memories].sort(
     (a, b) =>
-      Number(isSuperseded(a)) - Number(isSuperseded(b)) ||
+      Number(isHidden(a)) - Number(isHidden(b)) ||
       Number(b.pinned) - Number(a.pinned) ||
       b.updatedAt - a.updatedAt,
   )
@@ -664,6 +704,7 @@ export function statsText(store: Store): string {
   const projectCount = plain.length - globalCount
   const lessons = plain.filter((m) => m.kind === "lesson").length
   const superseded = plain.filter(isSuperseded).length
+  const expired = plain.filter((m) => isExpired(m)).length
   const chars = plain.reduce((n, m) => n + m.text.length, 0)
   const tagCount = new Map<string, number>()
   for (const m of plain)
@@ -679,6 +720,7 @@ export function statsText(store: Store): string {
     `notes: ${notes.length}`,
     `lessons: ${lessons}`,
     superseded > 0 ? `superseded: ${superseded}` : "",
+    expired > 0 ? `expired state: ${expired}` : "",
     `pinned: ${pinned}`,
     `total chars: ${chars}`,
     `last update: ${new Date(newest).toISOString()}`,
@@ -875,6 +917,16 @@ export function saveMemory(
   const scope: MemoryScope = meta.scope === "project" ? "project" : "global"
   const project = scope === "project" ? meta.project : undefined
   const kind = meta.kind ?? "fact"
+  const ttlDays =
+    meta.ttlDays === undefined ? STATE_TTL_DAYS : Math.max(0, meta.ttlDays)
+  // Only temporary state memories carry an expiry. Everything else is durable
+  // until it is superseded or forgotten; 0 explicitly keeps state forever.
+  const expiresAt =
+    kind === "state" && ttlDays > 0
+      ? now + ttlDays * DAY_MS
+      : kind === "state"
+        ? 0
+        : undefined
   const candidate: Memory = {
     id: "mem_" + crypto.randomUUID().slice(0, 8),
     text,
@@ -883,6 +935,7 @@ export function saveMemory(
     scope,
     project,
     kind,
+    expiresAt,
     createdAt: now,
     updatedAt: now,
   }
@@ -896,7 +949,7 @@ export function saveMemory(
   let best: { m: Memory; sim: number } | undefined
   for (const m of store.memories) {
     if (isNote(m)) continue // never merge plain memories into a note
-    if (isSuperseded(m)) continue // never revive an outdated memory
+    if (isHidden(m)) continue // never revive an outdated or expired memory
     // A memory the caller explicitly replaces must not absorb the new text.
     if (supersedeIds.has(m.id)) continue
     if (!samePlace(m)) continue // global and project memories stay separate
@@ -906,6 +959,13 @@ export function saveMemory(
 
   if (best && best.sim >= MERGE_THRESHOLD && mergeInto(best.m, candidate)) {
     if (kind !== "fact") best.m.kind = kind
+    // A merged state memory keeps a TTL; a merged durable memory never expires.
+    if (best.m.kind === "state") {
+      if (typeof best.m.expiresAt !== "number")
+        best.m.expiresAt = expiresAt ?? now + STATE_TTL_DAYS * DAY_MS
+    } else {
+      delete best.m.expiresAt
+    }
     supersedeMemories(store, supersedes, best.m.id)
     writeStore(layout, store)
     return { id: best.m.id, merged: true }
@@ -928,9 +988,9 @@ export function compactStore(
     a.scope === b.scope &&
     (a.scope !== "project" || samePath(a.project, b.project))
   for (const m of sorted) {
-    // Keep superseded entries untouched: merging them into active ones would
-    // silently resurrect outdated facts.
-    if (isSuperseded(m)) {
+    // Keep superseded and expired entries untouched: merging them into active
+    // ones would silently resurrect outdated or stale context.
+    if (isHidden(m)) {
       kept.push({ ...m })
       continue
     }
@@ -939,7 +999,7 @@ export function compactStore(
       : kept.find(
           (k) =>
             !isNote(k) &&
-            !isSuperseded(k) &&
+            !isHidden(k) &&
             samePlace(k, m) &&
             similarity(k.text, m.text) >= COMPACT_THRESHOLD,
         )
@@ -1061,7 +1121,7 @@ export function doctorText(layout: Layout, store: Store): string {
   if (dupes.size > 0)
     issues.push(`duplicates: ${[...dupes].slice(0, 8).join("; ")}`)
 
-  const active = plain.filter((m) => !isSuperseded(m))
+  const active = plain.filter((m) => !isHidden(m))
   const conflicts: string[] = []
   for (let i = 0; i < active.length; i++) {
     for (let j = i + 1; j < active.length; j++) {
@@ -1113,6 +1173,14 @@ export function doctorText(layout: Layout, store: Store): string {
   if (empty.length > 0)
     issues.push(`empty memories: ${empty.map((m) => m.id).join(", ")}`)
 
+  const expired = plain.filter((m) => isExpired(m))
+  if (expired.length > 0)
+    issues.push(
+      `expired state memories (hidden, safe to forget): ${expired
+        .map((m) => m.id)
+        .join(", ")}`,
+    )
+
   const ids = new Set(plain.map((m) => m.id))
   const dangling = plain.filter(
     (m) => isSuperseded(m) && !ids.has(m.supersededBy as string),
@@ -1127,12 +1195,12 @@ export function doctorText(layout: Layout, store: Store): string {
   return [
     "memory doctor",
     `- total: ${store.memories.length} (plain: ${plain.length}, notes: ${notes.length})`,
-    "- checks: duplicates, possible conflicts, missing note files, oversized, stale projects, empty, dangling supersedes",
+    "- checks: duplicates, possible conflicts, missing note files, oversized, stale projects, empty, expired state, dangling supersedes",
     issues.length > 0
       ? `issues:\n  - ${issues.join("\n  - ")}`
       : "issues: none ✅",
     issues.length > 0
-      ? "suggestion: memory_compact, memory_sync, or memory_forget stale ids"
+      ? "suggestion: memory_compact, memory_sync, or memory_forget stale/expired ids"
       : "",
   ]
     .filter(Boolean)
@@ -1202,7 +1270,7 @@ export function buildContextBlock(
   const visible = store.memories.filter(
     (m) =>
       !isNote(m) &&
-      !isSuperseded(m) &&
+      !isHidden(m) &&
       (m.scope !== "project" || samePath(m.project, opts.projectDir)),
   )
   if (visible.length === 0 && notes.length === 0) return undefined

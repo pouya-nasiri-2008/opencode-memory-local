@@ -8,7 +8,7 @@ Plain files on your computer. No cloud. No telemetry. No extra model calls.
 
 [![CI](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml/badge.svg)](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pouya-nasiri-2008/opencode-memory-local?color=success)](https://github.com/pouya-nasiri-2008/opencode-memory-local/releases)
-[![Tests](https://img.shields.io/badge/tests-52%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
+[![Tests](https://img.shields.io/badge/tests-57%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 [English](README.md) · [کوردیی سۆرانی](README.ckb.md) · [Kurdî](README.kmr.md) · [Հայերեն](README.hy.md) · [Ελληνικά](README.el.md)
@@ -75,6 +75,7 @@ With options:
       "package": "opencode-memory-local",
       "options": {
         "maxChars": 3000,
+        "stateTtlDays": 14,
         "autoExtract": false,
         "aliases": [["colleague", "همکار", "колега"]]
       }
@@ -112,7 +113,7 @@ Then run `/memory sync` (the plugin also syncs on startup).
 | `preference` | "Prefers short answers in Persian" | How you like things |
 | `decision` | "Use pnpm, not npm, in this repo" | Choices that should stick |
 | `lesson` | "The dev server needs `--host 0.0.0.0` on the Pi" | Things learned the hard way |
-| `state` | "Currently migrating the auth module" | Temporary context |
+| `state` | "Currently migrating the auth module" | Temporary context (expires after 14 days by default) |
 
 Each memory can be **global** (all projects) or **project** (only one folder).
 
@@ -123,13 +124,13 @@ The plugin registers a `memory` namespace. Models see `memory_*`; Code Mode sees
 | Tool | What it does |
 | --- | --- |
 | `memory_save` | Save a fact; pass `supersedes: ["id"]` to hide outdated ones (near-duplicates merge without dropping details) |
-| `memory_search` | Search by keyword, tolerates typos and Persian/Arabic spelling variants |
-| `memory_list` | List memories: pinned first, then newest |
+| `memory_search` | Search by keyword, tolerates typos and Persian/Arabic spelling variants; expired/superseded entries are hidden |
+| `memory_list` | List memories: pinned first, then newest; expired/superseded last |
 | `memory_get` | Read a full memory or a whole note |
 | `memory_update` | Edit text/tags, pin, change kind, move global ↔ project, supersede old ids |
 | `memory_forget` | Delete a memory by id |
 | `memory_sync` | Re-index the notes folder |
-| `memory_doctor` | Local health checks: duplicates, possible conflicts, missing files, oversized entries |
+| `memory_doctor` | Local health checks: duplicates, possible conflicts, expired state, missing files, oversized entries |
 | `memory_stats` | Counts, size and tags |
 | `memory_compact` | Merge near-duplicates |
 | `memory_extract` | Ask a model to extract facts (uses tokens, opt-in) |
@@ -156,6 +157,15 @@ words the newer version lacks are appended. Statements that differ by negation
 are never collapsed into one. If the two cannot be combined within a safe size,
 both memories stay as separate entries instead of one being truncated. Use
 `supersedes` when the old fact is actually wrong and should disappear.
+
+### Temporary state expires
+
+`state` memories describe work in progress, so they fade automatically instead
+of aging into false facts. After `stateTtlDays` (14 days by default) they stop
+appearing in search and in the injected context. They stay on disk and can
+still be read with `memory_get` or listed with `includeExpired`, until you
+forget them. Set `stateTtlDays` to `0` to keep state memories forever. Durable
+kinds (`fact`, `preference`, `decision`, `lesson`) never expire.
 
 ## 💬 The `/memory` command
 
@@ -186,6 +196,7 @@ All options are optional. Defaults are safe.
 | `maxChars` | `3000` | Size budget for the injected memory list. |
 | `maxMemoryChars` | auto | Max characters per memory in the injected list. `0` disables the cap; when unset, long entries are shortened only if the budget is tight. |
 | `noteIndexChars` | `600` | Size budget for the notes title index. `0` disables it. |
+| `stateTtlDays` | `14` | Days before a `state` memory stops being injected. `0` keeps state forever. |
 | `backups` | `7` | Daily backups to keep. `0` disables backups. |
 | `inject` | `true` | Set `false` to keep the tools but stop injecting memories. |
 | `autoExtract` | `false` | Extract facts automatically after every turn (extra model call). |
