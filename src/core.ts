@@ -1525,7 +1525,11 @@ function replacesNumber(a: string, b: string): boolean {
   return onlyA && onlyB
 }
 
-export function doctorText(layout: Layout, store: Store): string {
+export function doctorText(
+  layout: Layout,
+  store: Store,
+  lexicon: Lexicon = BASE_LEXICON,
+): string {
   const plain = store.memories.filter((m) => !isNote(m))
   const notes = store.memories.filter(isNote)
   const issues: string[] = []
@@ -1543,6 +1547,9 @@ export function doctorText(layout: Layout, store: Store): string {
     m: Memory
     norm: string
     tokens: Set<string>
+    concepts: Set<string>
+    negations: Set<string>
+    numbers: Set<string>
     bigrams?: Set<string>
   }
   const placeKey = (m: Memory, idx: number): string => {
@@ -1554,9 +1561,17 @@ export function doctorText(layout: Layout, store: Store): string {
     } catch {}
     return `p:${process.platform === "win32" ? resolved.toLowerCase() : resolved}`
   }
-  const prep: Prep[] = active.map((m, idx) => {
+  const prep: Prep[] = active.map((m) => {
     const norm = normalize(m.text)
-    return { m, norm, tokens: new Set(norm ? norm.split(" ") : []) }
+    const tokens = new Set(norm ? norm.split(" ") : [])
+    return {
+      m,
+      norm,
+      tokens,
+      concepts: conceptSet(m.text, lexicon),
+      negations: new Set([...tokens].filter(isNegation)),
+      numbers: new Set([...tokens].filter((t) => /\d/.test(t))),
+    }
   })
   const places = active.map(placeKey)
   const bigramSet = (p: Prep): Set<string> => {
@@ -1582,6 +1597,13 @@ export function doctorText(layout: Layout, store: Store): string {
 
   const dupes = new Set<string>()
   const conflicts: string[] = []
+  const crossDupes = new Set<string>()
+  const negConflict = (A: Prep, B: Prep) =>
+    [...A.negations].some((w) => !B.tokens.has(w)) ||
+    [...B.negations].some((w) => !A.tokens.has(w))
+  const replacesNum = (A: Prep, B: Prep) =>
+    [...A.numbers].some((w) => !B.tokens.has(w)) &&
+    [...B.numbers].some((w) => !A.tokens.has(w))
   for (let i = 0; i < prep.length; i++) {
     for (let j = i + 1; j < prep.length; j++) {
       if (places[i] !== places[j]) continue
@@ -1591,22 +1613,63 @@ export function doctorText(layout: Layout, store: Store): string {
         A.tokens.size <= B.tokens.size
           ? [A.tokens, B.tokens]
           : [B.tokens, A.tokens]
-      if (small.size === 0 || small.size * 2 < large.size) continue
-      let inter = 0
-      for (const t of small) if (large.has(t)) inter++
-      const union = A.tokens.size + B.tokens.size - inter
-      const jaccard = union === 0 ? 0 : inter / union
-      if (jaccard < 0.5) continue
-      const sim = 0.5 * dicePrep(A, B) + 0.5 * jaccard
-      if (sim >= 0.85)
-        dupes.add(`${A.m.id} ≈ ${B.m.id} (${Math.round(sim * 100)}%)`)
-      if (sim < 0.75) continue
-      const kind = negationConflict(A.m.text, B.m.text)
-        ? "negation"
-        : replacesNumber(A.m.text, B.m.text)
-          ? "values"
-          : ""
-      if (kind) conflicts.push(`${A.m.id} ↔ ${B.m.id} (${kind})`)
+      let jaccard = 0
+      if (small.size > 0 && small.size * 2 >= large.size) {
+        let inter = 0
+        for (const t of small) if (large.has(t)) inter++
+        const union = A.tokens.size + B.tokens.size - inter
+        jaccard = union === 0 ? 0 : inter / union
+      }
+      let reported = false
+      if (jaccard >= 0.5) {
+        const sim = 0.5 * dicePrep(A, B) + 0.5 * jaccard
+        if (sim >= 0.85) {
+          dupes.add(`${A.m.id} ≈ ${B.m.id} (${Math.round(sim * 100)}%)`)
+          reported = true
+        } else if (sim >= 0.75) {
+          const kind = negConflict(A, B)
+            ? "negation"
+            : replacesNum(A, B)
+              ? "values"
+              : ""
+          if (kind) {
+            conflicts.push(`${A.m.id} ↔ ${B.m.id} (${kind})`)
+            reported = true
+          }
+        }
+      }
+      // Cross-language duplicate: concept sets overlap strongly even though
+      // character similarity cannot see across scripts. Suggest keeping the
+      // pinned or newer one; doctor never merges or deletes by itself.
+      if (
+        !reported &&
+        A.concepts.size >= 3 &&
+        B.concepts.size >= 3 &&
+        !negConflict(A, B) &&
+        !replacesNum(A, B)
+      ) {
+        const [cSmall, cLarge] =
+          A.concepts.size <= B.concepts.size
+            ? [A.concepts, B.concepts]
+            : [B.concepts, A.concepts]
+        let cInter = 0
+        for (const c of cSmall) if (cLarge.has(c)) cInter++
+        const cUnion = A.concepts.size + B.concepts.size - cInter
+        const conceptJaccard = cUnion === 0 ? 0 : cInter / cUnion
+        if (conceptJaccard >= 0.8) {
+          const keeper =
+            A.m.pinned !== B.m.pinned
+              ? A.m.pinned
+                ? A.m
+                : B.m
+              : B.m.updatedAt >= A.m.updatedAt
+                ? B.m
+                : A.m
+          crossDupes.add(
+            `${A.m.id} ≈ ${B.m.id} (concepts ${Math.round(conceptJaccard * 100)}%, keep ${keeper.id})`,
+          )
+        }
+      }
     }
   }
   if (dupes.size > 0)
@@ -1614,6 +1677,12 @@ export function doctorText(layout: Layout, store: Store): string {
   if (conflicts.length > 0)
     issues.push(
       `possible conflicts (supersede the stale one): ${conflicts
+        .slice(0, 8)
+        .join("; ")}`,
+    )
+  if (crossDupes.size > 0)
+    issues.push(
+      `possible cross-language duplicates (keep the suggested one, supersede the rest): ${[...crossDupes]
         .slice(0, 8)
         .join("; ")}`,
     )
@@ -1705,7 +1774,7 @@ export function doctorText(layout: Layout, store: Store): string {
   return [
     "memory doctor",
     `- total: ${store.memories.length} (plain: ${plain.length}, notes: ${notes.length})`,
-    "- checks: duplicates, possible conflicts, missing note files, oversized, stale projects, empty, expired state, temporal stale facts, possible secrets, dangling supersedes, dangling links",
+    "- checks: duplicates, cross-language duplicates, possible conflicts, missing note files, oversized, stale projects, empty, expired state, temporal stale facts, possible secrets, dangling supersedes, dangling links",
     issues.length > 0
       ? `issues:\n  - ${issues.join("\n  - ")}`
       : "issues: none ✅",

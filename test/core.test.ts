@@ -1894,6 +1894,42 @@ describe("maintenance", () => {
     expect(result).toContain("mem_neg_a ↔ mem_neg_b (negation)")
   })
 
+  test("doctor finds cross-language duplicates and suggests keeping the newer one", () => {
+    const l = layout()
+    const now = Date.now()
+    const base = {
+      tags: [] as string[],
+      pinned: false,
+      scope: "global" as const,
+      kind: "fact" as const,
+      createdAt: now,
+    }
+    writeStore(l, {
+      version: 2,
+      memories: [
+        {
+          ...base,
+          id: "mem_en",
+          text: "The memory plugin is installed from GitHub",
+          updatedAt: now - 1000,
+        },
+        {
+          ...base,
+          id: "mem_fa",
+          text: "پلاگین حافظه روی گیت‌هاب نصب است",
+          updatedAt: now,
+        },
+        { ...base, id: "mem_other", text: "The VPN uses Windscribe nightly", updatedAt: now },
+      ],
+    })
+
+    const result = doctorText(l, readStore(l))
+    expect(result).toContain("possible cross-language duplicates")
+    expect(result).toContain("mem_en ≈ mem_fa")
+    expect(result).toContain("keep mem_fa")
+    expect(result).not.toContain("mem_other ≈")
+  })
+
   test("mergeInto unions tags and pins", () => {
     const base = {
       id: "a",

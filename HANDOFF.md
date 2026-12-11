@@ -17,7 +17,7 @@ calls, telemetry or embeddings in the core behaviour.
 - Repo: https://github.com/pouya-nasiri-2008/opencode-memory-local (public, MIT)
 - Install: `opencode plugin add github:pouya-nasiri-2008/opencode-memory-local`
 - Tests: `bun test` · Typecheck: `bun run typecheck`
-- Current scale: 84 tests in 3 files, all green; CI green; latest release
+- Current scale: 85 tests in 3 files, all green; CI green; latest release
   published as a GitHub release.
 
 ## Settled decisions — do not reopen
@@ -168,7 +168,9 @@ For every user-facing change:
   0.75 similarity threshold is mathematically unreachable). Do not
   reintroduce per-pair `similarity()` calls — on a 1000-memory store that
   was ~76s on the Pi; the gated single pass is ~15s on synthetic
-  template-heavy data and far less on realistic stores.
+  template-heavy data and far less on realistic stores. The cross-language
+  duplicate pass reuses the same precomputed token/concept/negation/number
+  sets; keep it that way.
 - Cross-language duplicates are only ever warned about (concept-set
   jaccard >= 0.8 at save time), never auto-merged: merging would stitch
   two languages into one memory. Keep the newer wording via `supersedes`.

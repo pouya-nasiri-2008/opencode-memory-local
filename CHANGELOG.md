@@ -48,7 +48,10 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   memory's recency (`lastAccessedAt`/`accessCount`, shown in stats and
   list output) without changing its edit time, and doctor reports links
   pointing at missing memories. Search and injection stay read-only.
-- 84 tests in total.
+- `memory_doctor` now also finds cross-language duplicates (the same fact
+  stored in two languages) via concept-set overlap and suggests which one
+  to keep (pinned, else newer); it only reports, never merges or deletes.
+- 85 tests in total.
 
 ## [1.4.0] - 2026-12-11
 

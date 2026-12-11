@@ -702,9 +702,11 @@ export default Plugin.define({
       editor.add({
         name: "doctor",
         description:
-          "Run local memory health checks: duplicates, possible conflicts (negation/value changes), stale temporal facts, possible secrets, missing note files, oversized entries, stale project memories. No model call.",
+          "Run local memory health checks: duplicates, cross-language duplicates, possible conflicts (negation/value changes), stale temporal facts, possible secrets, missing note files, oversized entries, stale project memories. No model call.",
         input: { type: "object", properties: {}, additionalProperties: false },
-        execute: async () => ({ content: doctorText(layout, readStore(layout)) }),
+        execute: async () => ({
+          content: doctorText(layout, readStore(layout), lexicon),
+        }),
       })
 
       editor.add({
@@ -947,7 +949,7 @@ export default Plugin.define({
                 break
               }
               case "doctor":
-                out = doctorText(layout, store)
+                out = doctorText(layout, store, lexicon)
                 break
               case "get": {
                 const found = store.memories.find((m) => m.id === arg)
