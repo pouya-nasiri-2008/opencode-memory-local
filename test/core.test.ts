@@ -458,13 +458,13 @@ describe("context injection", () => {
 
     const withQuery = buildContextBlock(readStore(l), {
       query: "deploy target",
-      maxChars: 900,
+      maxChars: 600,
     })!
     expect(withQuery).toContain("Deploy target is /srv/legacy [deploy]")
 
     // Without a query the old memory is only discoverable through the index,
     // which omits tags: the full line is not present.
-    const withoutQuery = buildContextBlock(readStore(l), { maxChars: 900 })!
+    const withoutQuery = buildContextBlock(readStore(l), { maxChars: 600 })!
     expect(withoutQuery).not.toContain("Deploy target is /srv/legacy [deploy]")
     expect(withoutQuery).toContain("Other memories")
   })
@@ -530,6 +530,41 @@ describe("context injection", () => {
     expect(block).toContain("Other memories")
     expect(block).toContain("memory_get")
     expect(block).toMatch(/- \[mem_f\d+\]/)
+  })
+
+  test("a long memory does not block shorter ones", () => {
+    const l = layout()
+    const now = Date.now()
+    const base = {
+      tags: [] as string[],
+      pinned: false,
+      scope: "global" as const,
+      kind: "fact" as const,
+      createdAt: now,
+      updatedAt: now,
+    }
+    writeStore(l, {
+      version: 2,
+      memories: [
+        {
+          ...base,
+          id: "mem_long",
+          text: "Long ".repeat(200),
+          pinned: true,
+          tags: ["long"],
+        },
+        {
+          ...base,
+          id: "mem_short",
+          text: "Short useful fact",
+          tags: ["short"],
+          updatedAt: now + 1,
+        },
+      ],
+    })
+
+    const block = buildContextBlock(readStore(l), { maxChars: 600 })!
+    expect(block).toContain("Short useful fact [short]")
   })
 })
 

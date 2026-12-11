@@ -867,15 +867,16 @@ export function buildContextBlock(
   const bodyBudget =
     total <= maxChars ? maxChars : Math.max(0, maxChars - reserve)
   let body = ""
-  let shown = 0
+  const included = new Set<string>()
   for (const c of candidates) {
-    if (body.length + c.line.length > bodyBudget) break
+    // Skip what does not fit instead of stopping: a very long memory should
+    // not block shorter, still-useful ones. Skipped entries go to the index.
+    if (body.length + c.line.length > bodyBudget) continue
     body += c.line
-    shown++
+    included.add(c.m.id)
   }
-
+  const remaining = ordered.filter((m) => !included.has(m.id))
   let index = ""
-  const remaining = ordered.slice(shown)
   if (remaining.length > 0) {
     const header =
       "Other memories (full text: memory_get, search: memory_search):\n"
