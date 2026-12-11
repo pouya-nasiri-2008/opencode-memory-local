@@ -14,6 +14,12 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   discoverable through `memory_get`/`memory_search`.
 - Four unit tests for relevance ordering, pinned priority, the compact index and
   long-memory packing (30 total).
+- Cross-language search and injection: Persian queries find English memories and
+  vice versa, via curated concept synonyms and consonant skeletons for loanwords.
+  No model calls and no embeddings. Synonyms and fuzzy matching only match whole
+  words and 4+ character terms, so short words like `است` or fragments like
+  `کد` inside `کدام` cannot produce false hits.
+- Six cross-language and false-positive tests (36 total).
 
 ## [1.1.0] - 2026-12-11
 

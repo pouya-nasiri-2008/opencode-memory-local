@@ -366,6 +366,130 @@ export function looksSecret(text: string): boolean {
   return false
 }
 
+// ---------- cross-language bridge ----------
+//
+// Memories are often written in English while questions arrive in Persian.
+// These concept groups let either side find the other without a model call or
+// an embedding model. Loanwords that are not listed are handled by comparing
+// consonant skeletons (پلاگین -> plgn == plugin -> plgn).
+const CONCEPT_GROUPS: string[][] = [
+  ["memory", "حافظه", "memories", "remember"],
+  ["project", "پروژه", "پروژه‌ها", "projects"],
+  ["install", "نصب", "installed", "installation"],
+  ["version", "نسخه", "versions"],
+  ["release", "publish", "انتشار", "ریلیز", "published", "released"],
+  ["update", "آپدیت", "به‌روزرسانی", "بروزرسانی", "updated"],
+  ["error", "خطا", "ارور", "errors"],
+  ["problem", "مشکل", "issue", "issues"],
+  ["config", "تنظیمات", "کانفیگ", "configuration", "settings"],
+  ["file", "فایل", "files"],
+  ["folder", "directory", "پوشه", "دایرکتوری"],
+  ["user", "کاربر", "یوزر", "users"],
+  ["app", "برنامه", "application", "program", "اپلیکیشن"],
+  ["tool", "ابزار", "tools"],
+  ["save", "ذخیره", "saved"],
+  ["search", "جستجو", "جست‌وجو", "جستوجو", "find"],
+  ["delete", "remove", "حذف", "پاک"],
+  ["note", "یادداشت", "نوت", "notes"],
+  ["network", "شبکه"],
+  ["vpn", "وی‌پی‌ان"],
+  ["browser", "مرورگر"],
+  ["language", "زبان"],
+  ["persian", "فارسی"],
+  ["english", "انگلیسی"],
+  ["computer", "کامپیوتر"],
+  ["laptop", "لپ‌تاپ", "لپ تاپ"],
+  ["phone", "گوشی", "موبایل", "mobile"],
+  ["raspberry", "رزبری"],
+  ["python", "پایتون"],
+  ["javascript", "جاوااسکریپت"],
+  ["typescript", "تایپ‌اسکریپت"],
+  ["code", "کد"],
+  ["commit", "کامیت"],
+  ["branch", "برنچ", "شاخه"],
+  ["repository", "ریپو", "مخزن", "repo"],
+  ["tag", "تگ", "برچسب"],
+  ["bug", "باگ"],
+  ["fix", "فیکس", "درست", "correct"],
+  ["restart", "ری‌استارت", "ریاستارت", "restarted"],
+  ["service", "سرویس"],
+  ["linux", "لینوکس"],
+  ["windows", "ویندوز"],
+  ["terminal", "ترمینال"],
+  ["command", "دستور"],
+  ["json", "جیسون"],
+  ["date", "تاریخ"],
+  ["time", "زمان", "وقت"],
+  ["path", "مسیر"],
+  ["password", "رمز", "پسورد"],
+  ["key", "کلید"],
+  ["image", "عکس", "تصویر"],
+  ["audio", "صدا"],
+  ["video", "ویدیو"],
+  ["game", "بازی"],
+  ["steam", "استیم"],
+  ["telegram", "تلگرام"],
+  ["email", "ایمیل"],
+  ["message", "پیام"],
+  ["translate", "ترجمه"],
+  ["wifi", "وای‌فای", "وای فای"],
+  ["bluetooth", "بلوتوث"],
+  ["internet", "اینترنت"],
+  ["battery", "باتری"],
+  ["power", "برق"],
+  ["screen", "صفحه", "نمایشگر"],
+  ["keyboard", "کیبورد"],
+  ["library", "کتابخانه"],
+  ["module", "ماژول"],
+  ["function", "تابع"],
+  ["variable", "متغیر"],
+  ["log", "لاگ"],
+  ["warning", "هشدار"],
+  ["supersede", "منسوخ", "superseded"],
+  ["git", "گیت"],
+  ["hub", "هاب"],
+  ["open", "اوپن"],
+]
+
+const CONCEPT_INDEX = (() => {
+  const map = new Map<string, string[]>()
+  for (const group of CONCEPT_GROUPS) {
+    const terms = Array.from(
+      new Set(group.map((t) => normalize(t)).filter(Boolean)),
+    )
+    for (const term of terms) map.set(term, terms)
+  }
+  return map
+})()
+
+const PERSIAN_LATIN: Record<string, string> = {
+  ا: "a", ب: "b", پ: "p", ت: "t", ث: "s", ج: "j", چ: "ch", ح: "h",
+  خ: "kh", د: "d", ذ: "z", ر: "r", ز: "z", ژ: "zh", س: "s", ش: "sh",
+  ص: "s", ض: "z", ط: "t", ظ: "z", ع: "a", غ: "gh", ف: "f", ق: "gh",
+  ک: "k", گ: "g", ل: "l", م: "m", ن: "n", و: "v", ه: "h", ی: "y",
+}
+
+const skeletonCache = new Map<string, string>()
+
+// Consonant skeleton: server == سرور, plugin == پلاگین, database == دیتابیس.
+export function skeleton(word: string): string {
+  const cached = skeletonCache.get(word)
+  if (cached !== undefined) return cached
+  let latin = ""
+  for (const ch of word) {
+    if (/[a-z0-9]/.test(ch)) latin += ch
+    else latin += PERSIAN_LATIN[ch] ?? ""
+  }
+  const out = latin.replace(/[aeiouy]/g, "").replace(/(.)\1+/g, "$1")
+  if (skeletonCache.size > 5000) skeletonCache.clear()
+  skeletonCache.set(word, out)
+  return out
+}
+
+function expandTerm(term: string): string[] {
+  return CONCEPT_INDEX.get(term) ?? [term]
+}
+
 // ---------- ranking ----------
 
 export function score(m: Memory, query: string): number {
@@ -374,24 +498,63 @@ export function score(m: Memory, query: string): number {
   const text = normalize(m.text)
   const tagText = m.tags.map(normalize).join(" ")
   const hay = text + " " + tagText
+  // Match on whole tokens so short Persian words cannot hide inside longer ones
+  // ("کد" must not match "کدام").
+  const padded = ` ${hay} `
+  const has = (term: string) => term.length > 0 && padded.includes(` ${term} `)
 
   let s = 0
-  if (hay.includes(q)) s += 8
+  if (has(q)) s += 8
+  else if (q.includes(" ")) {
+    // Multi-word terms such as "لپ تاپ" are not searchable token by token.
+    for (const alias of expandTerm(q)) {
+      if (alias !== q && has(alias)) {
+        s += 6
+        break
+      }
+    }
+  }
 
   const words = new Set(tokens(hay))
   for (const t of tokens(q)) {
-    if (hay.includes(t)) {
+    if (has(t)) {
       s += 2
       continue
     }
     let best = 0
-    if (t.length >= 3) {
+    if (t.length >= 4) {
       for (const w of words) {
-        if (w.length < 3) continue
+        if (w.length < 4) continue
         const d = dice(t, w)
         if (d > best) best = d
       }
     }
+
+    // Cross-language bridge: a Persian question should find an English memory
+    // and vice versa. First try hand-curated concept synonyms ("حافظه" -> memory),
+    // then fall back to consonant skeletons for loanwords ("پلاگین" == plugin).
+    if (best < 0.6) {
+      for (const alias of expandTerm(t)) {
+        if (alias !== t && has(alias)) {
+          best = Math.max(best, 0.9)
+          break
+        }
+      }
+    }
+    if (best < 0.6 && t.length >= 2) {
+      const st = skeleton(t)
+      // Four consonants is the sweet spot: "پلاگین"==plugin and "دیتابیس"==database
+      // match, while short pairs like "استیم"==system cannot collide.
+      if (st.length >= 4) {
+        for (const w of words) {
+          if (w.length >= 2 && skeleton(w) === st) {
+            best = Math.max(best, 0.8)
+            break
+          }
+        }
+      }
+    }
+
     if (best >= 0.6) s += best * 2
   }
 

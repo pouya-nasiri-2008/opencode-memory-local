@@ -8,7 +8,7 @@ Plain files on your computer. No cloud. No telemetry. No extra model calls.
 
 [![CI](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml/badge.svg)](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pouya-nasiri-2008/opencode-memory-local?color=success)](https://github.com/pouya-nasiri-2008/opencode-memory-local/releases)
-[![Tests](https://img.shields.io/badge/tests-30%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
+[![Tests](https://img.shields.io/badge/tests-36%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 [English](README.md) · [کوردیی سۆرانی](README.ckb.md) · [Kurdî](README.kmr.md) · [Հայերեն](README.hy.md) · [Ελληνικά](README.el.md)
@@ -214,6 +214,16 @@ Injection is relevance-aware, not just "newest first":
 4. If some memories still do not fit, a compact **index** with their ids is added, so an older fact can still be discovered and read with `memory_get`.
 
 That way an old but relevant memory does not silently disappear behind newer ones.
+
+**Languages are bridged automatically.** A Persian question can find an English
+memory and vice versa, without any model call or embeddings:
+
+- Curated concept pairs (`حافظه` ↔ memory, `وی‌پی‌ان` ↔ vpn, `انتشار` ↔ release).
+- Consonant skeletons for loanwords (`پلاگین` ↔ plugin, `دیتابیس` ↔ database,
+  `گیت‌هاب` ↔ github).
+
+This is lexical and local, not semantic: a completely different paraphrase can
+still be missed, but the common Persian/English mix in daily use is covered.
 
 ## 🔒 Privacy & safety
 

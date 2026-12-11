@@ -187,6 +187,68 @@ describe("search and formatting", () => {
     expect(searchMemories(readStore(l), "persian")[0].tags).toContain("language")
   })
 
+  test("cross-language search: Persian query finds English memory", () => {
+    const l = layout()
+    saveMemory(l, readStore(l), "The memory plugin is installed from GitHub", ["plugin"], false)
+    saveMemory(l, readStore(l), "The cat sleeps on the sofa", ["home"], false)
+
+    expect(searchMemories(readStore(l), "پلاگین")[0].tags).toContain("plugin")
+    expect(searchMemories(readStore(l), "حافظه")[0].tags).toContain("plugin")
+  })
+
+  test("cross-language search: English query finds Persian memory", () => {
+    const l = layout()
+    saveMemory(
+      l,
+      readStore(l),
+      "پلاگین حافظه روی گیت‌هاب نصب است",
+      ["plugin"],
+      false,
+    )
+    saveMemory(l, readStore(l), "گربه روی مبل خوابیده است", ["home"], false)
+
+    expect(searchMemories(readStore(l), "memory plugin")[0].tags).toContain(
+      "plugin",
+    )
+    expect(searchMemories(readStore(l), "github")[0].tags).toContain("plugin")
+  })
+
+  test("multi-word synonyms work across languages", () => {
+    const l = layout()
+    saveMemory(l, readStore(l), "My laptop runs Linux", ["hw"], false)
+    saveMemory(l, readStore(l), "The kitchen sink is broken", ["home"], false)
+
+    expect(searchMemories(readStore(l), "لپ تاپ")[0].tags).toContain("hw")
+  })
+
+  test("loanword skeletons match transliterations", () => {
+    const l = layout()
+    saveMemory(l, readStore(l), "Back up the database nightly", ["db"], false)
+    saveMemory(l, readStore(l), "The weather is sunny today", ["home"], false)
+
+    expect(searchMemories(readStore(l), "دیتابیس")[0].tags).toContain("db")
+  })
+
+  test("short consonant collisions do not create false hits", () => {
+    const l = layout()
+    saveMemory(l, readStore(l), "The system boots in three seconds", ["os"], false)
+    saveMemory(l, readStore(l), "Steam games are installed here", ["games"], false)
+    saveMemory(l, readStore(l), "این یک جمله فارسی است", ["fa"], false)
+
+    const hits = searchMemories(readStore(l), "استیم")
+    expect(hits.every((m) => m.tags.includes("games"))).toBe(true)
+    expect(hits[0]?.tags).toContain("games")
+  })
+
+  test("synonyms match whole words, not fragments", () => {
+    const l = layout()
+    saveMemory(l, readStore(l), "کدام مسیر درست است؟", ["fa"], false)
+    saveMemory(l, readStore(l), "این کد را اجرا کن", ["dev"], false)
+
+    expect(searchMemories(readStore(l), "code")).toHaveLength(1)
+    expect(searchMemories(readStore(l), "code")[0].tags).toContain("dev")
+  })
+
   test("formats a list and stats", () => {
     const l = layout()
     const store = readStore(l)
