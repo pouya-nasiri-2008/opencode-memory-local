@@ -111,7 +111,7 @@ export const CONCEPT_GROUPS: string[][] = [
     "պարզ", "απλός", "простой", "просто", "sencillo", "einfach"],
   // now / currently
   ["now", "currently", "presently", "at the moment", "right now", "الان",
-    "فعلا", "اکنون", "در حال حاضر", "الآن", "حاليا", "şimdi", "şu anda",
+    "فعلا", "فعلی", "اکنون", "در حال حاضر", "الآن", "حاليا", "şimdi", "şu anda",
     "şu an", "ئێستا", "niha", "հիմա", "ներկայումս", "τώρα", "προς το παρόν",
     "сейчас", "в настоящее время", "ahora", "actualmente", "maintenant",
     "actuellement", "jetzt", "derzeit", "aktuell"],
@@ -130,6 +130,19 @@ export const CONCEPT_GROUPS: string[][] = [
   // never
   ["never", "هرگز", "أبدا", "asla", "هەرگیز", "qet", "երբեք", "ποτέ",
     "никогда", "nunca", "jamais", "nie", "niemals"],
+  // status / latest / recent state of things
+  ["status", "state", "latest", "newest", "recent", "وضعیت", "آخرین",
+    "تازه‌ترین", "جدیدترین", "الحالة", "الحالي", "أحدث", "durum", "güncel",
+    "en son", "دۆخ", "نوێترین", "rewşa", "herî dawî", "վիճակ", "վերջին",
+    "κατάσταση", "τελευταίο", "статус", "состояние", "последний", "estado",
+    "último", "statut", "dernier", "letzte"],
+  // build / make / create
+  ["build", "built", "make", "made", "create", "created", "making", "ساخت",
+    "ساخته", "ساختن", "ایجاد", "بناء", "صنع", "إنشاء", "inşa", "yapım",
+    "بیناتن", "دروستکردن", "çêkirin", "կառուցում", "ստեղծում", "κατασκευή",
+    "δημιουργία", "строительство", "создание", "построил", "создал",
+    "construcción", "creado", "construction", "créé", "bau", "gebaut",
+    "erstellt"],
   // computer
   ["computer", "کامپیوتر", "حاسوب", "bilgisayar", "کۆمپیوتەر", "kompûter",
     "համակարգիչ", "υπολογιστής", "компьютер", "computadora", "ordenador",
@@ -263,6 +276,8 @@ export const CONCEPT_GROUPS: string[][] = [
   ["steam", "استیم"],
   // telegram
   ["telegram", "تلگرام"],
+  // deepseek
+  ["deepseek", "دیپسیک", "دیپ سیک"],
   // email
   ["email", "ایمیل", "إيميل", "correo", "courriel", "e-mail"],
   // json

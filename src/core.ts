@@ -509,6 +509,11 @@ const ANTONYM_PAIRS: [string, string][] = [
   ["open", "close"],
 ]
 const ANTONYM_PENALTY = 0.35
+// Long reference notes accumulate exact-token hits over thousands of
+// characters and can outrank short curated facts on generic queries. A
+// modest factor lets curated memories win those, while searches for terms
+// that only exist in a note still return the note (this never zeroes a hit).
+const NOTE_SCORE_FACTOR = 0.85
 
 function hasConcept(
   lexicon: Lexicon,
@@ -657,6 +662,7 @@ export function score(
   }
 
   if (s > 0 && antonymMismatch(lexicon, qTokens, words)) s *= ANTONYM_PENALTY
+  if (s > 0 && isNote(m)) s *= NOTE_SCORE_FACTOR
 
   // No lexical match at all? Then it is not a hit, no matter how recent.
   if (s === 0) return 0

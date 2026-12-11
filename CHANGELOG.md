@@ -19,7 +19,12 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   reach the thresholds. Results are unchanged; a synthetic 1000-memory
   store drops from ~76s to ~15s on the Pi (and proportionally less on
   realistic, varied stores).
-- 74 tests in total.
+- Real-use ranking fixes: long reference notes no longer outrank short
+  curated memories on generic queries, and build/status vocabulary
+  (`build`/`ساخت`, `status`/`وضعیت`, `latest`/`آخرین`, `current`/`فعلی`,
+  DeepSeek brand forms) now bridges languages. Both were found by using
+  the live tools the way a fresh session would.
+- 76 tests in total.
 
 ## [1.4.0] - 2026-12-11
 

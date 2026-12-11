@@ -321,6 +321,7 @@ describe("search and formatting", () => {
     save("امروز تغییرات سرور را اعمال می‌کنیم", ["fa-today"])
     save("We apply server changes today", ["en-today"])
     save("در حال حاضر مهاجرت ماژول احراز هویت در جریان است", ["fa-now"])
+    save("سرور فعلی روی شبکه داخلی است", ["fa-current"])
     save("سرور همیشه روی شبکه داخلی است", ["fa-always"])
     save("The server always stays on", ["en-always"])
     save("سرور هرگز در روزهای کاری خاموش نمی‌شود", ["fa-never"])
@@ -332,6 +333,7 @@ describe("search and formatting", () => {
     expect(hasTag("today server changes", "fa-today")).toBe(true)
     expect(hasTag("امروز", "en-today")).toBe(true)
     expect(hasTag("currently authentication module migration", "fa-now")).toBe(true)
+    expect(hasTag("currently", "fa-current")).toBe(true)
     expect(hasTag("always internal network", "fa-always")).toBe(true)
     expect(hasTag("never sleeps", "fa-never")).toBe(true)
     expect(hasTag("هرگز خاموش نمی‌شود", "en-never")).toBe(true)
@@ -391,6 +393,56 @@ describe("search and formatting", () => {
         "server never",
       ),
     )
+  })
+
+  test("build and brand words bridge languages", () => {
+    const l = layout()
+    saveMemory(l, readStore(l), "این پلاگین را دیپسیک ساخته است", ["origin"], false)
+    saveMemory(l, readStore(l), "The plugin documentation is long and detailed", ["doc"], false)
+
+    const hits = searchMemories(readStore(l), "who built the plugin deepseek")
+    expect(hits[0].tags).toContain("origin")
+  })
+
+  test("curated memories outrank long notes on generic queries", () => {
+    const l = layout()
+    const now = Date.now()
+    const base = {
+      tags: [] as string[],
+      pinned: false,
+      scope: "global" as const,
+      kind: "fact" as const,
+      createdAt: now,
+      updatedAt: now,
+    }
+    writeStore(l, {
+      version: 2,
+      memories: [
+        {
+          ...base,
+          id: "mem_note",
+          text:
+            "پلاگین حافظه اوپن کد کانفیگ مسیر نصب zxqvault ".repeat(30),
+          tags: ["note", "guide"],
+          source: "notes/guide.md",
+        },
+        {
+          ...base,
+          id: "mem_plain",
+          text: "The memory plugin is now installed from GitHub at the latest version",
+          kind: "state" as const,
+          tags: ["state"],
+        },
+      ],
+    })
+
+    const generic = searchMemories(
+      readStore(l),
+      "وضعیت فعلی پلاگین حافظه آخرین نسخه",
+    )
+    expect(generic[0].id).toBe("mem_plain")
+    // A term that only exists in the note still finds the note first.
+    expect(searchMemories(readStore(l), "zxqvault")[0].id).toBe("mem_note")
   })
 
   test("loanword skeletons match transliterations", () => {
