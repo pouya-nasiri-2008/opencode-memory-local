@@ -199,15 +199,19 @@ export default Plugin.define({
       return { added, merged, skipped }
     }
 
+    const lastUserMessageText = (messages: any[]): string | undefined => {
+      for (let i = messages.length - 1; i >= 0; i--) {
+        const message = messages[i]
+        if (!isUserMessage(message)) continue
+        const text = messageText(message)?.trim()
+        if (text && !text.startsWith("/")) return text
+      }
+      return undefined
+    }
+
     const lastUserText = async (sessionID: string) => {
       try {
-        const messages: any[] = await ctx.session.context({ sessionID })
-        for (let i = messages.length - 1; i >= 0; i--) {
-          const message = messages[i]
-          if (!isUserMessage(message)) continue
-          const text = messageText(message)?.trim()
-          if (text && !text.startsWith("/")) return text
-        }
+        return lastUserMessageText(await ctx.session.context({ sessionID }))
       } catch {}
       return undefined
     }
@@ -528,10 +532,14 @@ export default Plugin.define({
         }
         if (!inject) return
         const store = readStore(layout)
+        const query = Array.isArray(event?.messages)
+          ? lastUserMessageText(event.messages)
+          : undefined
         const block = buildContextBlock(store, {
           projectDir,
           maxChars,
           noteIndexChars,
+          query,
         })
         if (!block) return
         if (Array.isArray(event?.system)) {

@@ -423,6 +423,114 @@ describe("context injection", () => {
     const l = layout()
     expect(buildContextBlock(readStore(l))).toBeUndefined()
   })
+
+  test("puts memories matching the current request first", () => {
+    const l = layout()
+    const now = Date.now()
+    const base = {
+      tags: [] as string[],
+      pinned: false,
+      scope: "global" as const,
+      kind: "fact" as const,
+      createdAt: now,
+      updatedAt: now,
+    }
+    writeStore(l, {
+      version: 2,
+      memories: [
+        {
+          ...base,
+          id: "mem_old",
+          text: "Deploy target is /srv/legacy",
+          tags: ["deploy"],
+          createdAt: 1,
+          updatedAt: 1,
+        },
+        ...Array.from({ length: 30 }, (_, i) => ({
+          ...base,
+          id: `mem_f${i}`,
+          text: `Unrelated note ${i} about gardening and weather`,
+          createdAt: now + i,
+          updatedAt: now + i,
+        })),
+      ],
+    })
+
+    const withQuery = buildContextBlock(readStore(l), {
+      query: "deploy target",
+      maxChars: 900,
+    })!
+    expect(withQuery).toContain("Deploy target is /srv/legacy [deploy]")
+
+    // Without a query the old memory is only discoverable through the index,
+    // which omits tags: the full line is not present.
+    const withoutQuery = buildContextBlock(readStore(l), { maxChars: 900 })!
+    expect(withoutQuery).not.toContain("Deploy target is /srv/legacy [deploy]")
+    expect(withoutQuery).toContain("Other memories")
+  })
+
+  test("keeps pinned memories first even when the query is unrelated", () => {
+    const l = layout()
+    const now = Date.now()
+    const base = {
+      tags: [] as string[],
+      pinned: false,
+      scope: "global" as const,
+      kind: "fact" as const,
+      createdAt: now,
+      updatedAt: now,
+    }
+    writeStore(l, {
+      version: 2,
+      memories: [
+        { ...base, id: "mem_pin", text: "Always remember: user is Pouya", pinned: true },
+        ...Array.from({ length: 30 }, (_, i) => ({
+          ...base,
+          id: `mem_f${i}`,
+          text: `Unrelated note ${i} about gardening and weather`,
+          createdAt: now + i,
+          updatedAt: now + i,
+        })),
+      ],
+    })
+
+    const block = buildContextBlock(readStore(l), {
+      query: "gardening",
+      maxChars: 900,
+    })!
+    const first = block
+      .split("\n")
+      .find((line) => line.startsWith("- ["))!
+    expect(first).toContain("Always remember: user is Pouya")
+  })
+
+  test("indexes memories that do not fit and keeps their ids", () => {
+    const l = layout()
+    const now = Date.now()
+    const base = {
+      tags: [] as string[],
+      pinned: false,
+      scope: "global" as const,
+      kind: "fact" as const,
+      createdAt: now,
+      updatedAt: now,
+    }
+    writeStore(l, {
+      version: 2,
+      memories: Array.from({ length: 30 }, (_, i) => ({
+        ...base,
+        id: `mem_f${i}`,
+        text: `Unrelated note ${i} about gardening and weather`,
+        createdAt: now + i,
+        updatedAt: now + i,
+      })),
+    })
+
+    const block = buildContextBlock(readStore(l), { maxChars: 600 })!
+    expect(block).toContain("Other memories")
+    expect(block).toContain("memory_get")
+    expect(block).toMatch(/- \[mem_f\d+\]/)
+  })
 })
 
 describe("maintenance", () => {

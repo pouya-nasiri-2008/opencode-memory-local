@@ -4,6 +4,17 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Relevance-aware context injection: pinned memories first, then memories that
+  match the current user message, then the newest ones. When some memories do not
+  fit, a compact index with their ids is injected so older facts remain
+  discoverable through `memory_get`/`memory_search`.
+- Three unit tests for relevance ordering, pinned priority and the compact index
+  (29 total).
+
 ## [1.1.0] - 2026-12-11
 
 ### Added

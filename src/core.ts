@@ -60,6 +60,7 @@ export const MERGE_THRESHOLD = 0.9
 export const COMPACT_THRESHOLD = 0.85
 export const DEFAULT_MAX_CHARS = 3000
 export const DEFAULT_NOTE_INDEX_CHARS = 600
+const CONTEXT_INDEX_RESERVE = 600
 const NOTE_MAX_CHARS = 20_000
 const COMPACT_AFTER = 200
 
@@ -796,12 +797,26 @@ function noteIndexLine(notes: Memory[], maxChars: number): string {
   return line + "\n"
 }
 
+function contextSnippet(m: Memory, max = 80): string {
+  const text = m.text.replace(/\s+/g, " ").trim()
+  return text.length > max ? text.slice(0, max) + "…" : text
+}
+
+function contextLine(m: Memory): string {
+  const badge = m.kind === "lesson" ? "⚙ " : m.kind === "decision" ? "✔ " : ""
+  const pin = m.pinned ? "📌 " : ""
+  const proj = m.scope === "project" ? " [project]" : ""
+  const tags = m.tags.length ? ` [${m.tags.join(", ")}]` : ""
+  return `- [${m.id}] ${badge}${pin}${m.text}${proj}${tags}\n`
+}
+
 export function buildContextBlock(
   store: Store,
   opts: {
     projectDir?: string
     maxChars?: number
     noteIndexChars?: number
+    query?: string
   } = {},
 ): string | undefined {
   const maxChars = opts.maxChars ?? DEFAULT_MAX_CHARS
@@ -815,28 +830,83 @@ export function buildContextBlock(
   )
   if (visible.length === 0 && notes.length === 0) return undefined
 
-  const sorted = sortedMemories(visible)
+  // Pinned memories always come first (the user asked for that), then memories
+  // that match the current request, then the most recent ones.
+  const pinned = visible
+    .filter((m) => m.pinned)
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+  const rest = visible.filter((m) => !m.pinned)
+  let ordered: Memory[]
+  const query = opts.query?.trim().slice(0, 4000)
+  if (query) {
+    const scored = rest
+      .map((m) => ({ m, s: score(m, query) }))
+      .filter((x) => x.s > 0)
+      .sort((a, b) => b.s - a.s || b.m.updatedAt - a.m.updatedAt)
+    const relevant = scored.map((x) => x.m)
+    const seen = new Set(relevant.map((m) => m.id))
+    const recent = rest
+      .filter((m) => !seen.has(m.id))
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+    ordered = [...pinned, ...relevant, ...recent]
+  } else {
+    ordered = [
+      ...pinned,
+      ...rest.sort((a, b) => b.updatedAt - a.updatedAt),
+    ]
+  }
+
+  const candidates = ordered.map((m) => ({ m, line: contextLine(m) }))
+  const total = candidates.reduce((n, c) => n + c.line.length, 0)
+  // When everything does not fit, keep room for a compact index of the rest so
+  // an older memory can still be discovered (and read with memory_get).
+  const reserve = Math.min(
+    CONTEXT_INDEX_RESERVE,
+    Math.floor(maxChars * 0.3),
+  )
+  const bodyBudget =
+    total <= maxChars ? maxChars : Math.max(0, maxChars - reserve)
   let body = ""
-  for (const m of sorted) {
-    const badge =
-      m.kind === "lesson" ? "⚙ " : m.kind === "decision" ? "✔ " : ""
-    const pin = m.pinned ? "📌 " : ""
-    const proj = m.scope === "project" ? " [project]" : ""
-    const tags = m.tags.length ? ` [${m.tags.join(", ")}]` : ""
-    const line = `- [${m.id}] ${badge}${pin}${m.text}${proj}${tags}\n`
-    if (body.length + line.length > maxChars) break
-    body += line
+  let shown = 0
+  for (const c of candidates) {
+    if (body.length + c.line.length > bodyBudget) break
+    body += c.line
+    shown++
+  }
+
+  let index = ""
+  const remaining = ordered.slice(shown)
+  if (remaining.length > 0) {
+    const header =
+      "Other memories (full text: memory_get, search: memory_search):\n"
+    let budget = maxChars - body.length - header.length
+    let lines = ""
+    let listed = 0
+    for (const m of remaining) {
+      const line = `- [${m.id}] ${contextSnippet(m)}\n`
+      if (line.length > budget) break
+      lines += line
+      budget -= line.length
+      listed++
+    }
+    const more = remaining.length - listed
+    if (lines && more > 0) {
+      const tail = `- +${more} more (memory_search)\n`
+      if (tail.length <= budget) lines += tail
+    }
+    if (lines) index = header + lines
   }
 
   const noteIndex =
     noteIndexChars > 0 ? noteIndexLine(notes, noteIndexChars) : ""
-  if (!body && !noteIndex) return undefined
+  if (!body && !index && !noteIndex) return undefined
 
   return (
     "<memory>\n" +
     MEMORY_BLOCK_HEADER +
     "\n" +
     body +
+    index +
     noteIndex +
     MEMORY_BLOCK_FOOTER +
     "\n</memory>"
