@@ -1197,6 +1197,32 @@ export function syncNotes(layout: Layout, store: Store): SyncResult {
 }
 
 // True when each text has a number the other lacks, e.g. port 22 / port 2222
+/** Memories longer than this are truncated in injected context (full text
+ * stays available through memory_get), so doctor only flags beyond it. */
+export const LONG_MEMORY_CHARS = 1500
+const STALE_TEMPORAL_DAYS = 30
+const TEMPORAL_WORDS = new Set([
+  "currently",
+  "today",
+  "now",
+  "presently",
+  "امروز",
+  "فعلا",
+  "الان",
+  "اکنون",
+])
+
+function hasTemporalMarker(text: string): boolean {
+  const words = new Set(tokens(text))
+  for (const word of TEMPORAL_WORDS) if (words.has(word)) return true
+  const norm = normalize(text)
+  return (
+    norm.includes("at the moment") ||
+    norm.includes("right now") ||
+    norm.includes("در حال حاضر")
+  )
+}
+
 // or a backup at 2am / 3am. Appending a new number does not count.
 function replacesNumber(a: string, b: string): boolean {
   const A = new Set(tokens(a).filter((word) => /\d/.test(word)))
@@ -1210,12 +1236,15 @@ export function doctorText(layout: Layout, store: Store): string {
   const plain = store.memories.filter((m) => !isNote(m))
   const notes = store.memories.filter(isNote)
   const issues: string[] = []
+  // Only active memories compete for context; hidden (superseded/expired)
+  // duplicates are intentional audit history, not problems to fix.
+  const active = plain.filter((m) => !isHidden(m))
 
   const dupes = new Set<string>()
-  for (let i = 0; i < plain.length; i++) {
-    for (let j = i + 1; j < plain.length; j++) {
-      const a = plain[i]
-      const b = plain[j]
+  for (let i = 0; i < active.length; i++) {
+    for (let j = i + 1; j < active.length; j++) {
+      const a = active[i]
+      const b = active[j]
       if (a.scope !== b.scope) continue
       if (a.scope === "project" && !samePath(a.project, b.project)) continue
       const sim = similarity(a.text, b.text)
@@ -1226,7 +1255,6 @@ export function doctorText(layout: Layout, store: Store): string {
   if (dupes.size > 0)
     issues.push(`duplicates: ${[...dupes].slice(0, 8).join("; ")}`)
 
-  const active = plain.filter((m) => !isHidden(m))
   const conflicts: string[] = []
   for (let i = 0; i < active.length; i++) {
     for (let j = i + 1; j < active.length; j++) {
@@ -1260,9 +1288,15 @@ export function doctorText(layout: Layout, store: Store): string {
       `notes with missing files: ${missing.map((n) => noteTitle(n)).join(", ")}`,
     )
 
-  const oversized = plain.filter((m) => m.text.length > 500)
+  const oversized = active.filter(
+    (m) => m.text.length > LONG_MEMORY_CHARS,
+  )
   if (oversized.length > 0)
-    issues.push(`very long memories: ${oversized.map((m) => m.id).join(", ")}`)
+    issues.push(
+      `very long memories (>${LONG_MEMORY_CHARS} chars, truncated in context): ${oversized
+        .map((m) => m.id)
+        .join(", ")}`,
+    )
 
   const stale = plain.filter(
     (m) => m.scope === "project" && m.project && !fs.existsSync(m.project),
@@ -1286,6 +1320,29 @@ export function doctorText(layout: Layout, store: Store): string {
         .join(", ")}`,
     )
 
+  const temporalCutoff = Date.now() - STALE_TEMPORAL_DAYS * DAY_MS
+  const temporal = active.filter(
+    (m) =>
+      m.kind !== "state" &&
+      m.updatedAt < temporalCutoff &&
+      hasTemporalMarker(m.text),
+  )
+  if (temporal.length > 0)
+    issues.push(
+      `possibly stale temporal facts (today/now wording, untouched ${STALE_TEMPORAL_DAYS}d+; consider state or supersede): ${temporal
+        .map((m) => m.id)
+        .join(", ")}`,
+    )
+
+  // Report ids/titles only — never the suspected secret text itself.
+  const secretLike = store.memories.filter((m) => looksSecret(m.text))
+  if (secretLike.length > 0)
+    issues.push(
+      `possible secrets in stored text (inspect and remove): ${secretLike
+        .map((m) => (isNote(m) ? noteTitle(m) : m.id))
+        .join(", ")}`,
+    )
+
   const ids = new Set(plain.map((m) => m.id))
   const dangling = plain.filter(
     (m) => isSuperseded(m) && !ids.has(m.supersededBy as string),
@@ -1300,7 +1357,7 @@ export function doctorText(layout: Layout, store: Store): string {
   return [
     "memory doctor",
     `- total: ${store.memories.length} (plain: ${plain.length}, notes: ${notes.length})`,
-    "- checks: duplicates, possible conflicts, missing note files, oversized, stale projects, empty, expired state, dangling supersedes",
+    "- checks: duplicates, possible conflicts, missing note files, oversized, stale projects, empty, expired state, temporal stale facts, possible secrets, dangling supersedes",
     issues.length > 0
       ? `issues:\n  - ${issues.join("\n  - ")}`
       : "issues: none ✅",

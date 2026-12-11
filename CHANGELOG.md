@@ -20,7 +20,12 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   expiry, notes sync and export/import — distilled from the ad-hoc
   real-world run that found the lexicon gap, with the source file verified
   untouched. Private memories are never used in CI.
-- 65 tests in total.
+- `memory_doctor` signal quality: duplicates and oversized checks now only
+  consider active memories (hidden history is not noise), “very long” means
+  over 1500 chars instead of 500, and doctor newly reports possibly stale
+  temporal facts (today/now wording untouched for 30+ days) and possible
+  secrets by id/title only — never the suspected text itself.
+- 69 tests in total.
 
 ## [1.3.0] - 2026-12-11
 

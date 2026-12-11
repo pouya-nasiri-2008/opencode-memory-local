@@ -17,7 +17,7 @@ calls, telemetry or embeddings in the core behaviour.
 - Repo: https://github.com/pouya-nasiri-2008/opencode-memory-local (public, MIT)
 - Install: `opencode plugin add github:pouya-nasiri-2008/opencode-memory-local`
 - Tests: `bun test` · Typecheck: `bun run typecheck`
-- Current scale: 65 tests in 3 files, all green; CI green; latest release
+- Current scale: 69 tests in 3 files, all green; CI green; latest release
   published as a GitHub release.
 
 ## Settled decisions — do not reopen
@@ -187,10 +187,10 @@ Best next move: **use the plugin daily and fix real friction**, in this order:
 3. Re-check the real store and the installed plugin after every change.
 4. Avoid speculative features; this project improves through real use.
 
-One known rough edge: `memory_doctor` currently calls anything over 500
-characters “very long”, which flags several intentionally detailed lessons.
-If it becomes noisy, tune the threshold deliberately (with a test), not by
-removing the check.
+Doctor signal quality is deliberate: duplicates and oversized checks only
+consider active memories, “very long” means over 1500 chars (shorter entries
+are truncated fairly in context instead of flagged), and doctor also reports
+possibly stale temporal facts and possible secrets by id/title only.
 
 ## First 15 minutes checklist
 

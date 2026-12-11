@@ -1299,6 +1299,135 @@ describe("maintenance", () => {
     expect(doctorText(l, readStore(l))).not.toContain("possible conflicts (supersede")
   })
 
+  test("doctor only flags truly long active memories as oversized", () => {
+    const l = layout()
+    const now = Date.now()
+    const base = {
+      tags: [] as string[],
+      pinned: false,
+      scope: "global" as const,
+      kind: "fact" as const,
+      createdAt: now,
+      updatedAt: now,
+    }
+    writeStore(l, {
+      version: 2,
+      memories: [
+        {
+          ...base,
+          id: "mem_medium",
+          text: Array.from({ length: 100 }, (_, i) => `detail${i}`).join(" "),
+        },
+        {
+          ...base,
+          id: "mem_huge",
+          text: Array.from({ length: 300 }, (_, i) => `record${i}`).join(" "),
+        },
+        {
+          ...base,
+          id: "mem_hidden_huge",
+          text: Array.from({ length: 300 }, (_, i) => `record${i}`).join(" "),
+          supersededBy: "mem_huge",
+        },
+      ],
+    })
+
+    const result = doctorText(l, readStore(l))
+    expect(result).not.toContain("mem_medium")
+    expect(result).toContain("very long memories")
+    expect(result).toContain("mem_huge")
+    expect(result).not.toContain("mem_hidden_huge")
+  })
+
+  test("doctor ignores duplicates that involve hidden memories", () => {
+    const l = layout()
+    const now = Date.now()
+    const base = {
+      tags: [] as string[],
+      pinned: false,
+      scope: "global" as const,
+      kind: "fact" as const,
+      createdAt: now,
+      updatedAt: now,
+    }
+    writeStore(l, {
+      version: 2,
+      memories: [
+        { ...base, id: "mem_new", text: "Deploy target is /srv/app" },
+        {
+          ...base,
+          id: "mem_old",
+          text: "Deploy target is /srv/app",
+          supersededBy: "mem_new",
+        },
+      ],
+    })
+    expect(doctorText(l, readStore(l))).not.toContain("duplicates:")
+
+    const l2 = layout()
+    writeStore(l2, {
+      version: 2,
+      memories: [
+        { ...base, id: "mem_a", text: "Deploy target is /srv/app" },
+        { ...base, id: "mem_b", text: "Deploy target is /srv/app" },
+      ],
+    })
+    expect(doctorText(l2, readStore(l2))).toContain("duplicates:")
+  })
+
+  test("doctor flags old temporal facts but not fresh ones", () => {
+    const l = layout()
+    const now = Date.now()
+    const old = now - 40 * 86_400_000
+    const base = {
+      tags: [] as string[],
+      pinned: false,
+      scope: "global" as const,
+      kind: "fact" as const,
+      createdAt: now,
+    }
+    writeStore(l, {
+      version: 2,
+      memories: [
+        { ...base, id: "mem_old_en", text: "Currently migrating the auth module", updatedAt: old },
+        { ...base, id: "mem_old_fa", text: "امروز سرور را راه‌اندازی می‌کنیم", updatedAt: old },
+        { ...base, id: "mem_fresh", text: "Currently migrating the billing module", updatedAt: now },
+        { ...base, id: "mem_old_plain", text: "The server lives in the rack", updatedAt: old },
+      ],
+    })
+
+    const result = doctorText(l, readStore(l))
+    expect(result).toContain("possibly stale temporal facts")
+    expect(result).toContain("mem_old_en")
+    expect(result).toContain("mem_old_fa")
+    expect(result).not.toContain("mem_fresh")
+    expect(result).not.toContain("mem_old_plain")
+  })
+
+  test("doctor reports possible secrets by id/title without leaking text", () => {
+    const l = layout()
+    const now = Date.now()
+    const base = {
+      tags: [] as string[],
+      pinned: false,
+      scope: "global" as const,
+      kind: "fact" as const,
+      createdAt: now,
+      updatedAt: now,
+    }
+    const store = {
+      version: 2,
+      memories: [
+        { ...base, id: "mem_note", text: "# Servers\npassword: hunter2value", source: "notes/servers.md" },
+        { ...base, id: "mem_ok", text: "The wifi password is stored in the manager" },
+      ],
+    }
+    const result = doctorText(l, store as any)
+    expect(result).toContain("possible secrets")
+    expect(result).toContain("servers")
+    expect(result).not.toContain("hunter2value")
+  })
+
   test("mergeInto unions tags and pins", () => {
     const base = {
       id: "a",
