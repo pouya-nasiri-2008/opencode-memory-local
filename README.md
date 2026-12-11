@@ -8,7 +8,7 @@ Plain files on your computer. No cloud. No telemetry. No extra model calls.
 
 [![CI](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml/badge.svg)](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pouya-nasiri-2008/opencode-memory-local?color=success)](https://github.com/pouya-nasiri-2008/opencode-memory-local/releases)
-[![Tests](https://img.shields.io/badge/tests-88%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
+[![Tests](https://img.shields.io/badge/tests-89%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 [English](README.md) · [کوردیی سۆرانی](README.ckb.md) · [Kurdî](README.kmr.md) · [Հայերեն](README.hy.md) · [Ελληνικά](README.el.md)
@@ -157,10 +157,13 @@ both memories stay as separate entries instead of one being truncated. Use
 
 `state` memories describe work in progress, so they fade automatically instead
 of aging into false facts. After `stateTtlDays` (14 days by default) they stop
-appearing in search and in the injected context. They stay on disk and can
-still be read with `memory_get` or listed with `includeExpired`, until you
-forget them. Set `stateTtlDays` to `0` to keep state memories forever. Durable
-kinds (`fact`, `preference`, `decision`, `lesson`) never expire.
+appearing in search and in the injected context; after a further grace period
+(`episodeGraceDays`, 30 days by default) startup maintenance deletes them and
+prunes links to them — this forgetting policy is automatic and needs no
+decision from you. Set `stateTtlDays` to `0` to keep state memories forever,
+or `episodeGraceDays` to `0` to keep expired ones on disk. Durable kinds
+(`fact`, `preference`, `decision`, `lesson`), notes, and pinned entries are
+never touched by maintenance.
 
 ### Continuing in a new chat or with another model
 
@@ -232,6 +235,7 @@ All options are optional. Defaults are safe.
 | `maxMemoryChars` | auto | Max characters per memory in the injected list. `0` disables the cap; when unset, long entries are shortened only if the budget is tight. |
 | `noteIndexChars` | `600` | Size budget for the notes title index. `0` disables it. |
 | `stateTtlDays` | `14` | Days before a `state` memory stops being injected. `0` keeps state forever. |
+| `episodeGraceDays` | `30` | Days after expiry before startup maintenance deletes an expired state/handoff. `0` keeps expired episodes on disk. |
 | `backups` | `7` | Daily backups to keep. `0` disables backups. |
 | `inject` | `true` | Set `false` to keep the tools but stop injecting memories. |
 | `autoExtract` | `false` | Extract facts automatically after every turn (extra model call). |

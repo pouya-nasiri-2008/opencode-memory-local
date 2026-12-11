@@ -1322,6 +1322,49 @@ export function touchMemory(
   return m
 }
 
+/**
+ * Autonomous episodic maintenance, owned by the assistant/plugin rather
+ * than the user: temporary state (including handoffs) first expires from
+ * visibility at its TTL, then — after a grace period — is deleted for good
+ * and pruned from association links. Durable kinds, notes, and pinned
+ * memories are never touched by this policy. Grace 0 keeps expired
+ * episodes forever (the pre-autonomy behavior).
+ */
+export function maintainMemories(
+  layout: Layout,
+  store: Store,
+  opts: { graceDays?: number; now?: number } = {},
+): { removed: number; ids: string[] } {
+  const graceDays =
+    opts.graceDays === undefined ? 30 : Math.max(0, opts.graceDays)
+  if (graceDays === 0) return { removed: 0, ids: [] }
+  const now = opts.now ?? Date.now()
+  const cutoff = now - graceDays * DAY_MS
+  const expiryOf = (m: Memory) =>
+    typeof m.expiresAt === "number"
+      ? m.expiresAt
+      : m.updatedAt + STATE_TTL_DAYS * DAY_MS
+  const doomed = store.memories.filter(
+    (m) =>
+      !isNote(m) &&
+      m.kind === "state" &&
+      !m.pinned &&
+      isExpired(m, now) &&
+      expiryOf(m) < cutoff,
+  )
+  if (doomed.length === 0) return { removed: 0, ids: [] }
+  const doomedIds = new Set(doomed.map((m) => m.id))
+  store.memories = store.memories.filter((m) => !doomedIds.has(m.id))
+  for (const m of store.memories) {
+    if (!m.links) continue
+    const kept = m.links.filter((id) => !doomedIds.has(id))
+    if (kept.length > 0) m.links = kept
+    else delete m.links
+  }
+  writeStore(layout, store)
+  return { removed: doomed.length, ids: [...doomedIds] }
+}
+
 export type ImportResult = {
   added: number
   merged: number

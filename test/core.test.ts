@@ -12,6 +12,7 @@ import {
   formatMemory,
   isExpired,
   looksSecret,
+  maintainMemories,
   mergeInto,
   mergeTexts,
   normalize,
@@ -1055,6 +1056,61 @@ describe("associative links and access reinforcement", () => {
     const result = doctorText(l, readStore(l))
     expect(result).toContain("links to missing memories")
     expect(result).toContain("mem_acc -> mem_missing")
+  })
+})
+
+describe("autonomous episodic forgetting", () => {
+  test("maintenance deletes long-expired episodes after grace, nothing else", () => {
+    const l = layout()
+    const now = Date.now()
+    const day = 86_400_000
+    const base = {
+      tags: [] as string[],
+      pinned: false,
+      scope: "global" as const,
+      createdAt: now - 100 * day,
+      updatedAt: now - 100 * day,
+    }
+    writeStore(l, {
+      version: 2,
+      memories: [
+        { ...base, id: "mem_old_state", text: "Old handoff", kind: "state", tags: ["handoff"], expiresAt: now - 40 * day },
+        { ...base, id: "mem_recent_expired", text: "Recently expired state", kind: "state", expiresAt: now - day },
+        { ...base, id: "mem_fresh_state", text: "Fresh state", kind: "state", expiresAt: now + day },
+        { ...base, id: "mem_pinned_old", text: "Pinned old state", kind: "state", pinned: true, expiresAt: now - 40 * day },
+        { ...base, id: "mem_legacy", text: "Legacy state without expiry field", kind: "state" },
+        { ...base, id: "mem_durable", text: "Durable fact", kind: "fact", links: ["mem_old_state", "mem_fresh_state"] },
+        { ...base, id: "mem_note", text: "Note body", kind: "fact", source: "notes/x.md" },
+      ],
+    })
+
+    const res = maintainMemories(l, readStore(l), { now })
+    expect(res.removed).toBe(2)
+    expect(res.ids).toContain("mem_old_state")
+    expect(res.ids).toContain("mem_legacy")
+
+    const ids = readStore(l).memories.map((m) => m.id)
+    expect(ids).not.toContain("mem_old_state")
+    expect(ids).not.toContain("mem_legacy")
+    expect(ids).toContain("mem_recent_expired") // still within grace
+    expect(ids).toContain("mem_fresh_state")
+    expect(ids).toContain("mem_pinned_old") // pinned is exempt
+    expect(ids).toContain("mem_durable")
+    expect(ids).toContain("mem_note")
+    expect(
+      readStore(l).memories.find((m) => m.id === "mem_durable")?.links,
+    ).toEqual(["mem_fresh_state"]) // dangling link pruned
+
+    // Grace 0 keeps expired episodes forever (previous behavior).
+    const l2 = layout()
+    writeStore(l2, {
+      version: 2,
+      memories: [
+        { ...base, id: "mem_keep", text: "Keep me", kind: "state", expiresAt: now - 40 * day },
+      ],
+    })
+    expect(maintainMemories(l2, readStore(l2), { now, graceDays: 0 }).removed).toBe(0)
+    expect(readStore(l2).memories).toHaveLength(1)
   })
 })
 

@@ -17,7 +17,7 @@ calls, telemetry or embeddings in the core behaviour.
 - Repo: https://github.com/pouya-nasiri-2008/opencode-memory-local (public, MIT)
 - Install: `opencode plugin add github:pouya-nasiri-2008/opencode-memory-local`
 - Tests: `bun test` · Typecheck: `bun run typecheck`
-- Current scale: 88 tests in 3 files, all green; CI green; latest release
+- Current scale: 89 tests in 3 files, all green; CI green; latest release
   published as a GitHub release.
 
 ## Settled decisions — do not reopen
@@ -175,6 +175,10 @@ For every user-facing change:
 - Cross-language duplicates are only ever warned about (concept-set
   jaccard >= 0.8 at save time), never auto-merged: merging would stitch
   two languages into one memory. Keep the newer wording via `supersedes`.
+- Autonomous maintenance (`maintainMemories`, run at startup) deletes only
+  expired, unpinned state/handoff episodes past `episodeGraceDays` and
+  prunes their links. Durable kinds, notes, and pinned entries are exempt;
+  `episodeGraceDays: 0` disables deletion.
 - Update the README badge and CHANGELOG test totals; they drifted before.
 - `gh release create` fails if the tag does not exist yet — create and push the
   tag first.

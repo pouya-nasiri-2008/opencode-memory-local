@@ -22,6 +22,7 @@ import {
   importMemories,
   isNote,
   looksSecret,
+  maintainMemories,
   noteTitle,
   normalizeLexiconGroups,
   parseFacts,
@@ -51,6 +52,7 @@ type PluginOptions = {
   maxMemoryChars?: number
   noteIndexChars?: number
   stateTtlDays?: number
+  episodeGraceDays?: number
   backups?: number
   inject?: boolean
   autoExtract?: boolean
@@ -155,6 +157,12 @@ export default Plugin.define({
       3650,
       STATE_TTL_DAYS,
     )
+    const episodeGraceDays = clamp(
+      options.episodeGraceDays,
+      0,
+      3650,
+      30,
+    )
     const inject = options.inject !== false
     const autoExtract = options.autoExtract === true
 
@@ -162,6 +170,15 @@ export default Plugin.define({
     try {
       ensureLayout(layout)
       syncNotes(layout, readStore(layout))
+    } catch {}
+
+    // Autonomous episodic maintenance: expired temporary states are deleted
+    // after the grace period (and pruned from links). Durable facts, notes
+    // and pinned entries are never touched by this policy.
+    try {
+      maintainMemories(layout, readStore(layout), {
+        graceDays: episodeGraceDays,
+      })
     } catch {}
 
     let lastNotesSync = 0

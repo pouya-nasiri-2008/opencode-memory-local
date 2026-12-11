@@ -4,6 +4,17 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Autonomous episodic forgetting: expired state/handoff memories are now
+  deleted by startup maintenance after a grace period (`episodeGraceDays`,
+  30 by default; 0 keeps them forever), with links to deleted episodes
+  pruned. The policy is owned by the plugin/assistant — durable facts,
+  notes, and pinned entries are never touched by it.
+- 89 tests in total.
+
 ## [1.6.0] - 2026-12-11
 
 ### Added
