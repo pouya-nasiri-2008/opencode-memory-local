@@ -14,7 +14,13 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   memory store: “prefers short answers in Persian” previously missed the
   Persian preference memory. Antonyms stay in separate groups, so “long
   answers” does not surface the short preference first.
-- 64 tests in total.
+- Permanent real-world scenario test (`test/real-world.test.ts`): a seeded,
+  weeks-old synthetic store exercised through multilingual search, fair
+  context injection, daily save/merge flows, doctor conflict checks, state
+  expiry, notes sync and export/import — distilled from the ad-hoc
+  real-world run that found the lexicon gap, with the source file verified
+  untouched. Private memories are never used in CI.
+- 65 tests in total.
 
 ## [1.3.0] - 2026-12-11
 

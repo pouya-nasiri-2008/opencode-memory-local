@@ -17,7 +17,7 @@ calls, telemetry or embeddings in the core behaviour.
 - Repo: https://github.com/pouya-nasiri-2008/opencode-memory-local (public, MIT)
 - Install: `opencode plugin add github:pouya-nasiri-2008/opencode-memory-local`
 - Tests: `bun test` · Typecheck: `bun run typecheck`
-- Current scale: 64 tests in 2 files, all green; CI green; latest release
+- Current scale: 65 tests in 3 files, all green; CI green; latest release
   published as a GitHub release.
 
 ## Settled decisions — do not reopen
@@ -71,7 +71,7 @@ src/core.ts     storage, search/ranking, lexicon scoring, merging, expiry,
 src/lexicon.ts  multilingual concept groups, script-aware skeletons, aliases.
 src/index.ts    Plugin.define wiring: tools, /memory command, context hook,
                 option parsing, note auto-sync.
-test/           unit tests + one end-to-end lifecycle test.
+test/           unit tests + end-to-end lifecycle + seeded real-world scenario.
 ```
 
 Data model (`Memory`): `id`, `text`, `tags`, `pinned`, `scope`
