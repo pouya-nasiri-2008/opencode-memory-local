@@ -17,7 +17,7 @@ calls, telemetry or embeddings in the core behaviour.
 - Repo: https://github.com/pouya-nasiri-2008/opencode-memory-local (public, MIT)
 - Install: `opencode plugin add github:pouya-nasiri-2008/opencode-memory-local`
 - Tests: `bun test` · Typecheck: `bun run typecheck`
-- Current scale: 95 tests in 3 files, all green; CI green; latest release
+- Current scale: 96 tests in 3 files, all green; CI green; latest release
   published as a GitHub release.
 
 ## Settled decisions — do not reopen
@@ -105,8 +105,9 @@ Important mechanics:
   of possible hits (exact/fuzzy-head/stem/skeleton/concept indexes) with
   identical results — guarded by a brute-force equivalence test.
 - `memory_doctor` checks duplicates, negation/value conflicts, missing note
-  files, oversized entries, stale project paths, empty entries, expired state
-  and dangling supersedes/links.
+  files, oversized entries, stale project paths, empty entries, expired state,
+  dormant durable review (180d+, never read, unpinned; report-only), and
+  dangling supersedes/links.
 - `/memory` does not spend model tokens.
 
 ## Local development

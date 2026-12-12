@@ -2153,6 +2153,50 @@ describe("maintenance", () => {
     expect(result).not.toContain("mem_old_plain")
   })
 
+  test("doctor lists old never-read durable memories for review only", () => {
+    const l = layout()
+    const now = Date.now()
+    const day = 86_400_000
+    const base = {
+      tags: [] as string[],
+      pinned: false,
+      scope: "global" as const,
+      kind: "fact" as const,
+      createdAt: now - 200 * day,
+    }
+    writeStore(l, {
+      version: 2,
+      memories: [
+        { ...base, id: "mem_dormant", text: "The lab printer is by the door", updatedAt: now - 200 * day },
+        { ...base, id: "mem_recent", text: "The lab printer is connected now", updatedAt: now },
+        {
+          ...base,
+          id: "mem_read_once",
+          text: "The lab printer toner is spare",
+          updatedAt: now - 200 * day,
+          accessCount: 1,
+          lastAccessedAt: now - 200 * day,
+        },
+        {
+          ...base,
+          id: "mem_pinned_old",
+          text: "The lab printer manual is in the drawer",
+          pinned: true,
+          updatedAt: now - 200 * day,
+        },
+      ],
+    })
+
+    const result = doctorText(l, readStore(l))
+    expect(result).toContain("old, never-read durable memories")
+    expect(result).toContain("mem_dormant")
+    expect(result).not.toContain("mem_recent")
+    expect(result).not.toContain("mem_read_once")
+    expect(result).not.toContain("mem_pinned_old")
+    // Report only: the dormant entry is still in the store.
+    expect(readStore(l).memories.map((m) => m.id)).toContain("mem_dormant")
+  })
+
   test("doctor reports possible secrets by id/title without leaking text", () => {
     const l = layout()
     const now = Date.now()

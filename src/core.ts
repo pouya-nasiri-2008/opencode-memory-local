@@ -1749,6 +1749,7 @@ export function syncNotes(layout: Layout, store: Store): SyncResult {
  * stays available through memory_get), so doctor only flags beyond it. */
 export const LONG_MEMORY_CHARS = 1500
 const STALE_TEMPORAL_DAYS = 30
+const REVIEW_AFTER_DAYS = 180
 const TEMPORAL_WORDS = new Set([
   "currently",
   "today",
@@ -2000,6 +2001,25 @@ export function doctorText(
         .join(", ")}`,
     )
 
+  // Dormant durable memories: never explicitly read and untouched for a
+  // long time. Report only — the assistant decides supersede/forget during
+  // a review; doctor never deletes durable facts by itself.
+  const reviewCutoff = Date.now() - REVIEW_AFTER_DAYS * DAY_MS
+  const dormant = active.filter(
+    (m) =>
+      m.kind !== "state" &&
+      !m.pinned &&
+      (m.accessCount ?? 0) === 0 &&
+      lastTouchedAt(m) < reviewCutoff,
+  )
+  if (dormant.length > 0)
+    issues.push(
+      `old, never-read durable memories (review if useless): ${dormant
+        .slice(0, 8)
+        .map((m) => m.id)
+        .join(", ")}${dormant.length > 8 ? ` +${dormant.length - 8} more` : ""}`,
+    )
+
   // Report ids/titles only — never the suspected secret text itself.
   const secretLike = store.memories.filter((m) => looksSecret(m.text))
   if (secretLike.length > 0)
@@ -2032,7 +2052,7 @@ export function doctorText(
   return [
     "memory doctor",
     `- total: ${store.memories.length} (plain: ${plain.length}, notes: ${notes.length})`,
-    "- checks: duplicates, cross-language duplicates, possible conflicts, missing note files, oversized, stale projects, empty, expired state, temporal stale facts, possible secrets, dangling supersedes, dangling links",
+    "- checks: duplicates, cross-language duplicates, possible conflicts, missing note files, oversized, stale projects, empty, expired state, temporal stale facts, dormant durable review, possible secrets, dangling supersedes, dangling links",
     issues.length > 0
       ? `issues:\n  - ${issues.join("\n  - ")}`
       : "issues: none ✅",

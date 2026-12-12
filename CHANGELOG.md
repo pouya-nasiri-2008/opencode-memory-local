@@ -12,7 +12,10 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   `/memory maintain [--dry-run]`) lets the model run the episodic
   forgetting policy immediately — with a dry-run preview of the exact ids
   that would be deleted — instead of waiting for the next startup.
-- 95 tests in total.
+- Dormant durable review: doctor now lists old, never-read, unpinned
+  durable memories (untouched for 180+ days) as review candidates. It is
+  report-only — the assistant decides supersede/forget during review.
+- 96 tests in total.
 
 ## [1.8.0] - 2026-12-12
 
