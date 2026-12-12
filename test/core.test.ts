@@ -22,6 +22,7 @@ import {
   saveHandoff,
   saveMemory,
   score,
+  searchCandidateIds,
   searchMemories,
   similarity,
   statsText,
@@ -398,6 +399,76 @@ describe("search and formatting", () => {
         "server never",
       ),
     )
+  })
+
+  test("concept overlap lifts a full paraphrase over a partial exact match", () => {
+    const l = layout()
+    const fa = saveMemory(l, readStore(l), "ماشین را سریع خریدیم", ["fa-car"], false)
+    saveMemory(l, readStore(l), "The fast printer is in the office", ["decoy"], false)
+
+    const hits = searchMemories(readStore(l), "automobile purchase fast")
+    expect(hits[0].id).toBe(fa.id)
+  })
+
+  test("scale index candidates are a superset of brute-force hits", () => {
+    const l = layout()
+    const now = Date.now()
+    let seed = 42
+    const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648
+    const vocab = [
+      "server", "backup", "plugin", "memory", "installed", "github",
+      "config", "network", "printer", "rsync", "nightly", "hardware",
+      "حافظه", "پلاگین", "سرور", "نصب", "گیتهاب", "شبکه", "بکاپ", "خراب",
+      "سریع", "ماشین", "خرید", "память", "сервер", "сеть",
+    ]
+    const memories: any[] = []
+    for (let i = 0; i < 350; i++) {
+      const words = Array.from(
+        { length: 8 },
+        () => vocab[Math.floor(rnd() * vocab.length)],
+      )
+      memories.push({
+        id: `mem_${i}`,
+        text: `${words.join(" ")} item${i}`,
+        tags: [vocab[i % vocab.length]],
+        pinned: false,
+        scope: "global",
+        kind: i % 41 === 0 ? "state" : "fact",
+        expiresAt: i % 41 === 0 ? now - 1000 : undefined,
+        supersededBy: i % 37 === 0 && i !== 0 ? "mem_0" : undefined,
+        createdAt: now,
+        updatedAt: now,
+      })
+    }
+    writeStore(l, { version: 2, memories })
+    const store = readStore(l)
+
+    for (const q of [
+      "server backup",
+      "hardwre",
+      "پلاگین حافظه",
+      "memory plugin installed github",
+      "ماشین سریع خرید",
+      "automobile purchase fast",
+      "network config",
+      "zzzqqq",
+    ]) {
+      const brute = store.memories
+        .map((m) => ({ m, s: score(m, q) }))
+        .filter(
+          (x) =>
+            x.s > 0 &&
+            !x.m.supersededBy &&
+            !isExpired(x.m),
+        )
+        .sort((a, b) => b.s - a.s)
+        .slice(0, 20)
+        .map((x) => x.m.id)
+      const viaIndex = searchMemories(store, q, 20).map((m) => m.id)
+      expect(viaIndex).toEqual(brute)
+      const candidates = searchCandidateIds(store.memories, q)
+      for (const id of brute) expect(candidates.has(id)).toBe(true)
+    }
   })
 
   test("build and brand words bridge languages", () => {

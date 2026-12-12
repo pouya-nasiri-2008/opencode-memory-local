@@ -690,6 +690,24 @@ export function score(
     if (tagInQuery || (qTokens.size > 0 && queryInTag)) s += 1
   }
 
+  // Semantic layer (lexicon-based): when multiple concepts of the query
+  // overlap the memory's concepts, add a capped bonus. This lifts full
+  // paraphrases over partial exact-token matches and can surface a hit
+  // with no lexical match at all. Antonym/note penalties still apply after.
+  {
+    const qConcepts = conceptSet(query, lexicon)
+    if (qConcepts.size >= 2) {
+      const mConcepts = conceptsFromWords(words, lexicon)
+      if (mConcepts.size >= 2) {
+        let inter = 0
+        for (const c of qConcepts) if (mConcepts.has(c)) inter++
+        const union = qConcepts.size + mConcepts.size - inter
+        const jac = union === 0 ? 0 : inter / union
+        if (jac >= 0.5) s += 4 * jac
+      }
+    }
+  }
+
   if (s > 0 && antonymMismatch(lexicon, qTokens, words)) s *= ANTONYM_PENALTY
   if (s > 0 && isNote(m)) s *= NOTE_SCORE_FACTOR
 
@@ -701,6 +719,71 @@ export function score(
   s += Math.min(m.accessCount ?? 0, 20) * 0.03 // small, capped familiarity boost
   if (m.pinned) s += 0.5
   return s
+}
+
+/**
+ * Scale index: candidate generation for retrieval. Builds lightweight
+ * inverted indexes (exact token, fuzzy head, stem prefix, consonant
+ * skeleton, and concept) over the given memories and returns every id that
+ * could possibly score > 0 for the query under score()'s rules. It is a
+ * superset filter only — callers still run the full score() on candidates,
+ * so rankings are unchanged while large stores avoid scoring everything.
+ */
+export function searchCandidateIds(
+  memories: Memory[],
+  query: string,
+  lexicon: Lexicon = BASE_LEXICON,
+): Set<string> {
+  const q = normalize(query)
+  if (!q) return new Set()
+  const byToken = new Map<string, Set<string>>()
+  const byHead = new Map<string, Set<string>>()
+  const byPrefix = new Map<string, Set<string>>()
+  const bySkeleton = new Map<string, Set<string>>()
+  const byConcept = new Map<string, Set<string>>()
+  const addTo = (map: Map<string, Set<string>>, key: string, id: string) => {
+    const set = map.get(key)
+    if (set) set.add(id)
+    else map.set(key, new Set([id]))
+  }
+  for (const m of memories) {
+    const words = new Set(tokens(`${m.text} ${m.tags.join(" ")}`))
+    for (const w of words) {
+      addTo(byToken, w, m.id)
+      if (w.length >= 4) addTo(byHead, w.slice(0, 2), m.id)
+      addTo(byPrefix, w.slice(0, 4), m.id)
+      if (w.length >= 2) {
+        const sk = skeleton(w)
+        if (sk.length >= 4) addTo(bySkeleton, sk, m.id)
+      }
+    }
+    for (const c of conceptsFromWords(words, lexicon))
+      addTo(byConcept, c, m.id)
+  }
+
+  const ids = new Set<string>()
+  const addFrom = (map: Map<string, Set<string>>, key: string) => {
+    const set = map.get(key)
+    if (set) for (const id of set) ids.add(id)
+  }
+  const addTerm = (term: string) => {
+    for (const tok of tokens(term)) addFrom(byToken, tok)
+  }
+  for (const alias of expandLexicon(lexicon, q)) addTerm(alias)
+  for (const qt of tokens(q)) {
+    addFrom(byToken, qt)
+    for (const alias of expandLexicon(lexicon, qt)) {
+      addTerm(alias)
+      if (alias.length >= 4) addFrom(byPrefix, alias.slice(0, 4))
+    }
+    if (qt.length >= 4) addFrom(byHead, qt.slice(0, 2))
+    if (qt.length >= 2) {
+      const st = skeleton(qt)
+      if (st.length >= 4) addFrom(bySkeleton, st)
+    }
+  }
+  for (const c of conceptSet(query, lexicon)) addFrom(byConcept, c)
+  return ids
 }
 
 export function searchMemories(
@@ -723,7 +806,12 @@ export function searchMemories(
     const existing = best.get(m.id)
     if (!existing || s > existing.s) best.set(m.id, { m, s })
   }
+  const candidates =
+    store.memories.length > 300
+      ? searchCandidateIds(store.memories, query, lexicon)
+      : null
   for (const m of store.memories) {
+    if (candidates && !candidates.has(m.id)) continue
     const s = score(m, query, lexicon)
     if (s > 0 && visible(m)) offer(m, s)
   }
@@ -953,14 +1041,50 @@ function contentWords(s: string): string[] {
 // a canonical representative of its concept group, so the same fact written
 // in Persian and in English yields nearly the same set. Used only to warn
 // about possible cross-language duplicates at save time — never to merge.
-function conceptSet(text: string, lexicon: Lexicon): Set<string> {
+const conceptCanonicalCache = new WeakMap<Lexicon, Map<string, string>>()
+
+function canonicalConcept(token: string, lexicon: Lexicon): string {
+  let byLexicon = conceptCanonicalCache.get(lexicon)
+  if (!byLexicon) {
+    byLexicon = new Map()
+    conceptCanonicalCache.set(lexicon, byLexicon)
+  }
+  const cached = byLexicon.get(token)
+  if (cached !== undefined) return cached
+  const group = expandLexicon(lexicon, token)
+  let result: string
+  if (group.length > 1) {
+    result = [...group].sort()[0]
+  } else {
+    // Inflected Persian plurals (پاسخ‌های -> پاسخ) miss the direct lookup;
+    // strip the suffix and canonicalize through the base form's group.
+    const stripped = token.endsWith("های")
+      ? token.slice(0, -3)
+      : token.endsWith("ها")
+        ? token.slice(0, -2)
+        : token
+    if (stripped !== token) {
+      const baseGroup = expandLexicon(lexicon, stripped)
+      result = baseGroup.length > 1 ? [...baseGroup].sort()[0] : stripped
+    } else {
+      result = token
+    }
+  }
+  byLexicon.set(token, result)
+  return result
+}
+
+function conceptsFromWords(words: Iterable<string>, lexicon: Lexicon): Set<string> {
   const out = new Set<string>()
-  for (const token of tokens(text)) {
+  for (const token of words) {
     if (MERGE_STOPWORDS.has(token)) continue
-    const group = expandLexicon(lexicon, token)
-    out.add(group.length > 1 ? [...group].sort()[0] : token)
+    out.add(canonicalConcept(token, lexicon))
   }
   return out
+}
+
+function conceptSet(text: string, lexicon: Lexicon): Set<string> {
+  return conceptsFromWords(tokens(text), lexicon)
 }
 
 // Suggest retrieval tags from known concepts when the caller supplies none.
@@ -2018,7 +2142,10 @@ export function buildContextBlock(
   const query = opts.query?.trim().slice(0, 4000)
   if (query) {
     const lexicon = opts.lexicon ?? BASE_LEXICON
+    const candidateIds =
+      rest.length > 300 ? searchCandidateIds(rest, query, lexicon) : null
     const scored = rest
+      .filter((m) => !candidateIds || candidateIds.has(m.id))
       .map((m) => ({ m, s: score(m, query, lexicon) }))
       .filter((x) => x.s > 0)
       .sort(

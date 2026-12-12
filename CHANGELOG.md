@@ -15,7 +15,14 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   extraction) supplies no tags, up to four are inferred from known concepts
   in the text (`inferTags`), keeping retrieval quality up without burdening
   the caller.
-- 92 tests in total.
+- Semantic concept scoring and a scale candidate index: retrieval now adds
+  a capped bonus when query and memory concept sets overlap strongly
+  (full paraphrases beat partial exact matches), backed by everyday
+  synonym groups (car, fast, buy, begin/start, difficult, use). Above 300
+  memories, search and context scoring first narrow to candidates via
+  inverted indexes (exact, fuzzy head, stem prefix, skeleton, concept)
+  that are a proven superset of brute-force hits; results are unchanged.
+- 94 tests in total.
 
 ## [1.7.0] - 2026-12-12
 

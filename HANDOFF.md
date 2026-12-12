@@ -17,7 +17,7 @@ calls, telemetry or embeddings in the core behaviour.
 - Repo: https://github.com/pouya-nasiri-2008/opencode-memory-local (public, MIT)
 - Install: `opencode plugin add github:pouya-nasiri-2008/opencode-memory-local`
 - Tests: `bun test` · Typecheck: `bun run typecheck`
-- Current scale: 92 tests in 3 files, all green; CI green; latest release
+- Current scale: 94 tests in 3 files, all green; CI green; latest release
   published as a GitHub release.
 
 ## Settled decisions — do not reopen
@@ -99,6 +99,11 @@ Important mechanics:
   0.6 decay) and surface linked memories in context; only explicit
   `memory_get` reads call `touchMemory` (search/injection never write), and
   recency uses `lastTouchedAt` while `updatedAt` stays the edit time.
+- Retrieval layers: `score()` adds a capped concept-overlap bonus
+  (jaccard >= 0.5) so full paraphrases beat partial exact matches; above
+  300 memories, `searchCandidateIds` narrows scoring to a proven superset
+  of possible hits (exact/fuzzy-head/stem/skeleton/concept indexes) with
+  identical results — guarded by a brute-force equivalence test.
 - `memory_doctor` checks duplicates, negation/value conflicts, missing note
   files, oversized entries, stale project paths, empty entries, expired state
   and dangling supersedes/links.

@@ -147,6 +147,33 @@ export const CONCEPT_GROUPS: string[][] = [
     "δημιουργία", "строительство", "создание", "построил", "создал",
     "construcción", "creado", "construction", "créé", "bau", "gebaut",
     "erstellt"],
+  // car / automobile
+  ["car", "cars", "automobile", "automobiles", "auto", "ماشین", "خودرو",
+    "سيارة", "araba", "maşın", "ئۆتۆمبێل", "erebe", "մեքենա", "αυτοκίνητο",
+    "машина", "coche", "carro", "voiture", "auto"],
+  // fast / quick
+  ["fast", "quick", "rapid", "speedy", "سریع", "تند", "سريع", "hızlı",
+    "çabuk", "خێرا", "bilez", "արագ", "γρήγορος", "быстрый", "rápido",
+    "rapide", "schnell"],
+  // buy / purchase
+  ["buy", "buys", "bought", "buying", "purchase", "purchased", "خریدن",
+    "خرید", "خریدیم", "شراء", "اشترى", "satın", "کڕین", "kirîn", "գնում",
+    "αγορά", "покупка", "купил", "compra", "compró", "achat", "acheté",
+    "kauf", "gekauft"],
+  // begin / start
+  ["begin", "begins", "began", "start", "starts", "started", "beginning",
+    "شروع", "آغاز", "بدء", "بدأ", "başla", "başlangıç", "دەستپێکردن",
+    "destpêkirin", "սկիզբ", "սկսել", "αρχή", "ξεκίνημα", "начало",
+    "начался", "inicio", "comenzó", "début", "commencé", "beginn", "begann"],
+  // difficult / hard
+  ["difficult", "hard", "tough", "دشوار", "سخت", "صعب", "zor", "دژوار",
+    "dijwar", "դժվար", "δύσκολος", "трудный", "difícil", "difficile",
+    "schwierig", "schwer"],
+  // use / usage
+  ["use", "uses", "used", "using", "usage", "استفاده", "کاربرد", "استعمال",
+    "استخدام", "kullanım", "kullanıyor", "بەکارهێنان", "bikaranîn",
+    "օգտագործում", "χρήση", "χρησιμοποιεί", "использование", "использует",
+    "uso", "utiliza", "utilise", "verwendung", "nutzt", "benutzt"],
   // next / step (found by live use: «قدم بعدی چیه؟» missed the handoff)
   ["next", "step", "قدم", "بعدی", "گام", "التالي", "خطوة", "sonraki", "adım",
     "دواتر", "هەنگاو", "հաջորդ", "քայլ", "επόμενο", "βήμα", "следующий",
