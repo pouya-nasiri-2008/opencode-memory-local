@@ -763,6 +763,35 @@ export default Plugin.define({
       })
 
       editor.add({
+        name: "maintain",
+        description:
+          "Run episodic maintenance now: delete expired state/handoff episodes past the grace period and prune links to them. Durable facts, notes, and pinned entries are never touched. Use dryRun to preview the ids that would be deleted.",
+        input: {
+          type: "object",
+          properties: {
+            dryRun: {
+              type: "boolean",
+              description:
+                "Preview which expired episodes would be deleted without writing. Default false.",
+            },
+          },
+          additionalProperties: false,
+        },
+        execute: async (input: any) => {
+          const dryRun = input.dryRun === true
+          const res = maintainMemories(layout, readStore(layout), {
+            graceDays: episodeGraceDays,
+            dryRun,
+          })
+          return {
+            content: dryRun
+              ? `Would delete ${res.ids.length} expired episode${res.ids.length === 1 ? "" : "s"}${res.ids.length ? `: ${res.ids.join(", ")}` : ""}.`
+              : `Deleted ${res.removed} expired episode${res.removed === 1 ? "" : "s"}${res.ids.length ? `: ${res.ids.join(", ")}` : ""}.`,
+          }
+        },
+      })
+
+      editor.add({
         name: "extract",
         description:
           "Analyze a text (usually the latest user message) with a model and save any durable facts it contains. Uses the session/default model unless extractModel is configured. Spends model tokens.",
@@ -868,7 +897,7 @@ export default Plugin.define({
       editor.add({
         name: "memory",
         description:
-          "Manage long-term memory: /memory | /memory stats | /memory doctor | /memory search <q> | /memory get <id> | /memory pin <id> | /memory unpin <id> | /memory forget <id> | /memory compact | /memory sync | /memory export [file] | /memory import <file> [--dry-run] | /memory handoff <text> | /memory extract",
+          "Manage long-term memory: /memory | /memory stats | /memory doctor | /memory search <q> | /memory get <id> | /memory pin <id> | /memory unpin <id> | /memory forget <id> | /memory compact | /memory maintain [--dry-run] | /memory sync | /memory export [file] | /memory import <file> [--dry-run] | /memory handoff <text> | /memory extract",
         execute: async ({ sessionID, prompt }: any) => {
           const raw = String(prompt?.text ?? "").trim()
           const [verb, ...rest] = raw.split(/\s+/).filter(Boolean)
@@ -924,6 +953,17 @@ export default Plugin.define({
               case "compact": {
                 const { before, after } = compactStore(layout, store)
                 out = `Compacted: ${before} → ${after} memories (${before - after} merged).`
+                break
+              }
+              case "maintain": {
+                const dryRun = /(?:^|\s)--?dry[-_]?run(?=\s|$)/i.test(arg)
+                const res = maintainMemories(layout, store, {
+                  graceDays: episodeGraceDays,
+                  dryRun,
+                })
+                out = dryRun
+                  ? `Would delete ${res.ids.length} expired episode${res.ids.length === 1 ? "" : "s"}${res.ids.length ? `: ${res.ids.join(", ")}` : ""}.`
+                  : `Deleted ${res.removed} expired episode${res.removed === 1 ? "" : "s"}${res.ids.length ? `: ${res.ids.join(", ")}` : ""}.`
                 break
               }
               case "sync": {
@@ -1015,7 +1055,7 @@ export default Plugin.define({
               }
               default:
                 out =
-                  "Usage: /memory | /memory stats | /memory doctor | /memory search <q> | /memory get <id> | /memory pin <id> | /memory unpin <id> | /memory forget <id> | /memory compact | /memory sync | /memory export [file] | /memory import <file> [--dry-run] | /memory handoff <text> | /memory extract"
+                  "Usage: /memory | /memory stats | /memory doctor | /memory search <q> | /memory get <id> | /memory pin <id> | /memory unpin <id> | /memory forget <id> | /memory compact | /memory maintain [--dry-run] | /memory sync | /memory export [file] | /memory import <file> [--dry-run] | /memory handoff <text> | /memory extract"
             }
           } catch (err) {
             out = `Memory command failed: ${String(err)}`

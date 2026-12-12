@@ -1487,11 +1487,11 @@ export function touchMemory(
 export function maintainMemories(
   layout: Layout,
   store: Store,
-  opts: { graceDays?: number; now?: number } = {},
-): { removed: number; ids: string[] } {
+  opts: { graceDays?: number; now?: number; dryRun?: boolean } = {},
+): { removed: number; ids: string[]; dryRun: boolean } {
   const graceDays =
     opts.graceDays === undefined ? 30 : Math.max(0, opts.graceDays)
-  if (graceDays === 0) return { removed: 0, ids: [] }
+  if (graceDays === 0) return { removed: 0, ids: [], dryRun: !!opts.dryRun }
   const now = opts.now ?? Date.now()
   const cutoff = now - graceDays * DAY_MS
   const expiryOf = (m: Memory) =>
@@ -1506,8 +1506,9 @@ export function maintainMemories(
       isExpired(m, now) &&
       expiryOf(m) < cutoff,
   )
-  if (doomed.length === 0) return { removed: 0, ids: [] }
+  if (doomed.length === 0) return { removed: 0, ids: [], dryRun: !!opts.dryRun }
   const doomedIds = new Set(doomed.map((m) => m.id))
+  if (opts.dryRun) return { removed: 0, ids: [...doomedIds], dryRun: true }
   store.memories = store.memories.filter((m) => !doomedIds.has(m.id))
   for (const m of store.memories) {
     if (!m.links) continue
@@ -1516,7 +1517,7 @@ export function maintainMemories(
     else delete m.links
   }
   writeStore(layout, store)
-  return { removed: doomed.length, ids: [...doomedIds] }
+  return { removed: doomed.length, ids: [...doomedIds], dryRun: false }
 }
 
 export type ImportResult = {

@@ -1210,6 +1210,39 @@ describe("autonomous episodic forgetting", () => {
     expect(maintainMemories(l2, readStore(l2), { now, graceDays: 0 }).removed).toBe(0)
     expect(readStore(l2).memories).toHaveLength(1)
   })
+
+  test("dry-run maintenance previews ids without deleting", () => {
+    const l = layout()
+    const now = Date.now()
+    const day = 86_400_000
+    writeStore(l, {
+      version: 2,
+      memories: [
+        {
+          id: "mem_doomed",
+          text: "Old episode",
+          tags: [],
+          pinned: false,
+          scope: "global",
+          kind: "state",
+          expiresAt: now - 40 * day,
+          createdAt: now - 60 * day,
+          updatedAt: now - 60 * day,
+        },
+      ],
+    })
+    const store = readStore(l)
+    const preview = maintainMemories(l, store, { now, dryRun: true })
+    expect(preview.dryRun).toBe(true)
+    expect(preview.removed).toBe(0)
+    expect(preview.ids).toEqual(["mem_doomed"])
+    expect(readStore(l).memories).toHaveLength(1)
+    expect(store.memories).toHaveLength(1)
+
+    const applied = maintainMemories(l, readStore(l), { now })
+    expect(applied.removed).toBe(1)
+    expect(readStore(l).memories).toHaveLength(0)
+  })
 })
 
 describe("export and import", () => {

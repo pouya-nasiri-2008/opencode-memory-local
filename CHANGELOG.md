@@ -4,6 +4,16 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- On-demand maintenance: a new `memory_maintain` tool (and
+  `/memory maintain [--dry-run]`) lets the model run the episodic
+  forgetting policy immediately — with a dry-run preview of the exact ids
+  that would be deleted — instead of waiting for the next startup.
+- 95 tests in total.
+
 ## [1.8.0] - 2026-12-12
 
 ### Added
