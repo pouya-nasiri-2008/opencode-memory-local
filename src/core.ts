@@ -963,6 +963,29 @@ function conceptSet(text: string, lexicon: Lexicon): Set<string> {
   return out
 }
 
+// Suggest retrieval tags from known concepts when the caller supplies none.
+// Only lexicon-backed concepts are used, in first-mention order, capped, so
+// tags stay meaningful instead of mirroring every content word.
+export function inferTags(
+  text: string,
+  lexicon: Lexicon = BASE_LEXICON,
+  limit = 4,
+): string[] {
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const token of tokens(text)) {
+    if (MERGE_STOPWORDS.has(token)) continue
+    const group = expandLexicon(lexicon, token)
+    if (group.length <= 1) continue
+    const rep = group.find((t) => /^[\x00-\x7F]+$/.test(t)) ?? group[0]
+    if (seen.has(rep)) continue
+    seen.add(rep)
+    out.push(rep)
+    if (out.length >= limit) break
+  }
+  return out
+}
+
 function sentenceParts(text: string): string[] {
   return text
     .split(/(?<=[.!?؟۔。！？])\s+|\n+/u)
@@ -1288,7 +1311,14 @@ export function saveHandoff(
     layout,
     store,
     text,
-    Array.from(new Set([...(meta.tags ?? []), "handoff"])),
+    Array.from(
+      new Set([
+        ...(meta.tags && meta.tags.length > 0
+          ? meta.tags
+          : inferTags(text, meta.lexicon ?? BASE_LEXICON)),
+        "handoff",
+      ]),
+    ),
     false,
     {
       scope,
@@ -1894,7 +1924,7 @@ export function doctorText(
 export const MEMORY_BLOCK_HEADER =
   "Durable memory about the user, their environment and lessons learned, carried over from past sessions. Use it when relevant; do not recite it unnecessarily."
 export const MEMORY_BLOCK_FOOTER =
-  "When you learn a new durable fact, preference, decision or lesson, save it with memory_save (use kind=lesson/decision when appropriate). If a new fact replaces an older memory, pass supersedes with the old id(s) so the outdated entry is hidden. When the injected memories conflict, trust the most recent one. Use memory_search to recall details that are not listed here."
+  "When you learn a durable fact, preference, decision or lesson, save it with memory_save: scope=project for project-specific facts, global for general ones; kind=state for temporary work in progress (it expires), lesson/decision when appropriate. If unsure whether it is already known, search first. If it replaces an older memory, pass supersedes with the old id(s) so the outdated entry is hidden. Before answering questions about the user, project history or past decisions, use memory_search when the injected list may be truncated. At the end of a work session or before switching chats/models, leave a one-paragraph memory_handoff. When memories conflict, trust the most recent one."
 
 function noteIndexLine(notes: Memory[], maxChars: number): string {
   const prefix = "Notes available (find with memory_search, read with memory_get): "

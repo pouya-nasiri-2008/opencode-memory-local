@@ -4,6 +4,19 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Model-side memory guidance: the injected footer and tool descriptions now
+  spell out scope/kind choices, search-before-answering-history-questions,
+  and when to leave a handoff; handoff guidance also says to call it at the
+  end of a work session or before switching chats/models. When a save (or
+  extraction) supplies no tags, up to four are inferred from known concepts
+  in the text (`inferTags`), keeping retrieval quality up without burdening
+  the caller.
+- 92 tests in total.
+
 ## [1.7.0] - 2026-12-12
 
 ### Added

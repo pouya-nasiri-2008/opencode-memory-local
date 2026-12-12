@@ -31,6 +31,7 @@ import {
   exportStore,
   exportToFile,
   importMemories,
+  inferTags,
   previewImport,
   type Layout,
 } from "../src/core.ts"
@@ -783,6 +784,32 @@ describe("smart save warnings", () => {
       false,
     )
     expect(unrelated.duplicates).toEqual([])
+  })
+
+  test("inferTags picks up known concepts in first-mention order", () => {
+    expect(inferTags("The memory plugin is installed from GitHub")).toEqual([
+      "memory",
+      "plugin",
+      "install",
+      "github",
+    ])
+    expect(inferTags("پلاگین حافظه روی گیت‌هاب نصب است")).toContain("plugin")
+    expect(inferTags("پلاگین حافظه روی گیت‌هاب نصب است")).toContain("github")
+    expect(inferTags("Some entirely unremarkable sentence here")).toEqual([])
+  })
+
+  test("handoff without tags gets inferred tags plus the handoff tag", () => {
+    const l = layout()
+    const res = saveHandoff(
+      l,
+      readStore(l),
+      "Handoff: the memory plugin needs a deploy dry run",
+      {},
+    )
+    const mem = readStore(l).memories.find((m) => m.id === res.id)!
+    expect(mem.tags).toContain("handoff")
+    expect(mem.tags).toContain("memory")
+    expect(mem.tags).toContain("plugin")
   })
 })
 

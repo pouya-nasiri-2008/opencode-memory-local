@@ -20,6 +20,7 @@ import {
   formatList,
   formatMemory,
   importMemories,
+  inferTags,
   isNote,
   looksSecret,
   maintainMemories,
@@ -244,9 +245,16 @@ export default Plugin.define({
           skipped++
           continue
         }
-        const saved = saveMemory(layout, store, text, fact.tags, fact.pinned, {
-          lexicon,
-        })
+        const saved = saveMemory(
+          layout,
+          store,
+          text,
+          fact.tags.length > 0 ? fact.tags : inferTags(text, lexicon),
+          fact.pinned,
+          {
+            lexicon,
+          },
+        )
         if (saved.merged) merged++
         else added++
       }
@@ -282,7 +290,7 @@ export default Plugin.define({
       editor.add({
         name: "save",
         description:
-          "Save a durable fact, preference, decision or lesson to long-term memory so it persists across sessions. Near-duplicates are merged without dropping unique details instead of duplicated. Warns when the new fact conflicts with an active memory, duplicates it in another language, or sounds time-sensitive. Refuses obvious secrets.",
+          "Save a durable fact, preference, decision or lesson to long-term memory so it persists across sessions. Search first if unsure it is already known; use scope=project for project-specific facts and kind=state for temporary context. Near-duplicates are merged without dropping unique details instead of duplicated. Warns when the new fact conflicts with an active memory, duplicates it in another language, or sounds time-sensitive. Refuses obvious secrets.",
         input: {
           type: "object",
           properties: {
@@ -332,7 +340,11 @@ export default Plugin.define({
           const text = String(input.text ?? "").trim()
           if (!text) return { content: "Nothing to save: text was empty." }
           if (looksSecret(text)) return { content: SECRET_REFUSAL }
-          const tags = Array.isArray(input.tags) ? input.tags.map(String) : []
+          const suppliedTags = Array.isArray(input.tags)
+            ? input.tags.map(String)
+            : []
+          const tags =
+            suppliedTags.length > 0 ? suppliedTags : inferTags(text, lexicon)
           const scope: MemoryScope =
             input.scope === "project" && projectDir ? "project" : "global"
           const kind = parseKind(input.kind)
@@ -373,7 +385,7 @@ export default Plugin.define({
       editor.add({
         name: "handoff",
         description:
-          "Leave a concise handoff for the next chat or model: a state memory summarizing where work stands, what changed, and the next step. Stored like any other memory (same shared store for every model), tagged handoff, and replaces the previous handoff for the same scope. Write the summary yourself in the text; this costs no extra model call.",
+          "Leave a concise handoff for the next chat or model: a state memory summarizing where work stands, what changed, and the next step. Call it at the end of a work session, before switching chats/models, or when the context is getting long. Stored like any other memory (same shared store for every model), tagged handoff, and replaces the previous handoff for the same scope. Write the summary yourself in the text; this costs no extra model call.",
         input: {
           type: "object",
           properties: {
@@ -433,7 +445,7 @@ export default Plugin.define({
       editor.add({
         name: "search",
         description:
-          "Search long-term memory by keywords. Handles Persian/Arabic character variants, partial words and small typos. Superseded and expired memories are hidden unless includeSuperseded/includeExpired is true.",
+          "Search long-term memory by keywords; use it before answering questions about the user's preferences, project history or past decisions. Handles Persian/Arabic character variants, partial words and small typos. Superseded and expired memories are hidden unless includeSuperseded/includeExpired is true.",
         input: {
           type: "object",
           properties: {
