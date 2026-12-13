@@ -2209,6 +2209,31 @@ describe("maintenance", () => {
     expect(readStore(l).memories.map((m) => m.id)).toContain("mem_dormant")
   })
 
+  test("doctor flags duplicate ids and unsupported store versions", () => {
+    const l = layout()
+    const now = Date.now()
+    const base = {
+      tags: [] as string[],
+      pinned: false,
+      scope: "global" as const,
+      kind: "fact" as const,
+      createdAt: now,
+      updatedAt: now,
+    }
+    const store = {
+      version: 3,
+      memories: [
+        { ...base, id: "mem_dup", text: "First entry with this id" },
+        { ...base, id: "mem_dup", text: "Second entry with this id" },
+        { ...base, id: "mem_ok", text: "A normal entry" },
+      ],
+    }
+    const result = doctorText(l, store as any)
+    expect(result).toContain("duplicate memory ids")
+    expect(result).toContain("mem_dup")
+    expect(result).toContain("unsupported store version 3")
+  })
+
   test("bulk forget deletes plain memories, skips notes, prunes links", () => {
     const l = layout()
     const now = Date.now()

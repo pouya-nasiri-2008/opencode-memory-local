@@ -2102,10 +2102,26 @@ export function doctorText(
   if (danglingLinks.length > 0)
     issues.push(`links to missing memories: ${danglingLinks.join(", ")}`)
 
+  const idCounts = new Map<string, number>()
+  for (const m of store.memories)
+    idCounts.set(m.id, (idCounts.get(m.id) ?? 0) + 1)
+  const duplicateIds = [...idCounts.entries()]
+    .filter(([, n]) => n > 1)
+    .map(([id]) => id)
+  if (duplicateIds.length > 0)
+    issues.push(
+      `duplicate memory ids (get/update may hit the wrong entry): ${duplicateIds.join(", ")}`,
+    )
+
+  if (typeof store.version === "number" && store.version > 2)
+    issues.push(
+      `unsupported store version ${store.version} (this build expects 2; newer fields may be dropped on write)`,
+    )
+
   return [
     "memory doctor",
     `- total: ${store.memories.length} (plain: ${plain.length}, notes: ${notes.length})`,
-    "- checks: duplicates, cross-language duplicates, possible conflicts, missing note files, oversized, stale projects, empty, expired state, temporal stale facts, dormant durable review, possible secrets, dangling supersedes, dangling links",
+    "- checks: duplicates, cross-language duplicates, possible conflicts, missing note files, oversized, stale projects, empty, expired state, temporal stale facts, dormant durable review, possible secrets, dangling supersedes, dangling links, duplicate ids, store version",
     issues.length > 0
       ? `issues:\n  - ${issues.join("\n  - ")}`
       : "issues: none ✅",

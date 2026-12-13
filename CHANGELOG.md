@@ -4,6 +4,15 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Doctor integrity checks: `memory_doctor` now flags duplicate memory ids
+  (which make get/update hit the wrong entry) and unsupported store
+  versions newer than this build understands, before silent data loss.
+- 99 tests in total.
+
 ## [1.10.0] - 2026-12-13
 
 ### Added
