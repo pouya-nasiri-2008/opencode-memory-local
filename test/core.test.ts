@@ -3,6 +3,7 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import {
+  MEMORY_BLOCK_FOOTER,
   buildContextBlock,
   buildLexicon,
   buildSearchIndex,
@@ -1621,6 +1622,14 @@ describe("context injection", () => {
     expect(strong.indexOf("rsync nightly")).toBeLessThan(
       strong.indexOf("deploy dry run"),
     )
+  })
+
+  test("injected footer teaches the model memory habits", () => {
+    expect(MEMORY_BLOCK_FOOTER).toContain("at that moment")
+    expect(MEMORY_BLOCK_FOOTER).toContain("user corrects you")
+    expect(MEMORY_BLOCK_FOOTER).toContain("search first")
+    expect(MEMORY_BLOCK_FOOTER).toContain("memory_doctor")
+    expect(MEMORY_BLOCK_FOOTER).toContain("memory_handoff")
   })
 
   test("respects the character budget", () => {

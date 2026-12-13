@@ -13,7 +13,12 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   searches and context injections, rebuilding once after writes. Results
   are unchanged (guarded by the brute-force equivalence test); rare-term
   searches on a 1000-memory synthetic store drop to ~10ms each.
-- 96 tests in total.
+- Stronger model-side memory habits: the injected footer now tells the
+  model to save at the moment it learns something durable, supersede the
+  old entry when corrected instead of adding a competing duplicate, and
+  periodically run doctor to clean up stale/conflicting entries; the save
+  and handoff tool descriptions carry the same decisions at call time.
+- 97 tests in total.
 
 ## [1.9.0] - 2026-12-12
 

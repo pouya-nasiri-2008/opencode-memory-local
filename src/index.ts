@@ -309,7 +309,7 @@ export default Plugin.define({
       editor.add({
         name: "save",
         description:
-          "Save a durable fact, preference, decision or lesson to long-term memory so it persists across sessions. Search first if unsure it is already known; use scope=project for project-specific facts and kind=state for temporary context. Near-duplicates are merged without dropping unique details instead of duplicated. Warns when the new fact conflicts with an active memory, duplicates it in another language, or sounds time-sensitive. Refuses obvious secrets.",
+          "Save a durable fact, preference, decision or lesson to long-term memory so it persists across sessions. Search first if unsure it is already known; use scope=project for project-specific facts and kind=state for temporary context. When the user corrects you, supersede the old memory instead of adding a competing one. Near-duplicates are merged without dropping unique details instead of duplicated. Warns when the new fact conflicts with an active memory, duplicates it in another language, or sounds time-sensitive. Refuses obvious secrets.",
         input: {
           type: "object",
           properties: {
@@ -411,7 +411,7 @@ export default Plugin.define({
             text: {
               type: "string",
               description:
-                "The handoff summary: current state, recent changes, and the next step.",
+                "The handoff summary: current state, recent changes, blockers if any, and the next step.",
             },
             scope: {
               type: "string",
