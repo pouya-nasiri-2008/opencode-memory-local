@@ -17,7 +17,7 @@ calls, telemetry or embeddings in the core behaviour.
 - Repo: https://github.com/pouya-nasiri-2008/opencode-memory-local (public, MIT)
 - Install: `opencode plugin add github:pouya-nasiri-2008/opencode-memory-local`
 - Tests: `bun test` · Typecheck: `bun run typecheck`
-- Current scale: 101 tests in 3 files, all green; CI green; latest release
+- Current scale: 102 tests in 3 files, all green; CI green; latest release
   published as a GitHub release.
 
 ## Settled decisions — do not reopen
@@ -185,6 +185,10 @@ For every user-facing change:
 - Cross-language duplicates are only ever warned about (concept-set
   jaccard >= 0.8 at save time), never auto-merged: merging would stitch
   two languages into one memory. Keep the newer wording via `supersedes`.
+- Persian پای (colloquially "the Pi") is deliberately NOT a `pi` synonym:
+  literally it means "leg", so query bridges must not treat it as hardware.
+  Likewise short loanwords whose skeleton is under 4 consonants (آیکن →
+  `kn`) cannot cross languages via skeletons and need a concept group.
 - The injected footer and tool descriptions are the model-side guidance
   surface: keep them concise (the footer is paid on every request) and
   deterministic. `inferTags`/`inferKind` only fill fields when the caller

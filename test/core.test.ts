@@ -278,6 +278,63 @@ describe("search and formatting", () => {
     expect(searchMemories(readStore(l), "لپ تاپ")[0].tags).toContain("hw")
   })
 
+  // Found by a live-use sweep on 2026-12-13: natural Persian questions
+  // ("مشکل آیکن‌های گمشده روی پای چطور درست شد؟", "لپ‌تاپ دانشگاه بخرم؟")
+  // missed English memories because آیکن/آیکون, گمشده, دانشگاه, the بخرم
+  // verb form and bare جدید had no lexicon bridge. پای (colloquial "Pi",
+  // but literally "leg") is deliberately NOT bridged: it is too ambiguous.
+  test("live-use Persian gaps: icon, missing, university, buy forms, new", () => {
+    const l = layout()
+    saveMemory(
+      l,
+      readStore(l),
+      "Missing icons fix: delete the shadowing index.theme so GTK falls back to the system theme",
+      ["icons-fix"],
+      false,
+    )
+    saveMemory(
+      l,
+      readStore(l),
+      "Bluetooth phone connection needs a manual reconnect after reboot",
+      ["bluetooth"],
+      false,
+    )
+    saveMemory(
+      l,
+      readStore(l),
+      "University student is buying a 15 inch laptop for programming",
+      ["laptop-buy"],
+      false,
+    )
+    saveMemory(
+      l,
+      readStore(l),
+      "Windows laptop has OpenCode installed for the owner",
+      ["laptop-win"],
+      false,
+    )
+    saveMemory(l, readStore(l), "The newest build was released", ["release"], false)
+
+    const hasTag = (q: string, tag: string) =>
+      searchMemories(readStore(l), q, 10).some((m) => m.tags.includes(tag))
+
+    expect(searchMemories(readStore(l), "مشکل آیکن های گمشده")[0]?.tags).toContain(
+      "icons-fix",
+    )
+    expect(hasTag("آیکون", "icons-fix")).toBe(true)
+    expect(hasTag("گمشده", "icons-fix")).toBe(true)
+    expect(hasTag("دانشگاه", "laptop-buy")).toBe(true)
+    expect(hasTag("بخرم", "laptop-buy")).toBe(true)
+    expect(searchMemories(readStore(l), "لپ تاپ دانشگاه بخرم")[0]?.tags).toContain(
+      "laptop-buy",
+    )
+    expect(hasTag("جدید", "release")).toBe(true)
+    expect(hasTag("نسخه جدید", "release")).toBe(true)
+    // پای alone means "leg" in Persian; it must not match Pi hardware.
+    saveMemory(l, readStore(l), "Raspberry Pi 400 runs OpenCode", ["hardware"], false)
+    expect(hasTag("پای", "hardware")).toBe(false)
+  })
+
   test("everyday preference words bridge languages", () => {
     const l = layout()
     saveMemory(

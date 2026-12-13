@@ -4,6 +4,19 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Live-use Persian lexicon bridges: a real-use friction sweep found that
+  natural Persian questions missed English memories — "مشکل آیکن‌های گمشده"
+  returned an unrelated Bluetooth memory and a laptop-buying question came
+  back empty. New concept groups for icon (آیکون/آیکن), missing (گمشده),
+  and university (دانشگاه); buy now also covers the بخرم/بخر/میخرم verb
+  forms, and status/latest gains bare جدید/تازه/new. The colloquial پای
+  ("Pi") is deliberately not bridged: in Persian it literally means "leg".
+- 102 tests in total.
+
 ## [1.11.0] - 2026-12-13
 
 ### Added

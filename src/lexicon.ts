@@ -45,6 +45,11 @@ export const CONCEPT_GROUPS: string[][] = [
   // problem
   ["problem", "issue", "issues", "مشکل", "مشكلة", "sorun", "کێشە",
     "pirsgirêk", "խնդիր", "πρόβλημα", "проблема", "problema", "problème"],
+  // missing / lost (found by live use: «آیکن‌های گمشده» missed "missing icons";
+  // the skeleton of گمشده matches no English word, so it needs a group)
+  ["missing", "lost", "gone", "disappeared", "گمشده", "گم‌شده", "ناپدید",
+    "مفقود", "ضائع", "kayıp", "անհետացած", "χαμένος",
+    "потерянный", "perdido", "perdu", "verloren"],
   // settings / configuration
   ["config", "configuration", "settings", "تنظیمات", "کانفیگ", "إعدادات",
     "ayarlar", "ڕێکخستن", "mîheng", "կարգավորումներ", "ρυθμίσεις",
@@ -135,8 +140,8 @@ export const CONCEPT_GROUPS: string[][] = [
   ["never", "هرگز", "أبدا", "asla", "هەرگیز", "qet", "երբեք", "ποτέ",
     "никогда", "nunca", "jamais", "nie", "niemals"],
   // status / latest / recent state of things
-  ["status", "state", "latest", "newest", "recent", "وضعیت", "آخرین",
-    "تازه‌ترین", "جدیدترین", "الحالة", "الحالي", "أحدث", "durum", "güncel",
+  ["status", "state", "latest", "newest", "recent", "new", "وضعیت", "آخرین",
+    "تازه‌ترین", "جدیدترین", "جدید", "تازه", "الحالة", "الحالي", "أحدث", "durum", "güncel",
     "en son", "دۆخ", "نوێترین", "rewşa", "herî dawî", "վիճակ", "վերջին",
     "κατάσταση", "τελευταίο", "статус", "состояние", "последний", "estado",
     "último", "statut", "dernier", "letzte"],
@@ -157,7 +162,7 @@ export const CONCEPT_GROUPS: string[][] = [
     "rapide", "schnell"],
   // buy / purchase
   ["buy", "buys", "bought", "buying", "purchase", "purchased", "خریدن",
-    "خرید", "خریدیم", "شراء", "اشترى", "satın", "کڕین", "kirîn", "գնում",
+    "خرید", "خریدیم", "بخرم", "بخر", "بخریم", "میخرم", "خریداری", "شراء", "اشترى", "satın", "کڕین", "kirîn", "գնում",
     "αγορά", "покупка", "купил", "compra", "compró", "achat", "acheté",
     "kauf", "gekauft"],
   // begin / start
@@ -204,6 +209,10 @@ export const CONCEPT_GROUPS: string[][] = [
   ["image", "images", "picture", "photo", "تصویر", "عکس", "صورة", "resim",
     "fotoğraf", "وێنە", "wêne", "նկար", "εικόνα", "изображение", "фото",
     "imagen", "foto", "bild"],
+  // icon (its skeleton is only "kn", below the length-4 skeleton bridge,
+  // so Persian spellings آیکن/آیکون need this group; found by live use)
+  ["icon", "icons", "آیکون", "آیکن", "أيقونة", "simge", "ئایکۆن",
+    "պատկերակ", "εικονίδιο", "значок", "icono", "icône", "symbol"],
   // video
   ["video", "videos", "ویدیو", "فيديو", "vidéo", "vídeo", "βίντεο", "видео",
     "վիդեո"],
@@ -256,6 +265,10 @@ export const CONCEPT_GROUPS: string[][] = [
   ["library", "کتابخانه", "مكتبة", "kütüphane", "کتێبخانه", "pirtûkxane",
     "գրադարան", "βιβλιοθήκη", "библиотека", "biblioteca", "bibliothèque",
     "bibliothek"],
+  // university (found by live use: «دانشگاه» missed "university student")
+  ["university", "universities", "college", "دانشگاه", "جامعة", "üniversite",
+    "زانکۆ", "համալսարան", "πανεπιστήμιο", "университет", "universidad",
+    "université", "universität"],
   // module
   ["module", "ماژول", "وحدة", "modül", "مۆدیوول", "modûl", "մոդուլ",
     "μονάδα", "модуль", "módulo", "modul"],
