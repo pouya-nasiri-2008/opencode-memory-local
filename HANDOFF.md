@@ -1,6 +1,6 @@
 # Handoff
 
-Last updated: 2026-12-13 · Latest release: **v1.10.0** · Branch: `main`
+Last updated: 2026-12-13 · Latest release: **v1.11.0** · Branch: `main`
 
 This is the first document a new maintainer (human or AI agent) should read.
 It records the project state, the decisions that must not be reopened, and how
