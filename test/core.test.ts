@@ -1643,6 +1643,19 @@ describe("context injection", () => {
     expect(MEMORY_BLOCK_FOOTER).toContain("memory_handoff")
   })
 
+  test("small budgets get the compact footer so memories keep the room", () => {
+    const l = layout()
+    saveMemory(l, readStore(l), "Small-context fact one", [], false)
+    saveMemory(l, readStore(l), "Small-context fact two", [], false)
+
+    const tight = buildContextBlock(readStore(l), { maxChars: 600 })!
+    expect(tight).toContain("supersede replaced entries")
+    expect(tight).not.toContain("Periodically run memory_doctor")
+
+    const roomy = buildContextBlock(readStore(l), { maxChars: 3000 })!
+    expect(roomy).toContain("Periodically run memory_doctor")
+  })
+
   test("respects the character budget", () => {
     const l = layout()
     const store = readStore(l)

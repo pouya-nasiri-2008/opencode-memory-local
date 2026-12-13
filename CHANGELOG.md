@@ -15,7 +15,11 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   wording cues now classify it (temporary wording -> `state`, decision
   wording -> `decision`, lesson/preference cues likewise); explicit kinds
   always win, and the result notes the inference.
-- 100 tests in total.
+- Adaptive guidance for smaller/weak models: tight context budgets now
+  get a compact footer so memory lines keep the room, and an empty search
+  result ends with a concrete next step (other keywords/language, or save
+  it now if durable).
+- 101 tests in total.
 
 ## [1.10.0] - 2026-12-13
 

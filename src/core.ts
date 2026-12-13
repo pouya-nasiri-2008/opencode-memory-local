@@ -2171,6 +2171,11 @@ export const MEMORY_BLOCK_HEADER =
   "Durable memory about the user, their environment and lessons learned, carried over from past sessions. Use it when relevant; do not recite it unnecessarily."
 export const MEMORY_BLOCK_FOOTER =
   "When you learn a durable fact, preference, decision or lesson, save it with memory_save at that moment: scope=project for project-specific facts, global for general ones; kind=state for temporary work in progress (it expires; inferred when omitted), lesson/decision when appropriate. If unsure whether it is already known, search first. If the user corrects you or newer information replaces an older memory, supersede the old id(s) instead of saving a competing duplicate. Before answering questions about the user, project history or past decisions, use memory_search when the injected list may be truncated. Periodically run memory_doctor and clean up stale or conflicting entries. At the end of a work session or before switching chats/models, leave a one-paragraph memory_handoff. When memories conflict, trust the most recent one."
+// Compact guidance for small context budgets / weaker models: the full
+// footer is guidance for strong models; under a tight budget the memory
+// lines themselves matter more than the full instructions.
+export const MEMORY_BLOCK_FOOTER_SHORT =
+  "Save durable facts with memory_save (state for temporary work; supersede replaced entries). Search memory before answering about the user or project history. Leave a memory_handoff before switching chats/models."
 
 function noteIndexLine(notes: Memory[], maxChars: number): string {
   const prefix = "Notes available (find with memory_search, read with memory_get): "
@@ -2383,6 +2388,8 @@ export function buildContextBlock(
     noteIndexChars > 0 ? noteIndexLine(notes, noteIndexChars) : ""
   if (!body && !index && !noteIndex) return undefined
 
+  const footer =
+    maxChars <= 800 ? MEMORY_BLOCK_FOOTER_SHORT : MEMORY_BLOCK_FOOTER
   return (
     "<memory>\n" +
     MEMORY_BLOCK_HEADER +
@@ -2390,7 +2397,7 @@ export function buildContextBlock(
     body +
     index +
     noteIndex +
-    MEMORY_BLOCK_FOOTER +
+    footer +
     "\n</memory>"
   )
 }

@@ -493,17 +493,18 @@ export default Plugin.define({
           const query = String(input.query ?? "")
           const limit = clamp(input.limit, 1, 50, 10)
           const store = readStore(layout)
+          const results = searchMemories(store, query, limit, {
+            includeSuperseded: input.includeSuperseded === true,
+            includeExpired: input.includeExpired === true,
+            lexicon,
+            index: getSearchIndex(store),
+          })
           return {
-            content: formatList(
-              searchMemories(store, query, limit, {
-                includeSuperseded: input.includeSuperseded === true,
-                includeExpired: input.includeExpired === true,
-                lexicon,
-                index: getSearchIndex(store),
-              }),
-              query,
-              lexicon,
-            ),
+            content:
+              formatList(results, query, lexicon) +
+              (results.length === 0
+                ? " Try other keywords or another language; if this is a new durable fact, save it now with memory_save."
+                : ""),
           }
         },
       })
@@ -960,18 +961,22 @@ export default Plugin.define({
               case "stats":
                 out = statsText(store)
                 break
-              case "search":
-                out = arg
-                  ? formatList(
-                      searchMemories(store, arg, 20, {
-                        lexicon,
-                        index: getSearchIndex(store),
-                      }),
-                      arg,
-                      lexicon,
-                    )
-                  : "Usage: /memory search <query>"
+              case "search": {
+                if (!arg) {
+                  out = "Usage: /memory search <query>"
+                  break
+                }
+                const results = searchMemories(store, arg, 20, {
+                  lexicon,
+                  index: getSearchIndex(store),
+                })
+                out =
+                  formatList(results, arg, lexicon) +
+                  (results.length === 0
+                    ? "\nTry other keywords or another language; if this is a new durable fact, save it now with memory_save."
+                    : "")
                 break
+              }
               case "pin":
               case "unpin": {
                 const mem = store.memories.find((m) => m.id === arg)
