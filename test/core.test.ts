@@ -10,6 +10,7 @@ import {
   compactStore,
   createLayout,
   doctorText,
+  forgetMemories,
   formatList,
   formatMemory,
   isExpired,
@@ -2164,7 +2165,7 @@ describe("maintenance", () => {
     expect(result).not.toContain("mem_old_plain")
   })
 
-  test("doctor lists old never-read durable memories for review only", () => {
+  test("doctor lists dormant durable memories for review only", () => {
     const l = layout()
     const now = Date.now()
     const day = 86_400_000
@@ -2199,13 +2200,55 @@ describe("maintenance", () => {
     })
 
     const result = doctorText(l, readStore(l))
-    expect(result).toContain("old, never-read durable memories")
+    expect(result).toContain("dormant durable memories (untouched 180d+")
     expect(result).toContain("mem_dormant")
     expect(result).not.toContain("mem_recent")
-    expect(result).not.toContain("mem_read_once")
+    expect(result).toContain("mem_read_once")
     expect(result).not.toContain("mem_pinned_old")
     // Report only: the dormant entry is still in the store.
     expect(readStore(l).memories.map((m) => m.id)).toContain("mem_dormant")
+  })
+
+  test("bulk forget deletes plain memories, skips notes, prunes links", () => {
+    const l = layout()
+    const now = Date.now()
+    const base = {
+      tags: [] as string[],
+      pinned: false,
+      scope: "global" as const,
+      kind: "fact" as const,
+      createdAt: now,
+      updatedAt: now,
+    }
+    writeStore(l, {
+      version: 2,
+      memories: [
+        { ...base, id: "mem_a", text: "First disposable fact" },
+        { ...base, id: "mem_b", text: "Second disposable fact" },
+        {
+          ...base,
+          id: "mem_keep",
+          text: "Keep this fact",
+          links: ["mem_a", "mem_b"],
+        },
+        { ...base, id: "mem_note", text: "# Note body", source: "notes/x.md" },
+      ],
+    })
+
+    const res = forgetMemories(l, readStore(l), [
+      "mem_a",
+      "mem_b",
+      "mem_a",
+      "mem_note",
+      "mem_missing",
+    ])
+    expect(res.removed).toBe(2)
+    expect(res.skippedNotes).toEqual(["mem_note"])
+    expect(res.missing).toEqual(["mem_missing"])
+
+    const after = readStore(l).memories
+    expect(after.map((m) => m.id)).toEqual(["mem_keep", "mem_note"])
+    expect(after.find((m) => m.id === "mem_keep")?.links).toBeUndefined()
   })
 
   test("doctor reports possible secrets by id/title without leaking text", () => {
@@ -2261,7 +2304,7 @@ describe("maintenance", () => {
     const result = doctorText(l, readStore(l))
     expect(Date.now() - started).toBeLessThan(4000)
     expect(result).toContain("mem_dup_a ≈ mem_dup_b")
-    expect(result).toContain("mem_neg_a ↔ mem_neg_b (negation)")
+    expect(result).toContain("mem_neg_a ↔ mem_neg_b (negation, keep mem_neg_b)")
   })
 
   test("doctor finds cross-language duplicates and suggests keeping the newer one", () => {

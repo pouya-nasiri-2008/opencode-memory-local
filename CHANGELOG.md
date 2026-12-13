@@ -18,7 +18,12 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   old entry when corrected instead of adding a competing duplicate, and
   periodically run doctor to clean up stale/conflicting entries; the save
   and handoff tool descriptions carry the same decisions at call time.
-- 97 tests in total.
+- Better autonomous cleanup: `memory_forget` (and `/memory forget`)
+  accepts multiple ids in one call and prunes links to deleted entries;
+  doctor's dormant review now also covers durable memories read long ago
+  (untouched 180+ days, not just never-read), and conflict reports suggest
+  which entry to keep (pinned, else newer).
+- 98 tests in total.
 
 ## [1.9.0] - 2026-12-12
 

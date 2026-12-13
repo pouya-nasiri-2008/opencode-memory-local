@@ -162,8 +162,8 @@ describe("real-world scenario (seeded weeks of daily use)", () => {
     expect(negB.merged).toBe(false)
     const port22 = saveMemory(work, store(), "Server SSH port is 22", [], false)
     const doc = doctorText(work, store())
-    expect(doc).toContain(`${negA.id} ↔ ${negB.id} (negation)`)
-    expect(doc).toContain(`${sshOld.id} ↔ ${port22.id} (values)`)
+    expect(doc).toContain(`${negA.id} ↔ ${negB.id} (negation, keep ${negB.id})`)
+    expect(doc).toContain(`${sshOld.id} ↔ ${port22.id} (values, keep ${port22.id})`)
 
     const sshNew = saveMemory(work, store(), "Server SSH port is 2200", ["ssh"], false, {
       supersedes: [sshOld.id],

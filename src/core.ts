@@ -1540,6 +1540,40 @@ export function maintainMemories(
   return { removed: doomed.length, ids: [...doomedIds], dryRun: false }
 }
 
+/**
+ * Bulk forget for autonomous cleanup: delete plain memories by id in one
+ * write, pruning links to them. Notes are file-backed and are reported as
+ * skipped (edit/delete the file, then sync); unknown ids are reported as
+ * missing. Nothing is written when nothing was removed.
+ */
+export function forgetMemories(
+  layout: Layout,
+  store: Store,
+  ids: string[],
+): { removed: number; skippedNotes: string[]; missing: string[] } {
+  const wanted = Array.from(new Set(ids.map((x) => x.trim()).filter(Boolean)))
+  const byId = new Map(store.memories.map((m) => [m.id, m]))
+  const removable = new Set<string>()
+  const skippedNotes: string[] = []
+  const missing: string[] = []
+  for (const id of wanted) {
+    const m = byId.get(id)
+    if (!m) missing.push(id)
+    else if (isNote(m)) skippedNotes.push(id)
+    else removable.add(id)
+  }
+  if (removable.size === 0) return { removed: 0, skippedNotes, missing }
+  store.memories = store.memories.filter((m) => !removable.has(m.id))
+  for (const m of store.memories) {
+    if (!m.links) continue
+    const kept = m.links.filter((id) => !removable.has(id))
+    if (kept.length > 0) m.links = kept
+    else delete m.links
+  }
+  writeStore(layout, store)
+  return { removed: removable.size, skippedNotes, missing }
+}
+
 export type ImportResult = {
   added: number
   merged: number
@@ -1919,7 +1953,9 @@ export function doctorText(
               ? "values"
               : ""
           if (kind) {
-            conflicts.push(`${A.m.id} ↔ ${B.m.id} (${kind})`)
+            conflicts.push(
+              `${A.m.id} ↔ ${B.m.id} (${kind}, keep ${suggestedKeeper(A, B).id})`,
+            )
             reported = true
           }
         }
@@ -2021,20 +2057,17 @@ export function doctorText(
         .join(", ")}`,
     )
 
-  // Dormant durable memories: never explicitly read and untouched for a
-  // long time. Report only — the assistant decides supersede/forget during
-  // a review; doctor never deletes durable facts by itself.
+  // Dormant durable memories: untouched (never read, or only read long
+  // ago) for over REVIEW_AFTER_DAYS. Report only — the assistant decides
+  // supersede/forget during a review; doctor never deletes by itself.
   const reviewCutoff = Date.now() - REVIEW_AFTER_DAYS * DAY_MS
   const dormant = active.filter(
     (m) =>
-      m.kind !== "state" &&
-      !m.pinned &&
-      (m.accessCount ?? 0) === 0 &&
-      lastTouchedAt(m) < reviewCutoff,
+      m.kind !== "state" && !m.pinned && lastTouchedAt(m) < reviewCutoff,
   )
   if (dormant.length > 0)
     issues.push(
-      `old, never-read durable memories (review if useless): ${dormant
+      `dormant durable memories (untouched ${REVIEW_AFTER_DAYS}d+, review if useless): ${dormant
         .slice(0, 8)
         .map((m) => m.id)
         .join(", ")}${dormant.length > 8 ? ` +${dormant.length - 8} more` : ""}`,

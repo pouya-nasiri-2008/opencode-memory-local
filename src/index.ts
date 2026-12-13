@@ -20,6 +20,7 @@ import {
   exportToFile,
   formatList,
   formatMemory,
+  forgetMemories,
   importMemories,
   inferTags,
   isNote,
@@ -608,25 +609,42 @@ export default Plugin.define({
 
       editor.add({
         name: "forget",
-        description: "Delete a memory by its id.",
+        description:
+          "Delete one or more memories by id (single id or ids array, e.g. for bulk cleanup after doctor review). Notes cannot be deleted here; edit or delete the file, then run memory_sync.",
         input: {
           type: "object",
-          properties: { id: { type: "string" } },
-          required: ["id"],
+          properties: {
+            id: { type: "string" },
+            ids: {
+              type: "array",
+              items: { type: "string" },
+              description: "Optional ids to delete in bulk.",
+            },
+          },
           additionalProperties: false,
         },
         execute: async (input: any) => {
-          const id = String(input.id ?? "")
-          const store = readStore(layout)
-          const mem = store.memories.find((m) => m.id === id)
-          if (!mem) return { content: `No memory with id ${id}.` }
-          if (isNote(mem))
+          const ids = [
+            ...(String(input.id ?? "").trim() ? [String(input.id)] : []),
+            ...(Array.isArray(input.ids) ? input.ids.map(String) : []),
+          ]
+          if (ids.length === 0)
+            return { content: "Nothing to forget: pass id or ids." }
+          const res = forgetMemories(layout, readStore(layout), ids)
+          if (ids.length === 1 && res.removed === 1)
+            return { content: `Forgot memory ${ids[0]}.` }
+          if (res.removed === 0 && res.skippedNotes.length > 0 && !res.missing.length)
             return {
-              content: `That is a note file (${mem.source}). Edit or delete the file, then run memory_sync.`,
+              content: `That is a note file (${res.skippedNotes.join(", ")}). Edit or delete the file, then run memory_sync.`,
             }
-          store.memories = store.memories.filter((m) => m.id !== id)
-          writeStore(layout, store)
-          return { content: `Forgot memory ${id}.` }
+          return {
+            content:
+              `Forgot ${res.removed} memor${res.removed === 1 ? "y" : "ies"}.` +
+              (res.skippedNotes.length
+                ? ` Skipped notes (edit or delete the file, then sync): ${res.skippedNotes.join(", ")}.`
+                : "") +
+              (res.missing.length ? ` Not found: ${res.missing.join(", ")}.` : ""),
+          }
         },
       })
 
@@ -964,18 +982,20 @@ export default Plugin.define({
                 break
               }
               case "forget": {
-                const mem = store.memories.find((m) => m.id === arg)
-                if (!mem) {
-                  out = `No memory with id ${arg}.`
+                const ids = arg.split(/\s+/).filter(Boolean)
+                if (ids.length === 0) {
+                  out = "Usage: /memory forget <id> [id...]"
                   break
                 }
-                if (isNote(mem)) {
-                  out = `That is a note file (${mem.source}). Edit or delete the file, then /memory sync.`
-                  break
-                }
-                store.memories = store.memories.filter((m) => m.id !== arg)
-                writeStore(layout, store)
-                out = `Forgot memory ${arg}.`
+                const res = forgetMemories(layout, store, ids)
+                out =
+                  res.removed === 1 && ids.length === 1
+                    ? `Forgot memory ${ids[0]}.`
+                    : `Forgot ${res.removed} memor${res.removed === 1 ? "y" : "ies"}.` +
+                      (res.skippedNotes.length
+                        ? ` Skipped notes (edit or delete the file, then /memory sync): ${res.skippedNotes.join(", ")}.`
+                        : "") +
+                      (res.missing.length ? ` Not found: ${res.missing.join(", ")}.` : "")
                 break
               }
               case "compact": {

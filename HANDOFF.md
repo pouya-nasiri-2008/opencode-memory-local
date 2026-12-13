@@ -17,7 +17,7 @@ calls, telemetry or embeddings in the core behaviour.
 - Repo: https://github.com/pouya-nasiri-2008/opencode-memory-local (public, MIT)
 - Install: `opencode plugin add github:pouya-nasiri-2008/opencode-memory-local`
 - Tests: `bun test` · Typecheck: `bun run typecheck`
-- Current scale: 97 tests in 3 files, all green; CI green; latest release
+- Current scale: 98 tests in 3 files, all green; CI green; latest release
   published as a GitHub release.
 
 ## Settled decisions — do not reopen
@@ -194,6 +194,10 @@ For every user-facing change:
   expired, unpinned state/handoff episodes past `episodeGraceDays` and
   prunes their links. Durable kinds, notes, and pinned entries are exempt;
   `episodeGraceDays: 0` disables deletion.
+- Bulk forget (`forgetMemories`) deletes plain memories by id in one write
+  and prunes links to them; notes are reported skipped (file-backed) and
+  unknown ids as missing. Doctor's dormant review uses last-touch time
+  (180d+), so read-once-long-ago entries are review candidates too.
 - Update the README badge and CHANGELOG test totals; they drifted before.
 - `gh release create` fails if the tag does not exist yet — create and push the
   tag first.
