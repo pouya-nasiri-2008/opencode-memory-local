@@ -11,7 +11,11 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 - Doctor integrity checks: `memory_doctor` now flags duplicate memory ids
   (which make get/update hit the wrong entry) and unsupported store
   versions newer than this build understands, before silent data loss.
-- 99 tests in total.
+- Kind inference for omitted kinds: when a save omits `kind`, strong
+  wording cues now classify it (temporary wording -> `state`, decision
+  wording -> `decision`, lesson/preference cues likewise); explicit kinds
+  always win, and the result notes the inference.
+- 100 tests in total.
 
 ## [1.10.0] - 2026-12-13
 

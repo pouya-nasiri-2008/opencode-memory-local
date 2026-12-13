@@ -35,6 +35,7 @@ import {
   exportStore,
   exportToFile,
   importMemories,
+  inferKind,
   inferTags,
   previewImport,
   type Layout,
@@ -871,6 +872,15 @@ describe("smart save warnings", () => {
     expect(inferTags("پلاگین حافظه روی گیت‌هاب نصب است")).toContain("plugin")
     expect(inferTags("پلاگین حافظه روی گیت‌هاب نصب است")).toContain("github")
     expect(inferTags("Some entirely unremarkable sentence here")).toEqual([])
+  })
+
+  test("inferKind reads strong wording cues", () => {
+    expect(inferKind("Currently migrating the auth module")).toBe("state")
+    expect(inferKind("امروز سرور را راه‌اندازی می‌کنیم")).toBe("state")
+    expect(inferKind("We decided to use pnpm for this repo")).toBe("decision")
+    expect(inferKind("Lesson learned: always verify the backup")).toBe("lesson")
+    expect(inferKind("Pouya prefers short answers")).toBe("preference")
+    expect(inferKind("The server is in the rack")).toBeUndefined()
   })
 
   test("handoff without tags gets inferred tags plus the handoff tag", () => {

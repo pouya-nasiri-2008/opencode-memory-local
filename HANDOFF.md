@@ -17,7 +17,7 @@ calls, telemetry or embeddings in the core behaviour.
 - Repo: https://github.com/pouya-nasiri-2008/opencode-memory-local (public, MIT)
 - Install: `opencode plugin add github:pouya-nasiri-2008/opencode-memory-local`
 - Tests: `bun test` · Typecheck: `bun run typecheck`
-- Current scale: 99 tests in 3 files, all green; CI green; latest release
+- Current scale: 100 tests in 3 files, all green; CI green; latest release
   published as a GitHub release.
 
 ## Settled decisions — do not reopen
@@ -187,8 +187,8 @@ For every user-facing change:
   two languages into one memory. Keep the newer wording via `supersedes`.
 - The injected footer and tool descriptions are the model-side guidance
   surface: keep them concise (the footer is paid on every request) and
-  deterministic. `inferTags` only fills tags when the caller supplies
-  none; supplied tags are never rewritten. The footer teaches four habits:
+  deterministic. `inferTags`/`inferKind` only fill fields when the caller
+  supplies none; supplied values are never rewritten. The footer teaches four habits:
   save at learning time, supersede on correction, search before answering
   history questions, periodic doctor review, and handoff at session end.
 - Autonomous maintenance (`maintainMemories`, run at startup) deletes only

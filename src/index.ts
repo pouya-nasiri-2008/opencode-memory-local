@@ -22,6 +22,7 @@ import {
   formatMemory,
   forgetMemories,
   importMemories,
+  inferKind,
   inferTags,
   isNote,
   looksSecret,
@@ -338,7 +339,7 @@ export default Plugin.define({
               type: "string",
               enum: [...MEMORY_KINDS],
               description:
-                "kind of memory. Use lesson for things learned while working, decision for choices made. state is temporary context: it expires after the configured stateTtlDays (14 by default).",
+                "kind of memory. Use lesson for things learned while working, decision for choices made. state is temporary context: it expires after the configured stateTtlDays (14 by default). If omitted, inferred from strong wording cues (temporary wording -> state).",
             },
             supersedes: {
               type: "array",
@@ -367,7 +368,9 @@ export default Plugin.define({
             suppliedTags.length > 0 ? suppliedTags : inferTags(text, lexicon)
           const scope: MemoryScope =
             input.scope === "project" && projectDir ? "project" : "global"
-          const kind = parseKind(input.kind)
+          const inferredKind =
+            input.kind === undefined ? inferKind(text) : undefined
+          const kind = inferredKind ?? parseKind(input.kind)
           const supersedes = Array.isArray(input.supersedes)
             ? input.supersedes.map(String)
             : []
@@ -397,7 +400,8 @@ export default Plugin.define({
                 : "") +
               (res.temporal
                 ? " Note: wording sounds time-sensitive; kind=state may fit better."
-                : ""),
+                : "") +
+              (inferredKind ? ` Kind inferred as ${inferredKind} from wording.` : ""),
           }
         },
       })
