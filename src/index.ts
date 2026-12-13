@@ -11,6 +11,7 @@ import {
   STATE_TTL_DAYS,
   buildContextBlock,
   buildLexicon,
+  buildSearchIndex,
   compactStore,
   createLayout,
   doctorText,
@@ -42,6 +43,8 @@ import {
   type Layout,
   type MemoryKind,
   type MemoryScope,
+  type SearchIndex,
+  type Store,
 } from "./core.ts"
 
 type ModelRef = { providerID: string; id: string }
@@ -183,6 +186,22 @@ export default Plugin.define({
     } catch {}
 
     let lastNotesSync = 0
+
+    // Cached candidate index, keyed by the store file's stat stamp. Writes
+    // through the plugin change the file, so the next lookup rebuilds once
+    // and then reuses it for repeated searches/context injections.
+    let cachedIndex: { key: string; index: SearchIndex } | undefined
+    const getSearchIndex = (store: Store): SearchIndex | undefined => {
+      try {
+        const st = fs.statSync(layout.storeFile)
+        const key = `${st.mtimeMs}:${st.size}:${store.memories.length}`
+        if (!cachedIndex || cachedIndex.key !== key)
+          cachedIndex = { key, index: buildSearchIndex(store.memories, lexicon) }
+        return cachedIndex.index
+      } catch {
+        return undefined
+      }
+    }
 
     // ---------- optional model extraction ----------
 
@@ -475,6 +494,7 @@ export default Plugin.define({
                 includeSuperseded: input.includeSuperseded === true,
                 includeExpired: input.includeExpired === true,
                 lexicon,
+                index: getSearchIndex(store),
               }),
               query,
               lexicon,
@@ -843,6 +863,7 @@ export default Plugin.define({
           noteIndexChars,
           query,
           lexicon,
+          index: getSearchIndex(store),
         })
         if (!block) return
         if (Array.isArray(event?.system)) {
@@ -919,7 +940,14 @@ export default Plugin.define({
                 break
               case "search":
                 out = arg
-                  ? formatList(searchMemories(store, arg, 20, { lexicon }), arg, lexicon)
+                  ? formatList(
+                      searchMemories(store, arg, 20, {
+                        lexicon,
+                        index: getSearchIndex(store),
+                      }),
+                      arg,
+                      lexicon,
+                    )
                   : "Usage: /memory search <query>"
                 break
               case "pin":

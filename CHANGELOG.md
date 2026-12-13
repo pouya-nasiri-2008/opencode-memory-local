@@ -4,6 +4,17 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Cached scale index: the plugin server caches the inverted search index
+  per store-file version (mtime/size/count key) and reuses it across
+  searches and context injections, rebuilding once after writes. Results
+  are unchanged (guarded by the brute-force equivalence test); rare-term
+  searches on a 1000-memory synthetic store drop to ~10ms each.
+- 96 tests in total.
+
 ## [1.9.0] - 2026-12-12
 
 ### Added

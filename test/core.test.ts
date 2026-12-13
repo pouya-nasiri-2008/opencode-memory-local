@@ -5,6 +5,7 @@ import path from "node:path"
 import {
   buildContextBlock,
   buildLexicon,
+  buildSearchIndex,
   compactStore,
   createLayout,
   doctorText,
@@ -442,6 +443,7 @@ describe("search and formatting", () => {
     }
     writeStore(l, { version: 2, memories })
     const store = readStore(l)
+    const index = buildSearchIndex(store.memories)
 
     for (const q of [
       "server backup",
@@ -464,9 +466,9 @@ describe("search and formatting", () => {
         .sort((a, b) => b.s - a.s)
         .slice(0, 20)
         .map((x) => x.m.id)
-      const viaIndex = searchMemories(store, q, 20).map((m) => m.id)
+      const viaIndex = searchMemories(store, q, 20, { index }).map((m) => m.id)
       expect(viaIndex).toEqual(brute)
-      const candidates = searchCandidateIds(store.memories, q)
+      const candidates = searchCandidateIds(store.memories, q, buildLexicon(), index)
       for (const id of brute) expect(candidates.has(id)).toBe(true)
     }
   })

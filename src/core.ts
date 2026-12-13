@@ -721,21 +721,18 @@ export function score(
   return s
 }
 
-/**
- * Scale index: candidate generation for retrieval. Builds lightweight
- * inverted indexes (exact token, fuzzy head, stem prefix, consonant
- * skeleton, and concept) over the given memories and returns every id that
- * could possibly score > 0 for the query under score()'s rules. It is a
- * superset filter only — callers still run the full score() on candidates,
- * so rankings are unchanged while large stores avoid scoring everything.
- */
-export function searchCandidateIds(
+export type SearchIndex = {
+  byToken: Map<string, Set<string>>
+  byHead: Map<string, Set<string>>
+  byPrefix: Map<string, Set<string>>
+  bySkeleton: Map<string, Set<string>>
+  byConcept: Map<string, Set<string>>
+}
+
+export function buildSearchIndex(
   memories: Memory[],
-  query: string,
   lexicon: Lexicon = BASE_LEXICON,
-): Set<string> {
-  const q = normalize(query)
-  if (!q) return new Set()
+): SearchIndex {
   const byToken = new Map<string, Set<string>>()
   const byHead = new Map<string, Set<string>>()
   const byPrefix = new Map<string, Set<string>>()
@@ -760,6 +757,28 @@ export function searchCandidateIds(
     for (const c of conceptsFromWords(words, lexicon))
       addTo(byConcept, c, m.id)
   }
+  return { byToken, byHead, byPrefix, bySkeleton, byConcept }
+}
+
+/**
+ * Scale index: candidate generation for retrieval. Returns every id that
+ * could possibly score > 0 for the query under score()'s rules, using the
+ * inverted indexes from buildSearchIndex (built here when not supplied —
+ * the plugin server caches one index per store-file version and reuses it).
+ * It is a superset filter only — callers still run the full score() on
+ * candidates, so rankings are unchanged while large stores avoid scoring
+ * everything.
+ */
+export function searchCandidateIds(
+  memories: Memory[],
+  query: string,
+  lexicon: Lexicon = BASE_LEXICON,
+  index?: SearchIndex,
+): Set<string> {
+  const q = normalize(query)
+  if (!q) return new Set()
+  const { byToken, byHead, byPrefix, bySkeleton, byConcept } =
+    index ?? buildSearchIndex(memories, lexicon)
 
   const ids = new Set<string>()
   const addFrom = (map: Map<string, Set<string>>, key: string) => {
@@ -794,6 +813,7 @@ export function searchMemories(
     includeSuperseded?: boolean
     includeExpired?: boolean
     lexicon?: Lexicon
+    index?: SearchIndex
   } = {},
 ): Memory[] {
   const lexicon = opts.lexicon ?? BASE_LEXICON
@@ -808,7 +828,7 @@ export function searchMemories(
   }
   const candidates =
     store.memories.length > 300
-      ? searchCandidateIds(store.memories, query, lexicon)
+      ? searchCandidateIds(store.memories, query, lexicon, opts.index)
       : null
   for (const m of store.memories) {
     if (candidates && !candidates.has(m.id)) continue
@@ -2119,6 +2139,7 @@ export function buildContextBlock(
     noteIndexChars?: number
     query?: string
     lexicon?: Lexicon
+    index?: SearchIndex
   } = {},
 ): string | undefined {
   const maxChars = opts.maxChars ?? DEFAULT_MAX_CHARS
@@ -2164,7 +2185,7 @@ export function buildContextBlock(
   if (query) {
     const lexicon = opts.lexicon ?? BASE_LEXICON
     const candidateIds =
-      rest.length > 300 ? searchCandidateIds(rest, query, lexicon) : null
+      rest.length > 300 ? searchCandidateIds(rest, query, lexicon, opts.index) : null
     const scored = rest
       .filter((m) => !candidateIds || candidateIds.has(m.id))
       .map((m) => ({ m, s: score(m, query, lexicon) }))

@@ -103,7 +103,10 @@ Important mechanics:
   (jaccard >= 0.5) so full paraphrases beat partial exact matches; above
   300 memories, `searchCandidateIds` narrows scoring to a proven superset
   of possible hits (exact/fuzzy-head/stem/skeleton/concept indexes) with
-  identical results — guarded by a brute-force equivalence test.
+  identical results — guarded by a brute-force equivalence test. The
+  plugin server caches that index keyed by store-file mtime/size/count
+  (`getSearchIndex`); any write through the plugin changes the stat key
+  and rebuilds it once.
 - `memory_doctor` checks duplicates, negation/value conflicts, missing note
   files, oversized entries, stale project paths, empty entries, expired state,
   dormant durable review (180d+, never read, unpinned; report-only), and
