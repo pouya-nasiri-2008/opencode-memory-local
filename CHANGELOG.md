@@ -8,6 +8,14 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Cross-process store lock: mutating tools and `/memory` write verbs now run
+  their read-modify-write section under an atomic-mkdir lock
+  (`acquireStoreLock`/`withStoreLock`, Node builtins only), and `writeStore`
+  locks internally as well. Two OpenCode processes (e.g. desktop app and
+  terminal) can no longer silently lose each other's updates; a lock left by
+  a crashed process is stolen after 30s, and waiting past 5s fails loudly
+  instead of corrupting the store. Read-only tools and the model-backed
+  extract path are unchanged (extract re-reads after the model returns).
 - Kurdish coverage in the retrieval benchmark: Sorani and Kurmanji target
   memories plus queries from Sorani, Kurmanji, Persian and English (70 cases
   total; measured R@1=0.929, R@10=1.000, MRR=0.955 — all new Kurdish cases
@@ -18,7 +26,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
     the existing Arabic-article/Persian-plural rule.
   - Lexicon: بیرەوەری (Sorani "memory") joined the memory concept group,
     and a new device concept group (دستگاه/ئامێر/cîhaz/...) was added.
-- 115 tests in total.
+- 120 tests in total.
 
 ## [1.12.0] - 2026-12-14
 

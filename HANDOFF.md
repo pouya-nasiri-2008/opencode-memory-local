@@ -17,7 +17,7 @@ calls, telemetry or embeddings in the core behaviour.
 - Repo: https://github.com/pouya-nasiri-2008/opencode-memory-local (public, MIT)
 - Install: `opencode plugin add github:pouya-nasiri-2008/opencode-memory-local`
 - Tests: `bun test` · Typecheck: `bun run typecheck`
-- Current scale: 115 tests in 4 files, all green; CI green; latest release
+- Current scale: 120 tests in 4 files, all green; CI green; latest release
   published as a GitHub release.
 
 ## Settled decisions — do not reopen
@@ -181,6 +181,14 @@ For every user-facing change:
 - Corrupt stores are quarantined on write (`memories.corrupt-*.json`) and
   never copied into the daily backup; `readStore` stays non-mutating and
   recovers from the newest valid backup until a write lands.
+- Cross-process writes are serialized by an atomic-mkdir store lock
+  (`acquireStoreLock`/`withStoreLock`; `writeStore` locks internally too,
+  same-process nesting is depth-counted). Mutating tool bodies MUST stay
+  synchronous — the tool wrapper releases the lock when the body returns,
+  so an `await` added there would silently drop the protection. `extract`
+  is deliberately unwrapped (it awaits a model, then re-reads the store;
+  its writes still pass through `writeStore`'s lock). Stale locks (30s) from
+  crashed processes are stolen; wait timeout is 5s and fails loudly.
 - Do not merge notes into plain memories, and never stitch note revisions.
 - A new hidden/expired state must be excluded in **all** of: search, context,
   merge candidates, compaction and conflict checks.

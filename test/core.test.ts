@@ -4,6 +4,7 @@ import os from "node:os"
 import path from "node:path"
 import {
   MEMORY_BLOCK_FOOTER,
+  acquireStoreLock,
   buildContextBlock,
   buildLexicon,
   buildSearchIndex,
@@ -36,6 +37,7 @@ import {
   statsText,
   syncNotes,
   touchMemory,
+  withStoreLock,
   writeStore,
   exportStore,
   exportToFile,
@@ -1472,6 +1474,117 @@ describe("Kurdish bridging", () => {
     expect(searchMemories(store, "بیرەوەری پلاگین")[0].id).toBe(kmr.id)
     expect(searchMemories(store, "حافظه پلاگین")[0].id).toBe(kmr.id)
   })
+})
+
+describe("store lock", () => {
+  const lockDirOf = (l: Layout) => `${l.storeFile}.lock`
+
+  test("nested acquisition is depth-counted and release is idempotent", () => {
+    const l = layout()
+    const release1 = acquireStoreLock(l)
+    const release2 = acquireStoreLock(l)
+    release1()
+    const release3 = acquireStoreLock(l) // still held at depth, must not block
+    release2()
+    release3()
+    expect(fs.existsSync(lockDirOf(l))).toBe(false)
+    const again = acquireStoreLock(l)
+    again()
+    again()
+    expect(fs.existsSync(lockDirOf(l))).toBe(false)
+  })
+
+  test("withStoreLock releases when the callback throws", () => {
+    const l = layout()
+    expect(() =>
+      withStoreLock(l, () => {
+        throw new Error("boom")
+      }),
+    ).toThrow("boom")
+    expect(fs.existsSync(lockDirOf(l))).toBe(false)
+    const release = acquireStoreLock(l)
+    release()
+  })
+
+  test("a live foreign lock times out instead of stealing", () => {
+    const l = layout()
+    fs.mkdirSync(lockDirOf(l), { recursive: true })
+    fs.writeFileSync(
+      path.join(lockDirOf(l), "owner.json"),
+      JSON.stringify({ token: "other-process", pid: 999999, at: Date.now() }),
+    )
+    expect(() =>
+      acquireStoreLock(l, { timeoutMs: 200, staleMs: 60_000 }),
+    ).toThrow("memory store lock")
+    // Holder finished: the lock frees up and is acquirable again.
+    fs.rmSync(lockDirOf(l), { recursive: true, force: true })
+    const release = acquireStoreLock(l, { timeoutMs: 200 })
+    release()
+    expect(fs.existsSync(lockDirOf(l))).toBe(false)
+  })
+
+  test("a stale lock from a crashed process is stolen", () => {
+    const l = layout()
+    fs.mkdirSync(lockDirOf(l), { recursive: true })
+    fs.writeFileSync(
+      path.join(lockDirOf(l), "owner.json"),
+      JSON.stringify({ token: "crashed", pid: 999999, at: Date.now() - 60_000 }),
+    )
+    const past = new Date(Date.now() - 60_000)
+    fs.utimesSync(lockDirOf(l), past, past)
+    const release = acquireStoreLock(l, { timeoutMs: 1000, staleMs: 10_000 })
+    release()
+    expect(fs.existsSync(lockDirOf(l))).toBe(false)
+  })
+
+  test("two processes incrementing under the lock lose no updates", async () => {
+    const l = layout()
+    writeStore(l, {
+      version: 2,
+      memories: [
+        {
+          id: "mem_counter",
+          text: "counter",
+          tags: [],
+          pinned: false,
+          scope: "global",
+          kind: "fact",
+          accessCount: 0,
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+        } as any,
+      ],
+    })
+    const coreUrl = new URL("../src/core.ts", import.meta.url).href
+    const script = `
+      import { createLayout, readStore, withStoreLock, writeStore } from ${JSON.stringify(coreUrl)}
+      const l = createLayout({ dataDir: ${JSON.stringify(l.dataDir)} })
+      const n = Number(process.argv[2] ?? "10")
+      for (let i = 0; i < n; i++) {
+        withStoreLock(l, () => {
+          const s = readStore(l)
+          const m = s.memories.find((x) => x.id === "mem_counter")
+          m.accessCount = (m.accessCount ?? 0) + 1
+          writeStore(l, s)
+        })
+      }
+    `
+    const scriptPath = path.join(l.dataDir, "counter-child.ts")
+    fs.writeFileSync(scriptPath, script)
+    const spawn = () =>
+      Bun.spawn([process.execPath, scriptPath, "10"], {
+        stdout: "ignore",
+        stderr: "pipe",
+      })
+    const a = spawn()
+    const b = spawn()
+    const [ea, eb] = await Promise.all([a.exited, b.exited])
+    expect(ea).toBe(0)
+    expect(eb).toBe(0)
+    expect(
+      readStore(l).memories.find((m) => m.id === "mem_counter")?.accessCount,
+    ).toBe(20)
+  }, 30_000)
 })
 
 describe("autonomous episodic forgetting", () => {
