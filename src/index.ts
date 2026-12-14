@@ -27,6 +27,7 @@ import {
   formatMemory,
   formatMemoryExplanation,
   forgetMemories,
+  hashExtractText,
   importMemories,
   inferKind,
   inferTags,
@@ -37,17 +38,20 @@ import {
   normalizeLexiconGroups,
   parseFacts,
   previewImport,
+  readExtractState,
   readLexiconFile,
   readStore,
   saveHandoff,
   saveMemory,
   searchMemories,
+  shouldAutoExtract,
   sortedMemories,
   statsText,
   supersedeMemories,
   syncNotes,
   touchMemory,
   withStoreLock,
+  writeExtractState,
   writeStore,
   type Layout,
   type MemoryKind,
@@ -208,7 +212,10 @@ export default Plugin.define({
       30,
     )
     const inject = options.inject !== false
-    const autoExtract = options.autoExtract === true
+    // On by default (owner decision 2026-12-14): automatic extraction is the
+    // ChatGPT-like path, gated by shouldAutoExtract (persisted dedupe +
+    // minimum interval) and opt-out via "autoExtract": false.
+    const autoExtract = options.autoExtract !== false
 
     // Index the local markdown notes folder on startup (cheap, no model call).
     try {
@@ -1046,12 +1053,11 @@ export default Plugin.define({
       }
     })
 
-    // ---------- optional background extraction ----------
+    // ---------- background extraction (autoExtract, on by default) ----------
 
     const abort = new AbortController()
     if (autoExtract) {
       void (async () => {
-        const processed = new Set<string>()
         try {
           for await (const event of ctx.event.subscribe({
             types: ["session.idle"],
@@ -1066,14 +1072,19 @@ export default Plugin.define({
                 const info: any = await ctx.session.get({ sessionID })
                 if (info?.parentID) return // skip subagent sessions
                 const text = await lastUserText(sessionID)
-                if (!text || text.length < 20) return
-                const key =
-                  text.length + ":" + text.slice(0, 80) + ":" + text.slice(-40)
-                if (processed.has(key)) return
-                processed.add(key)
-                if (processed.size > 2000) processed.clear()
+                if (!text) return
+                // Persisted dedupe + minimum interval gate the model call;
+                // the state is written only after a successful extraction
+                // so a failed call retries on the next idle instead of
+                // being marked processed.
+                if (!shouldAutoExtract(text, readExtractState(layout))) return
                 const res: any = await extractAndSave(text, sessionID)
-                if (!res.error && (res.added || res.merged))
+                if (res.error) return
+                writeExtractState(layout, {
+                  textHash: hashExtractText(text.trim()),
+                  extractedAt: Date.now(),
+                })
+                if (res.added || res.merged)
                   console.log(
                     `[memory] auto-extracted ${res.added} new, ${res.merged} merged`,
                   )

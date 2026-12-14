@@ -19,6 +19,7 @@ import {
   formatList,
   formatMemory,
   formatMemoryExplanation,
+  hashExtractText,
   isExpired,
   looksSecret,
   maintainMemories,
@@ -27,6 +28,7 @@ import {
   normalize,
   normalizeLexiconGroups,
   parseFacts,
+  readExtractState,
   readStore,
   saveHandoff,
   saveMemory,
@@ -34,11 +36,13 @@ import {
   scoreBreakdown,
   searchCandidateIds,
   searchMemories,
+  shouldAutoExtract,
   similarity,
   statsText,
   syncNotes,
   touchMemory,
   withStoreLock,
+  writeExtractState,
   writeStore,
   exportStore,
   exportToFile,
@@ -1727,6 +1731,44 @@ describe("negative feedback", () => {
     const l = layout()
     writeStore(l, { version: 2, memories: [base] })
     expect(statsText(readStore(l))).toContain("dismissed: 1")
+  })
+})
+
+describe("auto-extract gating", () => {
+  const longText = "I deploy everything with Docker on the staging server"
+
+  test("hashing is stable and input-sensitive", () => {
+    expect(hashExtractText(longText)).toBe(hashExtractText(longText))
+    expect(hashExtractText(longText)).not.toBe(hashExtractText(longText + "!"))
+    expect(hashExtractText(longText)).toHaveLength(64)
+  })
+
+  test("shouldAutoExtract dedupes by hash and rate-limits by interval", () => {
+    const now = Date.now()
+    expect(shouldAutoExtract("too short", undefined, now)).toBe(false)
+    expect(shouldAutoExtract(longText, undefined, now)).toBe(true)
+
+    const state = { textHash: hashExtractText(longText), extractedAt: now }
+    // Same text again: already processed, whatever the clock says.
+    expect(shouldAutoExtract(longText, state, now + 3_600_000)).toBe(false)
+    // New text inside the minimum interval: wait.
+    expect(
+      shouldAutoExtract(longText + " in Berlin", state, now + 1000),
+    ).toBe(false)
+    // New text after the interval: extract.
+    expect(
+      shouldAutoExtract(longText + " in Berlin", state, now + 31_000),
+    ).toBe(true)
+  })
+
+  test("extract state round-trips and tolerates corruption", () => {
+    const l = layout()
+    expect(readExtractState(l)).toBeUndefined()
+    const state = { textHash: hashExtractText(longText), extractedAt: 12345 }
+    writeExtractState(l, state)
+    expect(readExtractState(l)).toEqual(state)
+    fs.writeFileSync(path.join(l.dataDir, "extract-state.json"), "{not json")
+    expect(readExtractState(l)).toBeUndefined()
   })
 })
 
