@@ -17,7 +17,7 @@ calls, telemetry or embeddings in the core behaviour.
 - Repo: https://github.com/pouya-nasiri-2008/opencode-memory-local (public, MIT)
 - Install: `opencode plugin add github:pouya-nasiri-2008/opencode-memory-local`
 - Tests: `bun test` · Typecheck: `bun run typecheck`
-- Current scale: 123 tests in 4 files, all green; CI green; latest release
+- Current scale: 126 tests in 4 files, all green; CI green; latest release
   published as a GitHub release.
 
 ## Settled decisions — do not reopen
@@ -30,7 +30,11 @@ suggestions.
    explicitly.
 2. **Local-first core.** Memory search, merging and injection must not use a
    model, embeddings or network calls. `memory_extract` / `autoExtract` are the
-   only opt-in model features and they must stay off by default.
+   only model features. Auto-extraction is **on by default since 2026-12-14**
+   (owner decision, reversing the earlier off-by-default rule so the plugin
+   feels like ChatGPT memory), narrowly gated: session-idle only, persisted
+   dedupe + 30s minimum interval, secret guard, subagent sessions skipped,
+   `"autoExtract": false` opts out. Core ranking/storage stays model-free.
 3. **No telemetry, no logging of memory text or secrets.** The secret guard
    (`looksSecret`) must keep refusing passwords/tokens/keys.
 4. **Safe merging.** A near-duplicate save must never silently lose detail:

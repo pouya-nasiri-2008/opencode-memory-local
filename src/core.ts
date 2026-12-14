@@ -2965,3 +2965,62 @@ export function extractionPrompt(text: string): string {
     '"""',
   ].join("\n")
 }
+
+// ---------- auto-extract gating ----------
+
+export type ExtractState = { textHash: string; extractedAt: number }
+
+/** Minimum spacing between automatic extractions (extra model calls). */
+export const AUTO_EXTRACT_MIN_INTERVAL_MS = 30_000
+
+export function hashExtractText(text: string): string {
+  return crypto.createHash("sha256").update(text).digest("hex")
+}
+
+function extractStateFile(layout: Layout): string {
+  return path.join(layout.dataDir, "extract-state.json")
+}
+
+/**
+ * Last automatically processed user text, persisted across restarts so a
+ * restart does not re-extract the same final message. Best-effort: a
+ * missing or corrupt state file simply means "nothing known yet".
+ */
+export function readExtractState(layout: Layout): ExtractState | undefined {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(extractStateFile(layout), "utf8"))
+    if (
+      typeof parsed?.textHash === "string" &&
+      typeof parsed?.extractedAt === "number" &&
+      Number.isFinite(parsed.extractedAt)
+    )
+      return { textHash: parsed.textHash, extractedAt: parsed.extractedAt }
+  } catch {}
+  return undefined
+}
+
+export function writeExtractState(layout: Layout, state: ExtractState): void {
+  try {
+    fs.mkdirSync(layout.dataDir, { recursive: true })
+    fs.writeFileSync(extractStateFile(layout), JSON.stringify(state), "utf8")
+  } catch {
+    // Gating state is best-effort and must never block extraction.
+  }
+}
+
+/**
+ * Whether background auto-extraction should spend a model call on this
+ * text: long enough to plausibly contain a durable fact, not the exact
+ * text already processed, and not inside the minimum interval since the
+ * last automatic extraction.
+ */
+export function shouldAutoExtract(
+  text: string,
+  state: ExtractState | undefined,
+  now = Date.now(),
+): boolean {
+  if (text.trim().length < 20) return false
+  if (!state) return true
+  if (state.textHash === hashExtractText(text.trim())) return false
+  return now - state.extractedAt >= AUTO_EXTRACT_MIN_INTERVAL_MS
+}

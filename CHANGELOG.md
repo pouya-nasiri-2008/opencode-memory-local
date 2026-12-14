@@ -10,6 +10,13 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Automatic extraction is now on by default (owner decision reversing the
+  earlier off-by-default rule): when a session goes idle, durable facts are
+  extracted from the last user message with your configured model — the
+  ChatGPT-like path — narrowly gated by a persisted dedupe hash
+  (`extract-state.json`, survives restarts), a 30s minimum interval, the
+  secret guard, and subagent-session skipping. Set `"autoExtract": false`
+  to opt out. Search, ranking and injection remain model-free.
 - `memory_feedback` tool (and `/memory feedback <id> [--useful]`): local
   negative feedback. Marking a memory "not useful" demotes it in future
   ranking by a floored multiplicative factor (×1/(1+0.25·dismissals), floor
@@ -36,7 +43,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
     the existing Arabic-article/Persian-plural rule.
   - Lexicon: بیرەوەری (Sorani "memory") joined the memory concept group,
     and a new device concept group (دستگاه/ئامێر/cîhaz/...) was added.
-- 123 tests in total.
+- 126 tests in total.
 
 ## [1.12.0] - 2026-12-14
 

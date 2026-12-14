@@ -8,7 +8,7 @@ Plain files on your computer. No cloud. No telemetry. No extra model calls.
 
 [![CI](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml/badge.svg)](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pouya-nasiri-2008/opencode-memory-local?color=success)](https://github.com/pouya-nasiri-2008/opencode-memory-local/releases)
-[![Tests](https://img.shields.io/badge/tests-123%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
+[![Tests](https://img.shields.io/badge/tests-126%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 [English](README.md) · [کوردیی سۆرانی](README.ckb.md) · [Kurdî](README.kmr.md) · [Հայերեն](README.hy.md) · [Ελληνικά](README.el.md)
@@ -242,7 +242,7 @@ All options are optional. Defaults are safe.
 | `episodeGraceDays` | `30` | Days after expiry before startup maintenance deletes an expired state/handoff. `0` keeps expired episodes on disk. |
 | `backups` | `7` | Daily backups to keep. `0` disables backups. |
 | `inject` | `true` | Set `false` to keep the tools but stop injecting memories. |
-| `autoExtract` | `false` | Extract facts automatically after every turn (extra model call). |
+| `autoExtract` | `true` | Automatically extract durable facts when a session goes idle (one extra model call, deduped and rate-limited; set `false` to disable). |
 | `extractModel` | current model | Model used by `memory_extract` / `autoExtract`. |
 | `aliases` | — | Extra synonym groups for any language, e.g. `[["colleague", "همکار", "колега"]]`. |
 
@@ -321,7 +321,7 @@ list of words that mean the same thing; at least two words are required.
 ## 🔒 Privacy & safety
 
 - **100% local.** Nothing is uploaded anywhere. No account, no cloud, no analytics.
-- **No extra model calls** by default (`autoExtract` is off).
+- **One narrow exception:** auto-extraction is on by default — when a session goes idle, your configured model gets your last message and pulls out durable facts (secret-guarded, deduped across restarts, at most one call per 30s). Set `"autoExtract": false` to turn it off. Search, ranking and injection never call a model.
 - **Safe writes.** Temp file + `fsync` + `rename`, plus daily backups and automatic recovery if the file is damaged.
 - **Secret guard.** It refuses to save things that look like passwords, API keys, JWTs or `user:pass@host` links. This is a heuristic — still don't paste real secrets.
 - **Backups are plain JSON.** Delete them if you remove sensitive memories.
@@ -330,7 +330,7 @@ list of words that mean the same thing; at least two words are required.
 
 **Does it work offline?** Yes. Everything is local; only your normal model calls go online.
 
-**Will it slow down my chats?** No. It adds a small text block and uses no embeddings or extra requests.
+**Will it slow down my chats?** No. It adds a small text block, uses no embeddings, and the only extra request is the occasional idle auto-extract call (disable with `"autoExtract": false`).
 
 **Can I use it with any model?** Yes, it is model-agnostic.
 
