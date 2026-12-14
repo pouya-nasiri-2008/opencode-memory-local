@@ -17,7 +17,7 @@ calls, telemetry or embeddings in the core behaviour.
 - Repo: https://github.com/pouya-nasiri-2008/opencode-memory-local (public, MIT)
 - Install: `opencode plugin add github:pouya-nasiri-2008/opencode-memory-local`
 - Tests: `bun test` · Typecheck: `bun run typecheck`
-- Current scale: 102 tests in 3 files, all green; CI green; latest release
+- Current scale: 109 tests in 4 files, all green; CI green; latest release
   published as a GitHub release.
 
 ## Settled decisions — do not reopen
@@ -71,7 +71,8 @@ src/core.ts     storage, search/ranking, lexicon scoring, merging, expiry,
 src/lexicon.ts  multilingual concept groups, script-aware skeletons, aliases.
 src/index.ts    Plugin.define wiring: tools, /memory command, context hook,
                 option parsing, note auto-sync.
-test/           unit tests + end-to-end lifecycle + seeded real-world scenario.
+test/           unit tests + end-to-end lifecycle + seeded real-world scenario
+                + retrieval benchmark (recall@k/MRR floors; `bun run benchmark`).
 ```
 
 Data model (`Memory`): `id`, `text`, `tags`, `pinned`, `scope`
@@ -226,7 +227,10 @@ injection, safe merging, `supersedes`, fair context budget, doctor conflict
 checks, state expiry, JSON export/import, end-to-end lifecycle test, seeded
 real-world scenario test, chat/model handoffs (`memory_handoff`),
 project-first ordering for fresh chats, associative links and
-access-reinforced recency.
+access-reinforced recency, a multilingual retrieval benchmark with
+recall@k/MRR regression floors (first measured 2026-12-14:
+R@1=0.951, R@10=1.000, MRR=0.970 over 61 cases), and multi-OS CI
+(Linux/Windows/macOS).
 
 Deliberately not done: semantic matching of completely unrelated sentences.
 Without a model or embeddings it is not honest to promise it, and the

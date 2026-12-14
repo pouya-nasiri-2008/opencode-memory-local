@@ -4,6 +4,23 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Retrieval benchmark (`test/benchmark.test.ts`, `bun run benchmark`): a
+  fixed synthetic multilingual dataset (25 target memories + 150 unrelated
+  fillers, 61 queries across exact, cross-lingual, loanword-skeleton,
+  typo/inflection, paraphrase and antonym-discrimination categories)
+  scored with recall@1/@5/@10 and MRR, with regression floors per overall
+  and per category. First measured run (2026-12-14): R@1=0.951,
+  R@10=1.000, MRR=0.970; all discrimination cases rank first. A scale
+  variant past 300 memories exercises the inverted-index candidate path.
+- Multi-OS CI: the test/typecheck workflow now runs on Ubuntu, Windows
+  and macOS (previously Ubuntu only), covering the platform path handling
+  the plugin promises in the README.
+- 109 tests in total.
+
 ## [1.11.1] - 2026-12-13
 
 ### Added
