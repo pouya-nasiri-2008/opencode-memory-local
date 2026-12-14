@@ -6,6 +6,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-14
+
 ### Added
 
 - `memory_why` tool (and `/memory why`): explain why a memory ranks for a
