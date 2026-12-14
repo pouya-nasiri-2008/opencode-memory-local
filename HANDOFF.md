@@ -17,7 +17,7 @@ calls, telemetry or embeddings in the core behaviour.
 - Repo: https://github.com/pouya-nasiri-2008/opencode-memory-local (public, MIT)
 - Install: `opencode plugin add github:pouya-nasiri-2008/opencode-memory-local`
 - Tests: `bun test` · Typecheck: `bun run typecheck`
-- Current scale: 113 tests in 4 files, all green; CI green; latest release
+- Current scale: 115 tests in 4 files, all green; CI green; latest release
   published as a GitHub release.
 
 ## Settled decisions — do not reopen
@@ -106,6 +106,10 @@ Important mechanics:
   (`explainMemory`/`explainSearch`) reports the exact ranking provenance —
   including link activation and hidden state — and stays read-only
   (no rehearsal, unlike `memory_get`).
+- `expandLexicon` strips known suffixes only when the remainder is itself a
+  lexicon term (Arabic ال, Persian ها, Kurdish یی/ەکان/ەکە and — in folded
+  form, since tokens are accent-stripped — Kurmanji e/en/ene/eke/a). The
+  known-remainder guard is what makes this safe; do not strip blindly.
 - Retrieval layers: `score()` adds a capped concept-overlap bonus
   (jaccard >= 0.5) so full paraphrases beat partial exact matches; above
   300 memories, `searchCandidateIds` narrows scoring to a proven superset
@@ -235,7 +239,9 @@ real-world scenario test, chat/model handoffs (`memory_handoff`),
 project-first ordering for fresh chats, associative links and
 access-reinforced recency, a multilingual retrieval benchmark with
 recall@k/MRR regression floors (first measured 2026-12-14:
-R@1=0.951, R@10=1.000, MRR=0.970 over 61 cases), and multi-OS CI
+R@1=0.951, R@10=1.000, MRR=0.970 over 61 cases; extended the same day
+with Sorani/Kurmanji targets and queries — 70 cases, R@1=0.929,
+R@10=1.000, MRR=0.955, every Kurdish case rank 1), and multi-OS CI
 (Linux/Windows on x64 and ARM64 — `ubuntu-latest`, `windows-latest`,
 `ubuntu-24.04-arm`, `windows-11-arm`; the ARM64 runners are cloud VMs, not
 Raspberry Pi hardware. macOS was dropped 2026-12-14 after hosted arm64 jobs

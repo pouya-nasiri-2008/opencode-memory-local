@@ -6,6 +6,20 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Kurdish coverage in the retrieval benchmark: Sorani and Kurmanji target
+  memories plus queries from Sorani, Kurmanji, Persian and English (70 cases
+  total; measured R@1=0.929, R@10=1.000, MRR=0.955 — all new Kurdish cases
+  rank first). Closing the gaps the new cases exposed:
+  - `expandLexicon` now strips Kurdish suffixes when the remainder is a
+    known term (Sorani بیرەوەریی -> بیرەوەری, وەڵامەکان -> وەڵام; Kurmanji
+    plugînê -> plugîn, mîhengên -> mîheng, bîranîna -> bîranîn), following
+    the existing Arabic-article/Persian-plural rule.
+  - Lexicon: بیرەوەری (Sorani "memory") joined the memory concept group,
+    and a new device concept group (دستگاه/ئامێر/cîhaz/...) was added.
+- 115 tests in total.
+
 ## [1.12.0] - 2026-12-14
 
 ### Added
