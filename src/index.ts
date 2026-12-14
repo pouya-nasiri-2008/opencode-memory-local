@@ -16,10 +16,14 @@ import {
   createLayout,
   doctorText,
   ensureLayout,
+  explainMemory,
+  explainSearch,
   extractionPrompt,
   exportToFile,
+  formatExplanationList,
   formatList,
   formatMemory,
+  formatMemoryExplanation,
   forgetMemories,
   importMemories,
   inferKind,
@@ -510,6 +514,62 @@ export default Plugin.define({
       })
 
       editor.add({
+        name: "why",
+        description:
+          "Explain why memories match a query: itemised score breakdown (exact phrase/tokens, typo, lexicon synonym, stem and loanword-skeleton matches, tags, shared concepts, antonym/note penalties, recency/familiarity/pinned boosts), plus rank and any link activation that surfaced the memory. With id, explain that one memory against the query (including hidden superseded/expired ones); without id, explain the top search hits. Read-only: unlike memory_get it does not rehearse the memory. No model call.",
+        input: {
+          type: "object",
+          properties: {
+            query: { type: "string" },
+            id: {
+              type: "string",
+              description:
+                "Optional memory id to explain against query. Without it, the top hits for query are explained.",
+            },
+            limit: { type: "integer", minimum: 1, maximum: 50 },
+            includeSuperseded: {
+              type: "boolean",
+              description:
+                "Rank superseded memories as search would when including them. Default false; a superseded id is still explained and marked hidden.",
+            },
+            includeExpired: {
+              type: "boolean",
+              description:
+                "Rank expired state memories as search would when including them. Default false; an expired id is still explained and marked hidden.",
+            },
+          },
+          required: ["query"],
+          additionalProperties: false,
+        },
+        execute: async (input: any) => {
+          const query = String(input.query ?? "").trim()
+          if (!query) return { content: "Nothing to explain: query was empty." }
+          const store = readStore(layout)
+          const opts = {
+            includeSuperseded: input.includeSuperseded === true,
+            includeExpired: input.includeExpired === true,
+            lexicon,
+            index: getSearchIndex(store),
+          }
+          const id = String(input.id ?? "").trim()
+          if (id) {
+            const exp = explainMemory(store, id, query, opts)
+            if (!exp) return { content: `No memory with id ${id}.` }
+            return { content: formatMemoryExplanation(exp) }
+          }
+          const limit = clamp(input.limit, 1, 50, 10)
+          const results = explainSearch(store, query, limit, opts)
+          return {
+            content:
+              formatExplanationList(results) +
+              (results.length === 0
+                ? " Try other keywords or another language; if this is a new durable fact, save it now with memory_save."
+                : ""),
+          }
+        },
+      })
+
+      editor.add({
         name: "list",
         description:
           "List long-term memories, pinned first then most recent. Superseded (outdated) entries appear last and are marked with the id that replaced them.",
@@ -941,7 +1001,7 @@ export default Plugin.define({
       editor.add({
         name: "memory",
         description:
-          "Manage long-term memory: /memory | /memory stats | /memory doctor | /memory search <q> | /memory get <id> | /memory pin <id> | /memory unpin <id> | /memory forget <id> | /memory compact | /memory maintain [--dry-run] | /memory sync | /memory export [file] | /memory import <file> [--dry-run] | /memory handoff <text> | /memory extract",
+          "Manage long-term memory: /memory | /memory stats | /memory doctor | /memory search <q> | /memory why <q> | /memory why <id> <q> | /memory get <id> | /memory pin <id> | /memory unpin <id> | /memory forget <id> | /memory compact | /memory maintain [--dry-run] | /memory sync | /memory export [file] | /memory import <file> [--dry-run] | /memory handoff <text> | /memory extract",
         execute: async ({ sessionID, prompt }: any) => {
           const raw = String(prompt?.text ?? "").trim()
           const [verb, ...rest] = raw.split(/\s+/).filter(Boolean)
@@ -975,6 +1035,37 @@ export default Plugin.define({
                   (results.length === 0
                     ? "\nTry other keywords or another language; if this is a new durable fact, save it now with memory_save."
                     : "")
+                break
+              }
+              case "why": {
+                if (!arg) {
+                  out =
+                    "Usage: /memory why <query> | /memory why <id> <query>"
+                  break
+                }
+                const [first, ...queryWords] = arg.split(/\s+/)
+                const isId =
+                  queryWords.length > 0 &&
+                  store.memories.some((m) => m.id === first)
+                if (isId) {
+                  const exp = explainMemory(store, first, queryWords.join(" "), {
+                    lexicon,
+                    index: getSearchIndex(store),
+                  })
+                  out = exp
+                    ? formatMemoryExplanation(exp)
+                    : `No memory with id ${first}.`
+                } else {
+                  const results = explainSearch(store, arg, 10, {
+                    lexicon,
+                    index: getSearchIndex(store),
+                  })
+                  out =
+                    formatExplanationList(results) +
+                    (results.length === 0
+                      ? "\nTry other keywords or another language; if this is a new durable fact, save it now with memory_save."
+                      : "")
+                }
                 break
               }
               case "pin":

@@ -10,9 +10,13 @@ import {
   compactStore,
   createLayout,
   doctorText,
+  explainMemory,
+  explainSearch,
   forgetMemories,
+  formatExplanationList,
   formatList,
   formatMemory,
+  formatMemoryExplanation,
   isExpired,
   looksSecret,
   maintainMemories,
@@ -25,6 +29,7 @@ import {
   saveHandoff,
   saveMemory,
   score,
+  scoreBreakdown,
   searchCandidateIds,
   searchMemories,
   similarity,
@@ -1225,6 +1230,207 @@ describe("associative links and access reinforcement", () => {
     const result = doctorText(l, readStore(l))
     expect(result).toContain("links to missing memories")
     expect(result).toContain("mem_acc -> mem_missing")
+  })
+})
+
+describe("memory_why score explanations", () => {
+  const now = Date.now()
+  const base = {
+    pinned: false,
+    scope: "global" as const,
+    kind: "fact" as const,
+    createdAt: now,
+    updatedAt: now,
+  }
+  const mem = (over: Record<string, unknown>) => ({ ...base, tags: [], ...over })
+
+  test("breakdown components always sum to the ranking score", () => {
+    const corpus: any[] = [
+      mem({
+        id: "mem_backup",
+        text: "The backup server uses rsync nightly",
+        tags: ["backup", "server"],
+        pinned: true,
+        accessCount: 25,
+      }),
+      mem({
+        id: "mem_fa",
+        text: "پویا پاسخ‌های کوتاه فارسی را ترجیح می‌دهد",
+        tags: ["preference"],
+      }),
+      mem({
+        id: "mem_enplugin",
+        text: "Local memory plugin for OpenCode, no embeddings",
+        tags: ["plugin"],
+      }),
+      mem({ id: "mem_always", text: "The server always stays on" }),
+      mem({
+        id: "mem_note",
+        text: "# Hardware\nRaspberry Pi NAS with a big database disk",
+        tags: ["hardware"],
+        source: "notes/hardware.md",
+      }),
+      mem({
+        id: "mem_old",
+        text: "Old sensor calibration yearly",
+        updatedAt: now - 400 * 86_400_000,
+        createdAt: now - 400 * 86_400_000,
+        accessCount: 3,
+      }),
+    ]
+    const queries = [
+      "backup server",
+      "hardwre database",
+      "پلاگین حافظه",
+      "server never",
+      "prefers short answers",
+      "sensor calibration",
+      "zxqvault unrelated",
+      "",
+    ]
+    for (const m of corpus) {
+      for (const q of queries) {
+        const b = scoreBreakdown(m, q)
+        expect(b.total).toBeCloseTo(score(m, q), 4)
+        const components =
+          (b.phrase?.points ?? 0) +
+          b.exactTokens.length * 2 +
+          b.tokenMatches.reduce((sum, t) => sum + t.points, 0) +
+          b.tagPoints +
+          b.conceptBonus
+        expect(components).toBeCloseTo(b.subtotal, 6)
+        if (b.subtotal === 0) {
+          expect(b.total).toBe(0)
+          expect(b.recencyBoost).toBe(0)
+        } else {
+          expect(
+            b.subtotal * b.antonymFactor * b.noteFactor +
+              b.recencyBoost +
+              b.familiarityBoost +
+              b.pinnedBoost,
+          ).toBeCloseTo(b.total, 6)
+        }
+      }
+    }
+  })
+
+  test("exact, fuzzy, cross-language and antonym components are named", () => {
+    const backup = mem({
+      id: "mem_b",
+      text: "The backup server uses rsync nightly",
+      tags: ["backup"],
+    }) as any
+    const exact = scoreBreakdown(backup, "backup server")
+    expect(exact.phrase).toEqual({
+      kind: "exact",
+      points: 8,
+      term: "backup server",
+    })
+    expect(exact.exactTokens).toContain("backup")
+    expect(exact.tagMatches).toContain("backup")
+
+    const fuzzy = scoreBreakdown(
+      mem({ id: "mem_hw", text: "Hardware list for the lab" }) as any,
+      "hardwre",
+    )
+    expect(fuzzy.tokenMatches).toHaveLength(1)
+    expect(fuzzy.tokenMatches[0].kind).toBe("fuzzy")
+    expect(fuzzy.tokenMatches[0].matchedWord).toBe("hardware")
+
+    const cross = scoreBreakdown(
+      mem({ id: "mem_pl", text: "Local memory plugin" }) as any,
+      "حافظه",
+    )
+    expect(cross.tokenMatches.length).toBeGreaterThan(0)
+    expect(cross.tokenMatches[0].matchedWord).toBe("memory")
+    expect(cross.tokenMatches[0].points).toBeCloseTo(1.8, 6)
+
+    const opposed = scoreBreakdown(
+      mem({ id: "mem_al", text: "The server always stays on" }) as any,
+      "server never",
+    )
+    expect(opposed.antonymMismatch).toBe(true)
+    expect(opposed.antonymFactor).toBe(0.35)
+    expect(
+      formatMemoryExplanation(
+        explainMemory(
+          { version: 2, memories: [mem({ id: "mem_al", text: "The server always stays on" })] } as any,
+          "mem_al",
+          "server never",
+        )!,
+      ),
+    ).toContain("antonym penalty")
+  })
+
+  test("explainMemory reports rank, link activation and hidden state", () => {
+    const l = layout()
+    const b = saveMemory(
+      l,
+      readStore(l),
+      "The backup server uses rsync nightly",
+      ["backup"],
+      false,
+    )
+    const a = saveMemory(
+      l,
+      readStore(l),
+      "Release checklist for the backup server",
+      ["release"],
+      false,
+      { links: [b.id] },
+    )
+    const store = readStore(l)
+
+    // Direct hit: rank 1, lexical breakdown, no link derivation.
+    const top = explainMemory(store, a.id, "release checklist")!
+    expect(top.rank).toBe(1)
+    expect(top.viaLink).toBeNull()
+    expect(top.searchScore).toBeCloseTo(top.breakdown.total, 6)
+    expect(formatMemoryExplanation(top)).toContain("rank 1")
+
+    // No lexical match of its own: surfaces only through the link from a.
+    const linked = explainMemory(store, b.id, "release checklist")!
+    expect(linked.breakdown.total).toBe(0)
+    expect(linked.viaLink?.fromId).toBe(a.id)
+    expect(linked.viaLink?.distance).toBe(1)
+    expect(linked.searchScore).toBeGreaterThan(0)
+    expect(linked.rank).toBe(2)
+    expect(formatMemoryExplanation(linked)).toContain("linked from")
+
+    // Search-mode explanations follow the same order as searchMemories.
+    expect(explainSearch(store, "release checklist", 10).map((e) => e.memory.id)).toEqual(
+      searchMemories(store, "release checklist", 10).map((m) => m.id),
+    )
+    expect(formatExplanationList(explainSearch(store, "release checklist", 10))).toContain(
+      "why:",
+    )
+
+    expect(explainMemory(store, "mem_missing", "release")).toBeUndefined()
+
+    // Explaining is read-only: no rehearsal side effects.
+    expect(readStore(l).memories.find((m) => m.id === a.id)?.accessCount ?? 0).toBe(0)
+  })
+
+  test("superseded memories explain as hidden unless explicitly included", () => {
+    const l = layout()
+    const oldM = saveMemory(l, readStore(l), "Deploy target is /srv/legacy", ["deploy"], false)
+    saveMemory(l, readStore(l), "Deploy target is /srv/app", ["deploy"], false, {
+      supersedes: [oldM.id],
+    })
+    const store = readStore(l)
+
+    const hidden = explainMemory(store, oldM.id, "deploy target")!
+    expect(hidden.hidden).toBe("superseded")
+    expect(hidden.rank).toBeNull()
+    expect(hidden.searchScore).toBe(0)
+    expect(hidden.breakdown.total).toBeGreaterThan(0)
+    expect(formatMemoryExplanation(hidden)).toContain("hidden from search")
+
+    const included = explainMemory(store, oldM.id, "deploy target", {
+      includeSuperseded: true,
+    })!
+    expect(included.rank).not.toBeNull()
+    expect(included.searchScore).toBeGreaterThan(0)
   })
 })
 

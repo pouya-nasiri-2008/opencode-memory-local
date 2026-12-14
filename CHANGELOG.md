@@ -8,6 +8,15 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `memory_why` tool (and `/memory why`): explain why a memory ranks for a
+  query — itemised score breakdown from the same code path as ranking
+  (exact phrase/tokens, typo, lexicon synonym, stem and loanword-skeleton
+  matches, tag hits, shared concepts, antonym/note penalties, recency,
+  familiarity and pinned boosts), plus rank, link-activation provenance and
+  hidden (superseded/expired) state. With an `id` it explains that one
+  memory against the query; without one, the top search hits. Read-only:
+  unlike `memory_get` it does not rehearse the memory. Ranking itself is
+  unchanged (benchmark floors re-verified).
 - Retrieval benchmark (`test/benchmark.test.ts`, `bun run benchmark`): a
   fixed synthetic multilingual dataset (25 target memories + 150 unrelated
   fillers, 61 queries across exact, cross-lingual, loanword-skeleton,
@@ -29,7 +38,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   shortage, not a test failure. Restore `macos-latest` when hosted runners
   are acquired reliably again; plugin macOS runtime support is unchanged,
   only CI coverage is paused.
-- 109 tests in total.
+- 113 tests in total.
 
 ## [1.11.1] - 2026-12-13
 

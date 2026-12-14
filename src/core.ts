@@ -578,13 +578,65 @@ function antonymMismatch(
 
 // ---------- ranking ----------
 
-export function score(
+export type ScoreMatchKind = "fuzzy" | "lexicon" | "stem" | "skeleton"
+
+export type TokenMatch = {
+  token: string
+  matchedWord: string
+  similarity: number
+  kind: ScoreMatchKind
+  points: number
+}
+
+/**
+ * Itemised version of score(). Invariant: phrase + exact tokens + token
+ * matches + tag points + concept bonus = subtotal; then
+ * subtotal * antonymFactor * noteFactor + boosts = total (= score()).
+ */
+export type ScoreBreakdown = {
+  total: number
+  phrase: { kind: "exact" | "alias"; points: number; term: string } | null
+  exactTokens: string[]
+  tokenMatches: TokenMatch[]
+  tagMatches: string[]
+  tagPoints: number
+  conceptBonus: number
+  conceptOverlap: string[]
+  conceptJaccard: number
+  subtotal: number
+  antonymMismatch: boolean
+  antonymFactor: number
+  noteFactor: number
+  recencyBoost: number
+  familiarityBoost: number
+  pinnedBoost: number
+}
+
+export function scoreBreakdown(
   m: Memory,
   query: string,
   lexicon: Lexicon = BASE_LEXICON,
-): number {
+): ScoreBreakdown {
+  const b: ScoreBreakdown = {
+    total: 0,
+    phrase: null,
+    exactTokens: [],
+    tokenMatches: [],
+    tagMatches: [],
+    tagPoints: 0,
+    conceptBonus: 0,
+    conceptOverlap: [],
+    conceptJaccard: 0,
+    subtotal: 0,
+    antonymMismatch: false,
+    antonymFactor: 1,
+    noteFactor: 1,
+    recencyBoost: 0,
+    familiarityBoost: 0,
+    pinnedBoost: 0,
+  }
   const q = normalize(query)
-  if (!q) return 0
+  if (!q) return b
   const text = normalize(m.text)
   const tagText = m.tags.map(normalize).join(" ")
   const hay = text + " " + tagText
@@ -597,12 +649,15 @@ export function score(
       (term.length >= 3 && padded.includes(` ال${term} `)))
 
   let s = 0
-  if (has(q)) s += 8
-  else if (q.includes(" ")) {
+  if (has(q)) {
+    s += 8
+    b.phrase = { kind: "exact", points: 8, term: q }
+  } else if (q.includes(" ")) {
     // Multi-word terms such as "لپ تاپ" are not searchable token by token.
     for (const alias of expandLexicon(lexicon, q)) {
       if (alias !== q && isDistinctiveTerm(alias) && has(alias)) {
         s += 6
+        b.phrase = { kind: "alias", points: 6, term: alias }
         break
       }
     }
@@ -612,9 +667,12 @@ export function score(
   for (const t of tokens(q)) {
     if (has(t)) {
       s += 2
+      b.exactTokens.push(t)
       continue
     }
     let best = 0
+    let bestKind: ScoreMatchKind = "fuzzy"
+    let bestWord = ""
     if (t.length >= 4) {
       const tHead = t.slice(0, 2)
       for (const w of words) {
@@ -629,7 +687,11 @@ export function score(
         const d = dice(t, w)
         // 0.7 is strict enough to reject lookalikes such as problem/probably,
         // while still accepting real typos in words of 6+ characters.
-        if (d >= 0.7 && d > best) best = d
+        if (d >= 0.7 && d > best) {
+          best = d
+          bestKind = "fuzzy"
+          bestWord = w
+        }
       }
     }
 
@@ -641,6 +703,8 @@ export function score(
         if (alias === t || !isDistinctiveTerm(alias)) continue
         if (has(alias)) {
           best = Math.max(best, 0.9)
+          bestKind = "lexicon"
+          bestWord = alias
           break
         }
         // Inflected forms: belleği ~ bellek, памяти ~ память, حافظه‌ها ~ حافظه.
@@ -657,6 +721,8 @@ export function score(
               w.startsWith(stem)
             ) {
               best = Math.max(best, 0.75)
+              bestKind = "stem"
+              bestWord = w
               break
             }
           }
@@ -672,13 +738,24 @@ export function score(
         for (const w of words) {
           if (w.length >= 2 && skeleton(w) === st) {
             best = Math.max(best, 0.8)
+            bestKind = "skeleton"
+            bestWord = w
             break
           }
         }
       }
     }
 
-    if (best >= 0.6) s += best * 2
+    if (best >= 0.6) {
+      s += best * 2
+      b.tokenMatches.push({
+        token: t,
+        matchedWord: bestWord,
+        similarity: best,
+        kind: bestKind,
+        points: best * 2,
+      })
+    }
   }
 
   const qTokens = new Set(tokens(q))
@@ -687,7 +764,11 @@ export function score(
     if (tagTokens.length === 0) continue
     const tagInQuery = tagTokens.every((w) => qTokens.has(w))
     const queryInTag = [...qTokens].every((w) => tagTokens.includes(w))
-    if (tagInQuery || (qTokens.size > 0 && queryInTag)) s += 1
+    if (tagInQuery || (qTokens.size > 0 && queryInTag)) {
+      s += 1
+      b.tagPoints += 1
+      b.tagMatches.push(tag)
+    }
   }
 
   // Semantic layer (lexicon-based): when multiple concepts of the query
@@ -699,26 +780,52 @@ export function score(
     if (qConcepts.size >= 2) {
       const mConcepts = conceptsFromWords(words, lexicon)
       if (mConcepts.size >= 2) {
-        let inter = 0
-        for (const c of qConcepts) if (mConcepts.has(c)) inter++
+        const overlap: string[] = []
+        for (const c of qConcepts) if (mConcepts.has(c)) overlap.push(c)
+        const inter = overlap.length
         const union = qConcepts.size + mConcepts.size - inter
         const jac = union === 0 ? 0 : inter / union
-        if (jac >= 0.5) s += 4 * jac
+        b.conceptOverlap = overlap
+        b.conceptJaccard = jac
+        if (jac >= 0.5) {
+          b.conceptBonus = 4 * jac
+          s += 4 * jac
+        }
       }
     }
   }
 
-  if (s > 0 && antonymMismatch(lexicon, qTokens, words)) s *= ANTONYM_PENALTY
-  if (s > 0 && isNote(m)) s *= NOTE_SCORE_FACTOR
+  b.subtotal = s
+  if (s > 0 && antonymMismatch(lexicon, qTokens, words)) {
+    b.antonymMismatch = true
+    b.antonymFactor = ANTONYM_PENALTY
+    s *= ANTONYM_PENALTY
+  }
+  if (s > 0 && isNote(m)) {
+    b.noteFactor = NOTE_SCORE_FACTOR
+    s *= NOTE_SCORE_FACTOR
+  }
 
   // No lexical match at all? Then it is not a hit, no matter how recent.
-  if (s === 0) return 0
+  if (s === 0) return b
 
   const ageDays = (Date.now() - lastTouchedAt(m)) / 86_400_000
-  s += 0.5 * Math.exp(-ageDays / 60) // gentle recency boost (reads rehearse)
-  s += Math.min(m.accessCount ?? 0, 20) * 0.03 // small, capped familiarity boost
-  if (m.pinned) s += 0.5
-  return s
+  b.recencyBoost = 0.5 * Math.exp(-ageDays / 60) // gentle recency boost (reads rehearse)
+  b.familiarityBoost = Math.min(m.accessCount ?? 0, 20) * 0.03 // small, capped familiarity boost
+  b.pinnedBoost = m.pinned ? 0.5 : 0
+  s += b.recencyBoost
+  s += b.familiarityBoost
+  if (m.pinned) s += b.pinnedBoost
+  b.total = s
+  return b
+}
+
+export function score(
+  m: Memory,
+  query: string,
+  lexicon: Lexicon = BASE_LEXICON,
+): number {
+  return scoreBreakdown(m, query, lexicon).total
 }
 
 export type SearchIndex = {
@@ -805,26 +912,42 @@ export function searchCandidateIds(
   return ids
 }
 
-export function searchMemories(
+export type LinkDerivation = {
+  fromId: string
+  distance: number
+  factor: number
+}
+
+export type ScoredMemory = {
+  memory: Memory
+  score: number
+  viaLink: LinkDerivation | null
+}
+
+/**
+ * Full ranked search with scores and link provenance, unranked by limit.
+ * searchMemories() is this list sliced; explainMemory()/explainSearch()
+ * read the same entries so explanations never disagree with ranking.
+ */
+export function searchScored(
   store: Store,
   query: string,
-  limit = 10,
   opts: {
     includeSuperseded?: boolean
     includeExpired?: boolean
     lexicon?: Lexicon
     index?: SearchIndex
   } = {},
-): Memory[] {
+): ScoredMemory[] {
   const lexicon = opts.lexicon ?? BASE_LEXICON
   const visible = (m: Memory) =>
     (opts.includeSuperseded === true || !isSuperseded(m)) &&
     (opts.includeExpired === true || !isExpired(m))
   const byId = new Map(store.memories.map((m) => [m.id, m]))
-  const best = new Map<string, { m: Memory; s: number }>()
+  const best = new Map<string, { m: Memory; s: number; via: LinkDerivation | null }>()
   const offer = (m: Memory, s: number) => {
     const existing = best.get(m.id)
-    if (!existing || s > existing.s) best.set(m.id, { m, s })
+    if (!existing || s > existing.s) best.set(m.id, { m, s, via: null })
   }
   const candidates =
     store.memories.length > 300
@@ -840,7 +963,7 @@ export function searchMemories(
   let frontier = [...best.values()]
   for (let distance = 1; distance <= 2 && frontier.length > 0; distance++) {
     const factor = Math.pow(0.6, distance)
-    const next: { m: Memory; s: number }[] = []
+    const next: { m: Memory; s: number; via: LinkDerivation | null }[] = []
     for (const hit of frontier) {
       for (const linkId of hit.m.links ?? []) {
         const target = byId.get(linkId)
@@ -848,8 +971,9 @@ export function searchMemories(
         const derived = hit.s * factor
         const before = best.get(target.id)?.s ?? -1
         if (derived > before) {
-          best.set(target.id, { m: target, s: derived })
-          next.push({ m: target, s: derived })
+          const via: LinkDerivation = { fromId: hit.m.id, distance, factor }
+          best.set(target.id, { m: target, s: derived, via })
+          next.push({ m: target, s: derived, via })
         }
       }
     }
@@ -857,8 +981,96 @@ export function searchMemories(
   }
   return [...best.values()]
     .sort((a, b) => b.s - a.s || lastTouchedAt(b.m) - lastTouchedAt(a.m))
+    .map((x) => ({ memory: x.m, score: x.s, viaLink: x.via }))
+}
+
+export function searchMemories(
+  store: Store,
+  query: string,
+  limit = 10,
+  opts: {
+    includeSuperseded?: boolean
+    includeExpired?: boolean
+    lexicon?: Lexicon
+    index?: SearchIndex
+  } = {},
+): Memory[] {
+  return searchScored(store, query, opts)
     .slice(0, limit)
-    .map((x) => x.m)
+    .map((x) => x.memory)
+}
+
+export type MemoryExplanation = {
+  memory: Memory
+  query: string
+  breakdown: ScoreBreakdown
+  hidden: "superseded" | "expired" | null
+  viaLink: LinkDerivation | null
+  searchScore: number
+  rank: number | null
+}
+
+function hiddenReason(m: Memory): MemoryExplanation["hidden"] {
+  if (isSuperseded(m)) return "superseded"
+  if (isExpired(m)) return "expired"
+  return null
+}
+
+type ExplainOpts = {
+  includeSuperseded?: boolean
+  includeExpired?: boolean
+  lexicon?: Lexicon
+  index?: SearchIndex
+}
+
+/**
+ * Why one memory ranks (or does not rank) for a query: its lexical
+ * breakdown plus the final search score/rank, which may instead come from
+ * link activation or be suppressed because the memory is hidden. Read-only:
+ * explaining never rehearses the memory the way memory_get does.
+ */
+export function explainMemory(
+  store: Store,
+  id: string,
+  query: string,
+  opts: ExplainOpts = {},
+): MemoryExplanation | undefined {
+  const memory = store.memories.find((m) => m.id === id)
+  if (!memory) return undefined
+  const lexicon = opts.lexicon ?? BASE_LEXICON
+  const scored = searchScored(store, query, opts)
+  const idx = scored.findIndex((x) => x.memory.id === id)
+  const entry = idx >= 0 ? scored[idx] : undefined
+  return {
+    memory,
+    query,
+    breakdown: scoreBreakdown(memory, query, lexicon),
+    hidden: hiddenReason(memory),
+    viaLink: entry?.viaLink ?? null,
+    searchScore: entry?.score ?? 0,
+    rank: entry ? idx + 1 : null,
+  }
+}
+
+/** Ranked explanations for the top hits of a query (search order preserved). */
+export function explainSearch(
+  store: Store,
+  query: string,
+  limit = 10,
+  opts: ExplainOpts = {},
+): MemoryExplanation[] {
+  const lexicon = opts.lexicon ?? BASE_LEXICON
+  return searchScored(store, query, opts)
+    .slice(0, limit)
+    .map((x, i) => ({
+      memory: x.memory,
+      query,
+      breakdown: scoreBreakdown(x.memory, query, lexicon),
+      hidden: hiddenReason(x.memory),
+      viaLink: x.viaLink,
+      searchScore: x.score,
+      rank: i + 1,
+    }))
 }
 
 // ---------- formatting ----------
@@ -984,6 +1196,91 @@ export function formatList(
 ): string {
   if (list.length === 0) return "No memories found."
   return list.map((m) => formatMemory(m, query, lexicon)).join("\n")
+}
+
+const MATCH_KIND_LABEL: Record<ScoreMatchKind, string> = {
+  fuzzy: "typo/inflection",
+  lexicon: "lexicon synonym",
+  stem: "stem",
+  skeleton: "loanword skeleton",
+}
+
+const fmt2 = (n: number) => n.toFixed(2)
+
+/** One-line reason a memory matched, from its recorded score components. */
+export function whySummary(exp: MemoryExplanation): string {
+  const b = exp.breakdown
+  const parts: string[] = []
+  if (exp.viaLink) {
+    parts.push(
+      `linked from ${exp.viaLink.fromId} (hop ${exp.viaLink.distance}, x${fmt2(exp.viaLink.factor)})` +
+        (b.total > 0
+          ? `; lexical score ${fmt2(b.total)} is lower`
+          : "; no lexical match of its own"),
+    )
+    if (b.total === 0) return parts.join("; ")
+  }
+  if (b.phrase) {
+    parts.push(
+      b.phrase.kind === "exact"
+        ? `exact phrase +${b.phrase.points} ("${b.phrase.term}")`
+        : `phrase synonym +${b.phrase.points} ("${b.phrase.term}")`,
+    )
+  }
+  if (b.exactTokens.length > 0)
+    parts.push(`exact tokens: ${b.exactTokens.join(", ")}`)
+  for (const t of b.tokenMatches) {
+    parts.push(
+      `"${t.token}"~"${t.matchedWord}" (${MATCH_KIND_LABEL[t.kind]} ${fmt2(t.similarity)}, +${fmt2(t.points)})`,
+    )
+  }
+  if (b.tagMatches.length > 0)
+    parts.push(`tags: ${b.tagMatches.join(", ")} (+${b.tagPoints})`)
+  if (b.conceptBonus > 0)
+    parts.push(
+      `concepts shared: ${b.conceptOverlap.join(", ")} (jaccard ${fmt2(b.conceptJaccard)}, +${fmt2(b.conceptBonus)})`,
+    )
+  if (b.antonymMismatch)
+    parts.push(`antonym penalty x${b.antonymFactor} (query and memory take opposite sides)`)
+  if (b.noteFactor < 1) parts.push(`note factor x${b.noteFactor}`)
+  if (b.recencyBoost > 0) parts.push(`recency +${fmt2(b.recencyBoost)}`)
+  if (b.familiarityBoost > 0)
+    parts.push(`familiarity +${fmt2(b.familiarityBoost)}`)
+  if (b.pinnedBoost > 0) parts.push(`pinned +${fmt2(b.pinnedBoost)}`)
+  return parts.length > 0 ? parts.join("; ") : "no lexical match"
+}
+
+/** Detailed explanation block for one memory against one query. */
+export function formatMemoryExplanation(exp: MemoryExplanation): string {
+  const b = exp.breakdown
+  const lines = [
+    formatMemory(exp.memory, exp.query),
+    `score: ${fmt2(exp.searchScore)}` +
+      (exp.rank !== null ? `, rank ${exp.rank}` : ", not in search results for this query"),
+  ]
+  if (exp.hidden) {
+    lines.push(
+      `hidden from search (${exp.hidden})` +
+        (b.total > 0
+          ? `; lexical score ${fmt2(b.total)} would apply if included`
+          : ""),
+    )
+  }
+  lines.push(`why: ${whySummary(exp)}`)
+  if (!exp.viaLink && b.subtotal === 0)
+    lines.push("no lexical match, and no linked hit reached it either.")
+  return lines.join("\n")
+}
+
+/** Search results with a one-line why under each memory. */
+export function formatExplanationList(exps: MemoryExplanation[]): string {
+  if (exps.length === 0) return "No memories found."
+  return exps
+    .map(
+      (e) =>
+        `${formatMemory(e.memory, e.query)}\n  score: ${fmt2(e.searchScore)}, rank ${e.rank}\n  why: ${whySummary(e)}`,
+    )
+    .join("\n")
 }
 
 export function sortedMemories(memories: Memory[]): Memory[] {
