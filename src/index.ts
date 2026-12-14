@@ -9,6 +9,7 @@ import {
   MEMORY_KINDS,
   SECRET_REFUSAL,
   STATE_TTL_DAYS,
+  acquireStoreLock,
   buildContextBlock,
   buildLexicon,
   buildSearchIndex,
@@ -45,6 +46,7 @@ import {
   supersedeMemories,
   syncNotes,
   touchMemory,
+  withStoreLock,
   writeStore,
   type Layout,
   type MemoryKind,
@@ -71,6 +73,35 @@ type PluginOptions = {
 }
 
 const NOTES_SYNC_INTERVAL_MS = 15_000
+
+// Tools and /memory verbs whose bodies read-modify-write the store. Their
+// synchronous bodies run under the cross-process store lock (see the `add`
+// wrapper in the tool transform) so two OpenCode processes cannot silently
+// lose each other's updates. Read-only tools and extract stay unwrapped:
+// extract awaits a model call before re-reading the store, and its writes
+// still serialize through writeStore's own lock.
+const MUTATING_TOOLS = new Set([
+  "save",
+  "handoff",
+  "update",
+  "forget",
+  "get",
+  "sync",
+  "import",
+  "compact",
+  "maintain",
+])
+const MUTATING_COMMAND_VERBS = new Set([
+  "pin",
+  "unpin",
+  "forget",
+  "compact",
+  "maintain",
+  "sync",
+  "import",
+  "handoff",
+  "get",
+])
 
 function clamp(value: unknown, min: number, max: number, fallback: number): number {
   const n = Number(value)
@@ -312,7 +343,16 @@ export default Plugin.define({
           "Local, persistent long-term memory shared across sessions (facts, preferences, decisions, lessons, notes)",
       })
 
-      editor.add({
+      const add = (def: any) =>
+        editor.add({
+          ...def,
+          execute: async (input: any, context: any) =>
+            MUTATING_TOOLS.has(def.name)
+              ? withStoreLock(layout, () => def.execute(input, context))
+              : def.execute(input, context),
+        })
+
+      add({
         name: "save",
         description:
           "Save a durable fact, preference, decision or lesson to long-term memory so it persists across sessions. Search first if unsure it is already known; use scope=project for project-specific facts and kind=state for temporary context. When the user corrects you, supersede the old memory instead of adding a competing one. Near-duplicates are merged without dropping unique details instead of duplicated. Warns when the new fact conflicts with an active memory, duplicates it in another language, or sounds time-sensitive. Refuses obvious secrets.",
@@ -410,7 +450,7 @@ export default Plugin.define({
         },
       })
 
-      editor.add({
+      add({
         name: "handoff",
         description:
           "Leave a concise handoff for the next chat or model: a state memory summarizing where work stands, what changed, and the next step. Call it at the end of a work session, before switching chats/models, or when the context is getting long. Stored like any other memory (same shared store for every model), tagged handoff, and replaces the previous handoff for the same scope. Write the summary yourself in the text; this costs no extra model call.",
@@ -587,7 +627,7 @@ export default Plugin.define({
         },
       })
 
-      editor.add({
+      add({
         name: "update",
         description:
           "Edit an existing memory by id: change its text, replace/add tags, pin or unpin it, change its kind or move it between global and project scope. Can also supersede older memories.",
@@ -672,7 +712,7 @@ export default Plugin.define({
         },
       })
 
-      editor.add({
+      add({
         name: "forget",
         description:
           "Delete one or more memories by id (single id or ids array, e.g. for bulk cleanup after doctor review). Notes cannot be deleted here; edit or delete the file, then run memory_sync.",
@@ -713,7 +753,7 @@ export default Plugin.define({
         },
       })
 
-      editor.add({
+      add({
         name: "get",
         description:
           "Read a full memory or note by id. Use this after memory_search when a note looks relevant. Explicit reads reinforce the memory's recency for future recall.",
@@ -735,7 +775,7 @@ export default Plugin.define({
         },
       })
 
-      editor.add({
+      add({
         name: "sync",
         description:
           "Sync the local markdown notes folder into memory: add new notes, update changed ones, drop deleted ones.",
@@ -778,7 +818,7 @@ export default Plugin.define({
         },
       })
 
-      editor.add({
+      add({
         name: "import",
         description:
           "Merge memories from a JSON export (full store object or bare array) into the local store. Existing ids are never overwritten, near-duplicates merge, and notes are skipped. No model call.",
@@ -851,7 +891,7 @@ export default Plugin.define({
         execute: async () => ({ content: statsText(readStore(layout)) }),
       })
 
-      editor.add({
+      add({
         name: "compact",
         description:
           "Merge near-duplicate memories and remove redundancy, keeping unique details. Memories that cannot merge safely stay separate.",
@@ -865,7 +905,7 @@ export default Plugin.define({
         },
       })
 
-      editor.add({
+      add({
         name: "maintain",
         description:
           "Run episodic maintenance now: delete expired state/handoff episodes past the grace period and prune links to them. Durable facts, notes, and pinned entries are never touched. Use dryRun to preview the ids that would be deleted.",
@@ -931,7 +971,9 @@ export default Plugin.define({
         if (now - lastNotesSync > NOTES_SYNC_INTERVAL_MS) {
           lastNotesSync = now
           try {
-            syncNotes(layout, readStore(layout))
+            withStoreLock(layout, () =>
+              syncNotes(layout, readStore(layout)),
+            )
           } catch {}
         }
         if (!inject) return
@@ -1007,6 +1049,11 @@ export default Plugin.define({
           const [verb, ...rest] = raw.split(/\s+/).filter(Boolean)
           const arg = rest.join(" ").trim()
           let out = ""
+          const releaseLock = MUTATING_COMMAND_VERBS.has(
+            (verb ?? "").toLowerCase(),
+          )
+            ? acquireStoreLock(layout)
+            : undefined
           try {
             const store = readStore(layout)
             switch ((verb ?? "").toLowerCase()) {
@@ -1207,6 +1254,8 @@ export default Plugin.define({
             }
           } catch (err) {
             out = `Memory command failed: ${String(err)}`
+          } finally {
+            releaseLock?.()
           }
           await ctx.session.synthetic({ sessionID, text: out })
         },

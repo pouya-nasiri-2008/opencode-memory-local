@@ -308,20 +308,135 @@ function quarantineCorruptStore(layout: Layout): void {
   }
 }
 
-export function writeStore(layout: Layout, store: Store): void {
-  fs.mkdirSync(layout.dataDir, { recursive: true })
-  quarantineCorruptStore(layout)
-  backupStore(layout)
-  const tmp = `${layout.storeFile}.${process.pid}.${Date.now()}.tmp`
-  const fd = fs.openSync(tmp, "w")
+export type StoreLockOpts = { timeoutMs?: number; staleMs?: number }
+
+const heldStoreLocks = new Map<string, { depth: number; token: string }>()
+
+function sleepSync(ms: number): void {
   try {
-    fs.writeFileSync(fd, JSON.stringify(store, null, 2), "utf8")
-    fs.fsyncSync(fd)
-  } finally {
-    fs.closeSync(fd)
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+  } catch {
+    const end = Date.now() + ms
+    while (Date.now() < end) {}
   }
-  // rename is atomic on the same filesystem: readers see old or new, never half.
-  fs.renameSync(tmp, layout.storeFile)
+}
+
+/**
+ * Cross-process lock for the store file, based on an atomic mkdir (Node
+ * builtins only). The rename in writeStore is already atomic, so readers
+ * never see a torn file; this lock covers the read-modify-write window
+ * where two processes (e.g. desktop app and terminal) could otherwise
+ * silently lose each other's updates. Same-process nesting is depth-counted
+ * so tool wrappers and writeStore can compose. A lock older than staleMs is
+ * treated as left behind by a crashed process and stolen; the generous
+ * default (30s, well above the 5s wait timeout) means a merely slow holder
+ * is waited on, never stolen from.
+ */
+export function acquireStoreLock(
+  layout: Layout,
+  opts: StoreLockOpts = {},
+): () => void {
+  fs.mkdirSync(layout.dataDir, { recursive: true })
+  const key = path.resolve(layout.storeFile)
+  const held = heldStoreLocks.get(key)
+  if (held) {
+    held.depth++
+    return storeLockRelease(key, layout)
+  }
+  const timeoutMs = opts.timeoutMs ?? 5000
+  const staleMs = opts.staleMs ?? 30_000
+  const lockDir = `${layout.storeFile}.lock`
+  const token = `${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2)}`
+  const deadline = Date.now() + timeoutMs
+  for (;;) {
+    try {
+      fs.mkdirSync(lockDir)
+      break
+    } catch (err: any) {
+      if (err?.code !== "EEXIST") throw err
+      try {
+        const st = fs.statSync(lockDir)
+        if (Date.now() - st.mtimeMs > staleMs) {
+          fs.rmSync(lockDir, { recursive: true, force: true })
+          continue
+        }
+      } catch {
+        continue
+      }
+      if (Date.now() >= deadline)
+        throw new Error(
+          `Timed out after ${timeoutMs}ms waiting for the memory store lock (${lockDir}). Another process may be writing memories; try again.`,
+        )
+      sleepSync(10)
+    }
+  }
+  try {
+    fs.writeFileSync(
+      path.join(lockDir, "owner.json"),
+      JSON.stringify({ token, pid: process.pid, at: Date.now() }),
+    )
+  } catch {}
+  heldStoreLocks.set(key, { depth: 1, token })
+  return storeLockRelease(key, layout)
+}
+
+function storeLockRelease(key: string, layout: Layout): () => void {
+  let released = false
+  return () => {
+    if (released) return
+    released = true
+    const held = heldStoreLocks.get(key)
+    if (!held) return
+    held.depth--
+    if (held.depth > 0) return
+    heldStoreLocks.delete(key)
+    // Delete only if the lock on disk is still ours (it may have been
+    // stolen after a crash and re-acquired by someone else since).
+    const lockDir = `${layout.storeFile}.lock`
+    try {
+      const owner = JSON.parse(
+        fs.readFileSync(path.join(lockDir, "owner.json"), "utf8"),
+      )
+      if (owner?.token !== held.token) return
+    } catch {
+      return
+    }
+    try {
+      fs.rmSync(lockDir, { recursive: true, force: true })
+    } catch {}
+  }
+}
+
+/** Run a synchronous read-modify-write section under the store lock. */
+export function withStoreLock<T>(
+  layout: Layout,
+  fn: () => T,
+  opts?: StoreLockOpts,
+): T {
+  const release = acquireStoreLock(layout, opts)
+  try {
+    return fn()
+  } finally {
+    release()
+  }
+}
+
+export function writeStore(layout: Layout, store: Store): void {
+  withStoreLock(layout, () => {
+    fs.mkdirSync(layout.dataDir, { recursive: true })
+    quarantineCorruptStore(layout)
+    backupStore(layout)
+    const tmp = `${layout.storeFile}.${process.pid}.${Date.now()}.tmp`
+    const fd = fs.openSync(tmp, "w")
+    try {
+      fs.writeFileSync(fd, JSON.stringify(store, null, 2), "utf8")
+      fs.fsyncSync(fd)
+    } finally {
+      fs.closeSync(fd)
+    }
+    // rename is atomic on the same filesystem: readers see old or new, never half.
+    fs.renameSync(tmp, layout.storeFile)
+  })
 }
 
 // ---------- text helpers ----------
