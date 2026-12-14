@@ -17,7 +17,7 @@ calls, telemetry or embeddings in the core behaviour.
 - Repo: https://github.com/pouya-nasiri-2008/opencode-memory-local (public, MIT)
 - Install: `opencode plugin add github:pouya-nasiri-2008/opencode-memory-local`
 - Tests: `bun test` · Typecheck: `bun run typecheck`
-- Current scale: 120 tests in 4 files, all green; CI green; latest release
+- Current scale: 123 tests in 4 files, all green; CI green; latest release
   published as a GitHub release.
 
 ## Settled decisions — do not reopen
@@ -189,6 +189,12 @@ For every user-facing change:
   is deliberately unwrapped (it awaits a model, then re-reads the store;
   its writes still pass through `writeStore`'s lock). Stale locks (30s) from
   crashed processes are stolen; wait timeout is 5s and fails loudly.
+- Negative feedback (`memory_feedback`) is a floored multiplicative
+  demotion in `scoreBreakdown` (×0.2 floor), never a deletion: exact
+  searches must still find heavily dismissed memories. Feedback is
+  query-independent by design (there is no per-query dismissal state);
+  merges sum the counts, superseding resets them, and notes refuse
+  feedback because they are file-authoritative.
 - Do not merge notes into plain memories, and never stitch note revisions.
 - A new hidden/expired state must be excluded in **all** of: search, context,
   merge candidates, compaction and conflict checks.
@@ -241,7 +247,8 @@ For every user-facing change:
 ## Roadmap and next steps
 
 Done: multilingual search (11 languages, scripts, custom lexicon), relevance
-injection, `memory_why` score explanations, safe merging, `supersedes`, fair context budget, doctor conflict
+injection, `memory_why` score explanations, `memory_feedback` negative
+feedback, cross-process store lock, safe merging, `supersedes`, fair context budget, doctor conflict
 checks, state expiry, JSON export/import, end-to-end lifecycle test, seeded
 real-world scenario test, chat/model handoffs (`memory_handoff`),
 project-first ordering for fresh chats, associative links and

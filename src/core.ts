@@ -37,6 +37,9 @@ export type Memory = {
   lastAccessedAt?: number
   /** How many times the memory was explicitly read via memory_get. */
   accessCount?: number
+  /** "Not useful" marks from memory_feedback; demotes ranking by a floored
+   * multiplicative factor (see scoreBreakdown). Absent means none. */
+  negativeFeedback?: number
   /** Id of the memory that replaced this one; superseded entries are hidden. */
   supersededBy?: string
   /** When this temporary state memory stops influencing new sessions. */
@@ -199,6 +202,11 @@ function coerceMemory(raw: any): Memory | undefined {
     accessCount:
       typeof raw.accessCount === "number" && Number.isFinite(raw.accessCount)
         ? Math.max(0, Math.trunc(raw.accessCount))
+        : undefined,
+    negativeFeedback:
+      typeof raw.negativeFeedback === "number" &&
+      Number.isFinite(raw.negativeFeedback)
+        ? Math.max(0, Math.trunc(raw.negativeFeedback))
         : undefined,
     supersededBy:
       typeof raw.supersededBy === "string" && raw.supersededBy
@@ -728,7 +736,8 @@ export type TokenMatch = {
 /**
  * Itemised version of score(). Invariant: phrase + exact tokens + token
  * matches + tag points + concept bonus = subtotal; then
- * subtotal * antonymFactor * noteFactor + boosts = total (= score()).
+ * subtotal * antonymFactor * noteFactor * feedbackFactor + boosts
+ * = total (= score()).
  */
 export type ScoreBreakdown = {
   total: number
@@ -744,6 +753,7 @@ export type ScoreBreakdown = {
   antonymMismatch: boolean
   antonymFactor: number
   noteFactor: number
+  feedbackFactor: number
   recencyBoost: number
   familiarityBoost: number
   pinnedBoost: number
@@ -768,6 +778,7 @@ export function scoreBreakdown(
     antonymMismatch: false,
     antonymFactor: 1,
     noteFactor: 1,
+    feedbackFactor: 1,
     recencyBoost: 0,
     familiarityBoost: 0,
     pinnedBoost: 0,
@@ -941,6 +952,13 @@ export function scoreBreakdown(
   if (s > 0 && isNote(m)) {
     b.noteFactor = NOTE_SCORE_FACTOR
     s *= NOTE_SCORE_FACTOR
+  }
+  // Negative feedback ("not useful" marks): a floored multiplicative
+  // demotion, so a lexical hit is never erased, only pushed down.
+  const dismissals = Math.max(0, Math.trunc(m.negativeFeedback ?? 0))
+  if (s > 0 && dismissals > 0) {
+    b.feedbackFactor = Math.max(0.2, 1 / (1 + 0.25 * dismissals))
+    s *= b.feedbackFactor
   }
 
   // No lexical match at all? Then it is not a hit, no matter how recent.
@@ -1322,6 +1340,8 @@ export function formatMemory(
   if (isExpired(m)) meta.push("expired state")
   if (m.links && m.links.length > 0) meta.push(`links:${m.links.join(",")}`)
   if ((m.accessCount ?? 0) > 0) meta.push(`accessed ${m.accessCount}`)
+  if ((m.negativeFeedback ?? 0) > 0)
+    meta.push(`dismissed x${m.negativeFeedback}`)
   const metaSuffix = meta.length ? ` {${meta.join(", ")}}` : ""
   return `- [${m.id}] ${pin}${m.text}${metaSuffix}${tags}`
 }
@@ -1380,6 +1400,11 @@ export function whySummary(exp: MemoryExplanation): string {
   if (b.antonymMismatch)
     parts.push(`antonym penalty x${b.antonymFactor} (query and memory take opposite sides)`)
   if (b.noteFactor < 1) parts.push(`note factor x${b.noteFactor}`)
+  const dismissals = exp.memory.negativeFeedback ?? 0
+  if (b.feedbackFactor < 1 && dismissals > 0)
+    parts.push(
+      `negative feedback x${fmt2(b.feedbackFactor)} (${dismissals} dismissal${dismissals === 1 ? "" : "s"})`,
+    )
   if (b.recencyBoost > 0) parts.push(`recency +${fmt2(b.recencyBoost)}`)
   if (b.familiarityBoost > 0)
     parts.push(`familiarity +${fmt2(b.familiarityBoost)}`)
@@ -1440,6 +1465,7 @@ export function statsText(store: Store): string {
   const lessons = plain.filter((m) => m.kind === "lesson").length
   const superseded = plain.filter(isSuperseded).length
   const expired = plain.filter((m) => isExpired(m)).length
+  const dismissed = plain.filter((m) => (m.negativeFeedback ?? 0) > 0).length
   const accessed = plain.filter((m) => (m.accessCount ?? 0) > 0).length
   const chars = plain.reduce((n, m) => n + m.text.length, 0)
   const tagCount = new Map<string, number>()
@@ -1457,6 +1483,7 @@ export function statsText(store: Store): string {
     `lessons: ${lessons}`,
     superseded > 0 ? `superseded: ${superseded}` : "",
     expired > 0 ? `expired state: ${expired}` : "",
+    dismissed > 0 ? `dismissed: ${dismissed} (negative feedback)` : "",
     accessed > 0 ? `accessed: ${accessed}` : "",
     `pinned: ${pinned}`,
     `total chars: ${chars}`,
@@ -1734,6 +1761,12 @@ export function mergeInto(
   else delete base.links
   const accessCount = (base.accessCount ?? 0) + (incoming.accessCount ?? 0)
   if (accessCount > 0) base.accessCount = accessCount
+  // Dismissals carry over a merge sum-wise: the merged content is what was
+  // marked not useful, whichever wording survived.
+  const negativeFeedback =
+    (base.negativeFeedback ?? 0) + (incoming.negativeFeedback ?? 0)
+  if (negativeFeedback > 0)
+    base.negativeFeedback = Math.min(negativeFeedback, 99)
   const accessedAt = Math.max(
     base.lastAccessedAt ?? 0,
     incoming.lastAccessedAt ?? 0,
@@ -1960,6 +1993,43 @@ export function touchMemory(
   m.lastAccessedAt = Date.now()
   writeStore(layout, store)
   return m
+}
+
+export type FeedbackResult = {
+  id: string
+  negativeFeedback: number
+  changed: boolean
+  note: boolean
+}
+
+/**
+ * Local negative feedback: mark a memory "not useful" (useful=false) so it
+ * ranks lower in future searches, or undo one such mark (useful=true).
+ * The demotion is a floored multiplicative factor in score(), so exact
+ * searches still find the memory. Notes are file-authoritative, so a
+ * dismissal cannot be stored on them — reported via `note: true` instead
+ * of silently vanishing on the next sync.
+ */
+export function feedbackMemory(
+  layout: Layout,
+  store: Store,
+  id: string,
+  useful: boolean,
+): FeedbackResult | undefined {
+  const m = store.memories.find((x) => x.id === id)
+  if (!m) return undefined
+  const before = Math.max(0, Math.trunc(m.negativeFeedback ?? 0))
+  if (isNote(m))
+    return { id: m.id, negativeFeedback: before, changed: false, note: true }
+  const after = useful
+    ? Math.max(0, before - 1)
+    : Math.min(before + 1, 99)
+  if (after === before)
+    return { id: m.id, negativeFeedback: before, changed: false, note: false }
+  if (after > 0) m.negativeFeedback = after
+  else delete m.negativeFeedback
+  writeStore(layout, store)
+  return { id: m.id, negativeFeedback: after, changed: true, note: false }
 }
 
 /**

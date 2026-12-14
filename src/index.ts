@@ -19,6 +19,7 @@ import {
   ensureLayout,
   explainMemory,
   explainSearch,
+  feedbackMemory,
   extractionPrompt,
   exportToFile,
   formatExplanationList,
@@ -90,6 +91,7 @@ const MUTATING_TOOLS = new Set([
   "import",
   "compact",
   "maintain",
+  "feedback",
 ])
 const MUTATING_COMMAND_VERBS = new Set([
   "pin",
@@ -101,6 +103,7 @@ const MUTATING_COMMAND_VERBS = new Set([
   "import",
   "handoff",
   "get",
+  "feedback",
 ])
 
 function clamp(value: unknown, min: number, max: number, fallback: number): number {
@@ -609,6 +612,50 @@ export default Plugin.define({
         },
       })
 
+      add({
+        name: "feedback",
+        description:
+          "Record local negative feedback: mark a memory as not useful for the context it surfaced in, so it ranks lower in future searches (a floored demotion — exact searches still find it; see memory_why). Pass useful:true to undo one dismissal. Notes cannot take feedback because they are file-backed. No model call.",
+        input: {
+          type: "object",
+          properties: {
+            id: { type: "string" },
+            useful: {
+              type: "boolean",
+              description:
+                "false = this memory was not useful (adds one dismissal); true = undo one previous dismissal.",
+            },
+          },
+          required: ["id", "useful"],
+          additionalProperties: false,
+        },
+        execute: async (input: any) => {
+          const id = String(input.id ?? "").trim()
+          if (!id) return { content: "Nothing to mark: pass id." }
+          const useful = input.useful === true
+          const store = readStore(layout)
+          const res = feedbackMemory(layout, store, id, useful)
+          if (!res) return { content: `No memory with id ${id}.` }
+          if (res.note) {
+            const mem = store.memories.find((m) => m.id === id)
+            return {
+              content: `That is a note file (${mem?.source ?? res.id}). Negative feedback cannot be stored on notes; edit or delete the file, then run memory_sync.`,
+            }
+          }
+          if (!res.changed)
+            return {
+              content: useful
+                ? `${id} has no dismissals to undo.`
+                : `${id} is already at the dismissal cap (${res.negativeFeedback}).`,
+            }
+          return {
+            content: useful
+              ? `Undid one dismissal on ${id} (dismissals remaining: ${res.negativeFeedback}).`
+              : `Marked ${id} as not useful (dismissals: ${res.negativeFeedback}). It will rank lower in future searches; pass useful:true to undo one dismissal.`,
+          }
+        },
+      })
+
       editor.add({
         name: "list",
         description:
@@ -1043,7 +1090,7 @@ export default Plugin.define({
       editor.add({
         name: "memory",
         description:
-          "Manage long-term memory: /memory | /memory stats | /memory doctor | /memory search <q> | /memory why <q> | /memory why <id> <q> | /memory get <id> | /memory pin <id> | /memory unpin <id> | /memory forget <id> | /memory compact | /memory maintain [--dry-run] | /memory sync | /memory export [file] | /memory import <file> [--dry-run] | /memory handoff <text> | /memory extract",
+          "Manage long-term memory: /memory | /memory stats | /memory doctor | /memory search <q> | /memory why <q> | /memory why <id> <q> | /memory get <id> | /memory feedback <id> [--useful] | /memory pin <id> | /memory unpin <id> | /memory forget <id> | /memory compact | /memory maintain [--dry-run] | /memory sync | /memory export [file] | /memory import <file> [--dry-run] | /memory handoff <text> | /memory extract",
         execute: async ({ sessionID, prompt }: any) => {
           const raw = String(prompt?.text ?? "").trim()
           const [verb, ...rest] = raw.split(/\s+/).filter(Boolean)
@@ -1112,6 +1159,33 @@ export default Plugin.define({
                     (results.length === 0
                       ? "\nTry other keywords or another language; if this is a new durable fact, save it now with memory_save."
                       : "")
+                }
+                break
+              }
+              case "feedback": {
+                const undo = /(?:^|\s)--?useful(?=\s|$)/i.test(arg)
+                const id = arg
+                  .replace(/(?:^|\s)--?useful(?=\s|$)/i, " ")
+                  .trim()
+                if (!id) {
+                  out =
+                    "Usage: /memory feedback <id> | /memory feedback <id> --useful"
+                  break
+                }
+                const res = feedbackMemory(layout, store, id, undo)
+                if (!res) {
+                  out = `No memory with id ${id}.`
+                } else if (res.note) {
+                  const mem = store.memories.find((m) => m.id === id)
+                  out = `That is a note file (${mem?.source ?? res.id}). Negative feedback cannot be stored on notes; edit or delete the file, then /memory sync.`
+                } else if (!res.changed) {
+                  out = undo
+                    ? `${id} has no dismissals to undo.`
+                    : `${id} is already at the dismissal cap (${res.negativeFeedback}).`
+                } else {
+                  out = undo
+                    ? `Undid one dismissal on ${id} (dismissals remaining: ${res.negativeFeedback}).`
+                    : `Marked ${id} as not useful (dismissals: ${res.negativeFeedback}).`
                 }
                 break
               }

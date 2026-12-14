@@ -8,6 +8,14 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `memory_feedback` tool (and `/memory feedback <id> [--useful]`): local
+  negative feedback. Marking a memory "not useful" demotes it in future
+  ranking by a floored multiplicative factor (×1/(1+0.25·dismissals), floor
+  ×0.2 — exact searches still find it, and `memory_why` shows the factor);
+  `useful:true` undoes one dismissal. Dismissals sum across merges and
+  reset when a memory is superseded; notes refuse feedback because they are
+  file-backed. No model call; ranking of never-dismissed memories is
+  unchanged (benchmark re-verified identical).
 - Cross-process store lock: mutating tools and `/memory` write verbs now run
   their read-modify-write section under an atomic-mkdir lock
   (`acquireStoreLock`/`withStoreLock`, Node builtins only), and `writeStore`
@@ -26,7 +34,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
     the existing Arabic-article/Persian-plural rule.
   - Lexicon: بیرەوەری (Sorani "memory") joined the memory concept group,
     and a new device concept group (دستگاه/ئامێر/cîhaz/...) was added.
-- 120 tests in total.
+- 123 tests in total.
 
 ## [1.12.0] - 2026-12-14
 
