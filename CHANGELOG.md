@@ -6,6 +6,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.13.0] - 2026-12-14
+
 ### Added
 
 - `memory_feedback` tool (and `/memory feedback <id> [--useful]`): local
