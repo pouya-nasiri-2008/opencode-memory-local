@@ -12,6 +12,7 @@ import {
   createLayout,
   doctorText,
   explainMemory,
+  feedbackMemory,
   explainSearch,
   forgetMemories,
   formatExplanationList,
@@ -1279,6 +1280,12 @@ describe("memory_why score explanations", () => {
         createdAt: now - 400 * 86_400_000,
         accessCount: 3,
       }),
+      mem({
+        id: "mem_dismissed",
+        text: "Deploy service uses blue containers",
+        tags: ["deploy"],
+        negativeFeedback: 4,
+      }),
     ]
     const queries = [
       "backup server",
@@ -1287,6 +1294,7 @@ describe("memory_why score explanations", () => {
       "server never",
       "prefers short answers",
       "sensor calibration",
+      "deploy service containers",
       "zxqvault unrelated",
       "",
     ]
@@ -1306,7 +1314,10 @@ describe("memory_why score explanations", () => {
           expect(b.recencyBoost).toBe(0)
         } else {
           expect(
-            b.subtotal * b.antonymFactor * b.noteFactor +
+            b.subtotal *
+              b.antonymFactor *
+              b.noteFactor *
+              b.feedbackFactor +
               b.recencyBoost +
               b.familiarityBoost +
               b.pinnedBoost,
@@ -1585,6 +1596,138 @@ describe("store lock", () => {
       readStore(l).memories.find((m) => m.id === "mem_counter")?.accessCount,
     ).toBe(20)
   }, 30_000)
+})
+
+describe("negative feedback", () => {
+  test("dismissals demote by a floored factor, never erase a hit", () => {
+    const l = layout()
+    const a = saveMemory(
+      l,
+      readStore(l),
+      "Deploy service uses blue containers",
+      ["blue"],
+      false,
+    )
+    const b = saveMemory(
+      l,
+      readStore(l),
+      "Deploy service uses green containers",
+      ["green"],
+      false,
+    )
+    const q = "deploy service containers"
+
+    feedbackMemory(l, readStore(l), a.id, false)
+    feedbackMemory(l, readStore(l), a.id, false)
+    const store = readStore(l)
+
+    const hits = searchMemories(store, q)
+    expect(hits.map((m) => m.id)).toEqual([b.id, a.id])
+
+    const bd = scoreBreakdown(store.memories.find((m) => m.id === a.id)!, q)
+    expect(bd.feedbackFactor).toBeCloseTo(1 / 1.5, 6)
+    expect(bd.total).toBeGreaterThan(0)
+    expect(formatMemoryExplanation(explainMemory(store, a.id, q)!)).toContain(
+      "negative feedback x0.67 (2 dismissals)",
+    )
+
+    // Even heavy dismissal keeps a lexical hit findable, just last.
+    for (let i = 0; i < 30; i++) feedbackMemory(l, readStore(l), a.id, false)
+    const heavy = readStore(l)
+    expect(
+      scoreBreakdown(heavy.memories.find((m) => m.id === a.id)!, q)
+        .feedbackFactor,
+    ).toBe(0.2)
+    expect(searchMemories(heavy, "blue")[0].id).toBe(a.id)
+  })
+
+  test("feedbackMemory increments, undoes, persists and refuses notes", () => {
+    const l = layout()
+    const plain = saveMemory(
+      l,
+      readStore(l),
+      "The staging server is eu-west-2",
+      ["staging"],
+      false,
+    )
+
+    expect(feedbackMemory(l, readStore(l), plain.id, false)).toEqual({
+      id: plain.id,
+      negativeFeedback: 1,
+      changed: true,
+      note: false,
+    })
+    expect(
+      readStore(l).memories.find((m) => m.id === plain.id)?.negativeFeedback,
+    ).toBe(1)
+    expect(feedbackMemory(l, readStore(l), plain.id, false)?.negativeFeedback).toBe(2)
+    expect(feedbackMemory(l, readStore(l), plain.id, true)).toEqual({
+      id: plain.id,
+      negativeFeedback: 1,
+      changed: true,
+      note: false,
+    })
+    expect(feedbackMemory(l, readStore(l), plain.id, true)?.negativeFeedback).toBe(0)
+    expect(
+      readStore(l).memories.find((m) => m.id === plain.id)?.negativeFeedback,
+    ).toBeUndefined()
+    expect(feedbackMemory(l, readStore(l), plain.id, true)).toEqual({
+      id: plain.id,
+      negativeFeedback: 0,
+      changed: false,
+      note: false,
+    })
+    expect(feedbackMemory(l, readStore(l), "mem_missing", false)).toBeUndefined()
+
+    const noted = {
+      id: "mem_note_fb",
+      text: "# Deploy\nStaging lives in eu-west-2",
+      tags: [],
+      pinned: false,
+      scope: "global" as const,
+      kind: "fact" as const,
+      source: "notes/deploy.md",
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    }
+    writeStore(l, { version: 2, memories: [...readStore(l).memories, noted] })
+    expect(feedbackMemory(l, readStore(l), noted.id, false)).toEqual({
+      id: noted.id,
+      negativeFeedback: 0,
+      changed: false,
+      note: true,
+    })
+    expect(
+      readStore(l).memories.find((m) => m.id === noted.id)?.negativeFeedback,
+    ).toBeUndefined()
+  })
+
+  test("merging carries dismissals over and stats counts them", () => {
+    const now = Date.now()
+    const base: any = {
+      id: "mem_base",
+      text: "alpha beta",
+      tags: [],
+      pinned: false,
+      scope: "global",
+      kind: "fact",
+      negativeFeedback: 2,
+      createdAt: now,
+      updatedAt: now,
+    }
+    const incoming: any = {
+      ...base,
+      id: "mem_incoming",
+      text: "alpha beta gamma",
+      negativeFeedback: 3,
+    }
+    expect(mergeInto(base, incoming)).toBe(true)
+    expect(base.negativeFeedback).toBe(5)
+
+    const l = layout()
+    writeStore(l, { version: 2, memories: [base] })
+    expect(statsText(readStore(l))).toContain("dismissed: 1")
+  })
 })
 
 describe("autonomous episodic forgetting", () => {
