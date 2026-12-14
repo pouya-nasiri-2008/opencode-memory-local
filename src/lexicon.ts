@@ -13,7 +13,7 @@
 export const CONCEPT_GROUPS: string[][] = [
   // memory
   ["memory", "memories", "remember", "حافظه", "ذاكرة", "bellek", "hafıza",
-    "بیرگە", "حافظە", "bîr", "bîranîn", "հիշողություն", "μνήμη", "память",
+    "بیرەوەری", "بیرگە", "حافظە", "bîr", "bîranîn", "հիշողություն", "μνήμη", "память",
     "memoria", "mémoire", "gedächtnis", "speicher"],
   // plugin (previously only matched via consonant skeletons)
   ["plugin", "plugins", "plug-in", "پلاگین", "плагин", "eklenti", "إضافة",
@@ -73,6 +73,9 @@ export const CONCEPT_GROUPS: string[][] = [
   // tool
   ["tool", "tools", "ابزار", "أداة", "araç", "ئامراز", "amûr", "գործիք",
     "εργαλείο", "инструмент", "herramienta", "outil", "werkzeug"],
+  // device
+  ["device", "devices", "دستگاه", "جهاز", "cihaz", "ئامێر", "cîhaz",
+    "συσκευή", "устройство", "dispositivo", "appareil", "gerät"],
   // save
   ["save", "saved", "ذخیره", "حفظ", "kaydet", "پاشەکەوت", "tomar", "պահել",
     "αποθήκευση", "сохранить", "guardar", "enregistrer", "speichern"],

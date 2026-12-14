@@ -52,6 +52,14 @@ const TARGETS: { id: string; text: string }[] = [
   { id: "hotfix-today", text: "The hotfix deploy happens today at noon" },
   { id: "next-step", text: "The next step is to run doctor before the handoff" },
   { id: "search-notes", text: "Search the notes for the VPN address" },
+  {
+    id: "memory-ckb",
+    text: "بیرەوەریی پلاگین لە دیتابیسێکی ناوەکی لەسەر ئامێرەکە هەڵدەگیرێت",
+  },
+  {
+    id: "memory-kmr",
+    text: "Bîranîna plugînê di databese de tê hilanîn",
+  },
 ]
 
 // Every case has exactly one relevant memory. Categories describe the bridge
@@ -143,6 +151,23 @@ const CASES: BenchCase[] = [
   // search-notes
   { target: "search-notes", category: "exact", query: "search notes VPN address" },
   { target: "search-notes", category: "cross-lingual", query: "جستجو در یادداشت‌ها" },
+  // memory-ckb: Sorani memory, reached from Sorani, English and Persian.
+  // The suffixed Sorani forms need suffix stripping in expandLexicon and
+  // بیرەوەری in the memory concept group.
+  { target: "memory-ckb", category: "exact", query: "بیرەوەریی پلاگین" },
+  { target: "memory-ckb", category: "cross-lingual", query: "plugin memory device" },
+  { target: "memory-ckb", category: "cross-lingual", query: "حافظه پلاگین دیتابیسێکی" },
+  { target: "memory-ckb", category: "exact", query: "دیتابیسێکی ناوەکی" },
+  // memory-kmr: Kurmanji memory, reached from Kurmanji and English.
+  { target: "memory-kmr", category: "typo-inflection", query: "bîranîn plugînê" },
+  { target: "memory-kmr", category: "cross-lingual", query: "memory plugînê" },
+  { target: "memory-kmr", category: "loanword", query: "databese" },
+  // Kurdish queries against pre-existing targets (suffix stripping):
+  // Kurmanji definite/plural suffixes on mîheng/server
+  { target: "settings-en", category: "cross-lingual", query: "mîhengên serverê" },
+  // Sorani definite/plural suffixes on وەڵام/کورت; the short/long antonym
+  // penalty must keep long-en behind short-fa.
+  { target: "short-fa", category: "cross-lingual", query: "وەڵامە کورتەکان" },
 ]
 
 // Deterministic unrelated filler so ranking has to work against a realistic

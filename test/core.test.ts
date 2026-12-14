@@ -1434,6 +1434,46 @@ describe("memory_why score explanations", () => {
   })
 })
 
+describe("Kurdish bridging", () => {
+  test("suffixed Sorani and Kurmanji queries find English memories", () => {
+    const l = layout()
+    const en = saveMemory(
+      l,
+      readStore(l),
+      "The plugin memory is stored locally on this device",
+      ["en"],
+      false,
+    )
+    saveMemory(l, readStore(l), "Team lunch on Thursdays at the bistro", ["misc"], false)
+    const store = readStore(l)
+
+    // Sorani definite/possessive suffix: بیرەوەریی = بیرەوەری + یی,
+    // پلاگینەکە = پلاگین + ەکە. Both must strip to known lexicon terms.
+    expect(searchMemories(store, "بیرەوەریی پلاگینەکە")[0].id).toBe(en.id)
+    // Kurmanji definite suffixes: bîranîna, plugînê.
+    expect(searchMemories(store, "bîranîna plugînê")[0].id).toBe(en.id)
+    // Kurmanji plural/definite on a settings query finding an English memory
+    // is covered by the benchmark; here the plain forms must bridge too.
+    expect(searchMemories(store, "بیرەوەری پلاگین")[0].id).toBe(en.id)
+  })
+
+  test("Sorani queries find Kurmanji memories and vice versa", () => {
+    const l = layout()
+    const kmr = saveMemory(
+      l,
+      readStore(l),
+      "Bîranîna plugînê di databese de tê hilanîn",
+      ["kmr"],
+      false,
+    )
+    saveMemory(l, readStore(l), "The weather is sunny over the harbour", ["misc"], false)
+    const store = readStore(l)
+
+    expect(searchMemories(store, "بیرەوەری پلاگین")[0].id).toBe(kmr.id)
+    expect(searchMemories(store, "حافظه پلاگین")[0].id).toBe(kmr.id)
+  })
+})
+
 describe("autonomous episodic forgetting", () => {
   test("maintenance deletes long-expired episodes after grace, nothing else", () => {
     const l = layout()

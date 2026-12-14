@@ -509,8 +509,25 @@ export function readLexiconFile(file: string): string[][] {
   }
 }
 
-// Strip a known article/plural only when the remainder is a known term, so
-// normal words stay intact: الذاكرة -> ذاكرة, حافظه‌ها -> حافظه.
+// Strip a known article/plural/suffix only when the remainder is a known
+// term, so normal words stay intact: الذاكرة -> ذاكرة, حافظه‌ها -> حافظه.
+// Kurdish suffixes follow the same rule: Sorani بیرەوەریی -> بیرەوەری,
+// وەڵامەکان -> وەڵام; Kurmanji plugînê -> plugîn, mîhengên -> mîheng,
+// bîranîna -> bîranîn. Tokens reach here already normalized (Latin accents
+// folded: plugînê is "plugine"), so Latin suffixes are listed folded.
+// Longest first so ەکان beats کان beats ە.
+const LEXICON_SUFFIXES = [
+  "ەکان",
+  "ەکە",
+  "یی",
+  "کان",
+  "ene",
+  "eke",
+  "en",
+  "e",
+  "ە",
+  "a",
+]
 function expandLexicon(lexicon: Lexicon, term: string): string[] {
   const direct = lexicon.get(term)
   if (direct) return direct
@@ -521,6 +538,11 @@ function expandLexicon(lexicon: Lexicon, term: string): string[] {
   if (term.endsWith("ها") && term.length >= 4) {
     const plural = lexicon.get(term.slice(0, -2))
     if (plural) return plural
+  }
+  for (const suffix of LEXICON_SUFFIXES) {
+    if (term.length - suffix.length < 3 || !term.endsWith(suffix)) continue
+    const stripped = lexicon.get(term.slice(0, -suffix.length))
+    if (stripped) return stripped
   }
   return [term]
 }
