@@ -16,9 +16,15 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   and per category. First measured run (2026-12-14): R@1=0.951,
   R@10=1.000, MRR=0.970; all discrimination cases rank first. A scale
   variant past 300 memories exercises the inverted-index candidate path.
-- Multi-OS CI: the test/typecheck workflow now runs on Ubuntu, Windows
-  and macOS (previously Ubuntu only), covering the platform path handling
-  the plugin promises in the README.
+- Multi-OS CI: the test/typecheck workflow now runs on Ubuntu and Windows
+  (previously Ubuntu only), covering the platform path handling the plugin
+  promises in the README. macOS was in the matrix briefly on 2026-12-14 and
+  removed the same day: GitHub-hosted macOS arm64 jobs were repeatedly
+  cancelled after ~15 minutes in queue with zero steps ("job was not
+  acquired by Runner of type hosted", capacity constraints) — a GitHub-side
+  shortage, not a test failure. Restore `macos-latest` when hosted runners
+  are acquired reliably again; plugin macOS runtime support is unchanged,
+  only CI coverage is paused.
 - 109 tests in total.
 
 ## [1.11.1] - 2026-12-13
