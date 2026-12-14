@@ -230,9 +230,11 @@ project-first ordering for fresh chats, associative links and
 access-reinforced recency, a multilingual retrieval benchmark with
 recall@k/MRR regression floors (first measured 2026-12-14:
 R@1=0.951, R@10=1.000, MRR=0.970 over 61 cases), and multi-OS CI
-(Linux/Windows; macOS was dropped 2026-12-14 after hosted arm64 jobs were
-cancelled unacquired after ~15 min in queue — restore `macos-latest` when
-GitHub capacity recovers; macOS runtime support itself is unchanged).
+(Linux/Windows on x64 and ARM64 — `ubuntu-latest`, `windows-latest`,
+`ubuntu-24.04-arm`, `windows-11-arm`; the ARM64 runners are cloud VMs, not
+Raspberry Pi hardware. macOS was dropped 2026-12-14 after hosted arm64 jobs
+were cancelled unacquired after ~15 min in queue — restore `macos-latest`
+when GitHub capacity recovers; macOS runtime support itself is unchanged).
 
 Deliberately not done: semantic matching of completely unrelated sentences.
 Without a model or embeddings it is not honest to promise it, and the
