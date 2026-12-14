@@ -17,7 +17,7 @@ calls, telemetry or embeddings in the core behaviour.
 - Repo: https://github.com/pouya-nasiri-2008/opencode-memory-local (public, MIT)
 - Install: `opencode plugin add github:pouya-nasiri-2008/opencode-memory-local`
 - Tests: `bun test` · Typecheck: `bun run typecheck`
-- Current scale: 109 tests in 4 files, all green; CI green; latest release
+- Current scale: 113 tests in 4 files, all green; CI green; latest release
   published as a GitHub release.
 
 ## Settled decisions — do not reopen
@@ -100,6 +100,12 @@ Important mechanics:
   0.6 decay) and surface linked memories in context; only explicit
   `memory_get` reads call `touchMemory` (search/injection never write), and
   recency uses `lastTouchedAt` while `updatedAt` stays the edit time.
+- Explanation is not a second scorer: `score()` delegates to
+  `scoreBreakdown()` (components always sum to the total) and
+  `searchMemories()` is `searchScored()` sliced, so `memory_why`
+  (`explainMemory`/`explainSearch`) reports the exact ranking provenance —
+  including link activation and hidden state — and stays read-only
+  (no rehearsal, unlike `memory_get`).
 - Retrieval layers: `score()` adds a capped concept-overlap bonus
   (jaccard >= 0.5) so full paraphrases beat partial exact matches; above
   300 memories, `searchCandidateIds` narrows scoring to a proven superset
@@ -223,7 +229,7 @@ For every user-facing change:
 ## Roadmap and next steps
 
 Done: multilingual search (11 languages, scripts, custom lexicon), relevance
-injection, safe merging, `supersedes`, fair context budget, doctor conflict
+injection, `memory_why` score explanations, safe merging, `supersedes`, fair context budget, doctor conflict
 checks, state expiry, JSON export/import, end-to-end lifecycle test, seeded
 real-world scenario test, chat/model handoffs (`memory_handoff`),
 project-first ordering for fresh chats, associative links and

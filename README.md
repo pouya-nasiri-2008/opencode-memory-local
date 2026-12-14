@@ -8,7 +8,7 @@ Plain files on your computer. No cloud. No telemetry. No extra model calls.
 
 [![CI](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml/badge.svg)](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pouya-nasiri-2008/opencode-memory-local?color=success)](https://github.com/pouya-nasiri-2008/opencode-memory-local/releases)
-[![Tests](https://img.shields.io/badge/tests-109%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
+[![Tests](https://img.shields.io/badge/tests-113%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 [English](README.md) · [کوردیی سۆرانی](README.ckb.md) · [Kurdî](README.kmr.md) · [Հայերեն](README.hy.md) · [Ελληνικά](README.el.md)
@@ -117,6 +117,7 @@ The plugin registers a `memory` namespace. Models see `memory_*`; Code Mode sees
 | --- | --- |
 | `memory_save` | Save a fact; pass `supersedes: ["id"]` to hide outdated ones (near-duplicates merge without dropping details; warns on likely conflicts and time-sensitive wording; tags are inferred from known concepts when omitted) |
 | `memory_search` | Search by keyword, tolerates typos and Persian/Arabic spelling variants; note results show the text around the match; expired/superseded entries are hidden |
+| `memory_why` | Explain a result: itemised score breakdown (exact, typo, synonym/stem/skeleton matches, tags, shared concepts, antonym/note penalties, recency/familiarity/pinned boosts), rank, link activation and hidden state. With an `id`, explain that one memory against the query; without, the top hits. Read-only — does not rehearse like `memory_get` |
 | `memory_list` | List memories: pinned first, then newest; expired/superseded last |
 | `memory_get` | Read a full memory or a whole note (explicit reads reinforce its recency) |
 | `memory_update` | Edit text/tags/links, pin, change kind, move global/project, supersede old ids |
