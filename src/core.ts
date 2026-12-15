@@ -21,6 +21,24 @@ export const MEMORY_KINDS = [
 export type MemoryKind = (typeof MEMORY_KINDS)[number]
 export type MemoryScope = "global" | "project"
 
+export type MemoryOrigin = "user" | "extracted" | "imported"
+
+/**
+ * Where a memory came from. Absent means legacy (pre-provenance stores),
+ * treated as trusted user content. Extracted memories are staged as
+ * candidates (see candidates.json) and only enter the main store after
+ * corroboration or explicit confirmation, at which point `promoted` says
+ * how they crossed.
+ */
+export type MemoryProvenance = {
+  origin: MemoryOrigin
+  sessionId?: string
+  batchId?: string
+  evidence?: { quote: string }
+  corroboratedBy?: string[]
+  promoted?: "corroboration" | "user" | "auto"
+}
+
 export type Memory = {
   id: string
   text: string
@@ -40,6 +58,8 @@ export type Memory = {
   /** "Not useful" marks from memory_feedback; demotes ranking by a floored
    * multiplicative factor (see scoreBreakdown). Absent means none. */
   negativeFeedback?: number
+  /** Provenance (see MemoryProvenance). Absent means legacy/user content. */
+  prov?: MemoryProvenance
   /** Id of the memory that replaced this one; superseded entries are hidden. */
   supersededBy?: string
   /** When this temporary state memory stops influencing new sessions. */
@@ -53,6 +73,7 @@ export type Store = { version: number; memories: Memory[] }
 export type Layout = {
   dataDir: string
   storeFile: string
+  candidatesFile: string
   notesDir: string
   backupDir: string
   maxBackups: number
@@ -72,6 +93,8 @@ export type SaveMeta = {
   links?: string[]
   /** Concept lexicon used for cross-language duplicate detection. */
   lexicon?: Lexicon
+  /** Provenance origin to stamp; defaults to "user" (explicit save). */
+  origin?: MemoryOrigin
 }
 
 export type SyncResult = {
@@ -141,6 +164,7 @@ export function createLayout(
   return {
     dataDir,
     storeFile: path.join(dataDir, "memories.json"),
+    candidatesFile: path.join(dataDir, "candidates.json"),
     notesDir,
     backupDir: path.join(dataDir, "backups"),
     maxBackups,
@@ -165,6 +189,42 @@ function toTags(value: unknown): string[] {
   return Array.from(
     new Set(value.map((t) => String(t)).filter((t) => t.length > 0)),
   )
+}
+
+function coerceProvenance(raw: any): MemoryProvenance | undefined {
+  if (!raw || typeof raw !== "object") return undefined
+  const origin = raw.origin
+  if (origin !== "user" && origin !== "extracted" && origin !== "imported")
+    return undefined
+  const str = (v: any, max: number): string | undefined =>
+    typeof v === "string" && v.trim() ? v.trim().slice(0, max) : undefined
+  const quote =
+    raw.evidence && typeof raw.evidence === "object"
+      ? str(raw.evidence.quote, 240)
+      : undefined
+  const corroboratedBy: string[] = []
+  if (Array.isArray(raw.corroboratedBy)) {
+    const seen = new Set<string>()
+    for (const x of raw.corroboratedBy) {
+      const s = String(x).trim()
+      if (s) seen.add(s)
+    }
+    corroboratedBy.push(...[...seen].slice(0, 5))
+  }
+  const promoted =
+    raw.promoted === "corroboration" ||
+    raw.promoted === "user" ||
+    raw.promoted === "auto"
+      ? raw.promoted
+      : undefined
+  return {
+    origin,
+    sessionId: str(raw.sessionId, 128),
+    batchId: str(raw.batchId, 64),
+    evidence: quote ? { quote } : undefined,
+    corroboratedBy: corroboratedBy.length > 0 ? corroboratedBy : undefined,
+    promoted,
+  }
 }
 
 function coerceMemory(raw: any): Memory | undefined {
@@ -208,6 +268,7 @@ function coerceMemory(raw: any): Memory | undefined {
       Number.isFinite(raw.negativeFeedback)
         ? Math.max(0, Math.trunc(raw.negativeFeedback))
         : undefined,
+    prov: coerceProvenance(raw.prov),
     supersededBy:
       typeof raw.supersededBy === "string" && raw.supersededBy
         ? raw.supersededBy
@@ -1405,6 +1466,15 @@ export function whySummary(exp: MemoryExplanation): string {
     parts.push(
       `negative feedback x${fmt2(b.feedbackFactor)} (${dismissals} dismissal${dismissals === 1 ? "" : "s"})`,
     )
+  const prov = exp.memory.prov
+  if (prov?.origin === "extracted") {
+    const quote = prov.evidence?.quote?.replace(/\s+/g, " ").trim()
+    parts.push(
+      `origin: extracted${prov.promoted ? `, promoted via ${prov.promoted}` : ""}${
+        quote ? ` (evidence: "${quote.slice(0, 80)}")` : ""
+      }`,
+    )
+  }
   if (b.recencyBoost > 0) parts.push(`recency +${fmt2(b.recencyBoost)}`)
   if (b.familiarityBoost > 0)
     parts.push(`familiarity +${fmt2(b.familiarityBoost)}`)
@@ -1454,9 +1524,13 @@ export function sortedMemories(memories: Memory[]): Memory[] {
   )
 }
 
-export function statsText(store: Store): string {
+export function statsText(store: Store, layout?: Layout): string {
   const { memories } = store
-  if (memories.length === 0) return "Memory is empty."
+  const candCount = layout ? readCandidates(layout).items.length : 0
+  if (memories.length === 0)
+    return candCount > 0
+      ? `Memory is empty.\ncandidates: ${candCount} awaiting review`
+      : "Memory is empty."
   const notes = memories.filter(isNote)
   const plain = memories.filter((m) => !isNote(m))
   const pinned = plain.filter((m) => m.pinned).length
@@ -1484,6 +1558,7 @@ export function statsText(store: Store): string {
     superseded > 0 ? `superseded: ${superseded}` : "",
     expired > 0 ? `expired state: ${expired}` : "",
     dismissed > 0 ? `dismissed: ${dismissed} (negative feedback)` : "",
+    candCount > 0 ? `candidates: ${candCount} awaiting review` : "",
     accessed > 0 ? `accessed: ${accessed}` : "",
     `pinned: ${pinned}`,
     `total chars: ${chars}`,
@@ -1739,6 +1814,37 @@ export function mergeTexts(
  * Notes are file-backed, so their newest text is authoritative and is not
  * combined with an older copy.
  */
+function mergeProvenance(
+  a: MemoryProvenance | undefined,
+  b: MemoryProvenance | undefined,
+): MemoryProvenance | undefined {
+  if (!a && !b) return undefined
+  const originRank = (o?: MemoryOrigin) =>
+    o === "user" ? 3 : o === "imported" ? 2 : o === "extracted" ? 1 : 0
+  const winner = originRank(b?.origin) > originRank(a?.origin) ? b : a
+  const loser = winner === a ? b : a
+  const promotedRank = (p?: MemoryProvenance["promoted"]) =>
+    p === "user" ? 3 : p === "corroboration" ? 2 : p === "auto" ? 1 : 0
+  const promoted =
+    promotedRank(b?.promoted) > promotedRank(a?.promoted)
+      ? b?.promoted
+      : a?.promoted
+  const corroboratedBy = Array.from(
+    new Set([
+      ...(a?.corroboratedBy ?? []),
+      ...(b?.corroboratedBy ?? []),
+    ]),
+  ).slice(0, 5)
+  return {
+    origin: winner?.origin ?? loser?.origin ?? "user",
+    sessionId: winner?.sessionId ?? loser?.sessionId,
+    batchId: winner?.batchId ?? loser?.batchId,
+    evidence: winner?.evidence ?? loser?.evidence,
+    corroboratedBy: corroboratedBy.length > 0 ? corroboratedBy : undefined,
+    promoted,
+  }
+}
+
 export function mergeInto(
   base: Memory,
   incoming: Memory,
@@ -1767,6 +1873,9 @@ export function mergeInto(
     (base.negativeFeedback ?? 0) + (incoming.negativeFeedback ?? 0)
   if (negativeFeedback > 0)
     base.negativeFeedback = Math.min(negativeFeedback, 99)
+  const prov = mergeProvenance(base.prov, incoming.prov)
+  if (prov) base.prov = prov
+  else delete base.prov
   const accessedAt = Math.max(
     base.lastAccessedAt ?? 0,
     incoming.lastAccessedAt ?? 0,
@@ -1840,6 +1949,7 @@ export function saveMemory(
     kind,
     links: links.length > 0 ? links : undefined,
     expiresAt,
+    prov: { origin: meta.origin ?? "user" },
     createdAt: now,
     updatedAt: now,
   }
@@ -1906,6 +2016,7 @@ export function saveMemory(
     }
     supersedeMemories(store, supersedes, best.m.id)
     writeStore(layout, store)
+    promoteCandidatesMatching(layout, store, best.m)
     return {
       id: best.m.id,
       merged: true,
@@ -1919,6 +2030,7 @@ export function saveMemory(
   supersedeMemories(store, supersedes, candidate.id)
   if (store.memories.length > COMPACT_AFTER) compactStore(layout, store)
   else writeStore(layout, store)
+  promoteCandidatesMatching(layout, store, candidate)
   return { id: candidate.id, merged: false, conflicts, duplicates, temporal }
 }
 
@@ -2030,6 +2142,323 @@ export function feedbackMemory(
   else delete m.negativeFeedback
   writeStore(layout, store)
   return { id: m.id, negativeFeedback: after, changed: true, note: false }
+}
+
+// ---------- trust layer: candidate staging ----------
+//
+// Automatically extracted facts never enter the main store directly. They
+// are staged in candidates.json, which search/injection never read, and
+// cross into the main store only via corroboration in a second distinct
+// session or explicit confirmation (memory_review / an explicit save of
+// the same fact). Candidates expire after 14 days; rejected texts are
+// tombstoned so the same fact cannot be re-staged with different wording.
+
+export const CANDIDATE_TTL_MS = 14 * DAY_MS
+const CANDIDATE_MAX_PER_BATCH = 3
+const CANDIDATE_MATCH_THRESHOLD = 0.85
+const REJECTED_CAP = 200
+
+export type CandidatesData = {
+  v: 1
+  items: Memory[]
+  rejected: { text: string; at: number }[]
+}
+
+const emptyCandidates = (): CandidatesData => ({
+  v: 1,
+  items: [],
+  rejected: [],
+})
+
+export function readCandidatesDetailed(layout: Layout): {
+  data: CandidatesData
+  corrupt: boolean
+} {
+  let raw: string
+  try {
+    raw = fs.readFileSync(layout.candidatesFile, "utf8")
+  } catch {
+    return { data: emptyCandidates(), corrupt: false }
+  }
+  try {
+    const parsed = JSON.parse(raw)
+    if (!parsed || !Array.isArray(parsed.items))
+      return { data: emptyCandidates(), corrupt: true }
+    const items = parsed.items
+      .map(coerceMemory)
+      .filter((m: Memory | undefined): m is Memory => Boolean(m))
+    const rejected = (Array.isArray(parsed.rejected) ? parsed.rejected : [])
+      .filter(
+        (r: any) =>
+          r &&
+          typeof r.text === "string" &&
+          typeof r.at === "number" &&
+          Number.isFinite(r.at),
+      )
+      .slice(-REJECTED_CAP)
+    return { data: { v: 1, items, rejected }, corrupt: false }
+  } catch {
+    return { data: emptyCandidates(), corrupt: true }
+  }
+}
+
+export function readCandidates(layout: Layout): CandidatesData {
+  return readCandidatesDetailed(layout).data
+}
+
+export function writeCandidates(layout: Layout, data: CandidatesData): void {
+  withStoreLock(layout, () => {
+    fs.mkdirSync(layout.dataDir, { recursive: true })
+    const clean: CandidatesData = {
+      v: 1,
+      items: data.items,
+      rejected: data.rejected.slice(-REJECTED_CAP),
+    }
+    const tmp = `${layout.candidatesFile}.${process.pid}.${Date.now()}.tmp`
+    const fd = fs.openSync(tmp, "w")
+    try {
+      fs.writeFileSync(fd, JSON.stringify(clean, null, 2), "utf8")
+      fs.fsyncSync(fd)
+    } finally {
+      fs.closeSync(fd)
+    }
+    fs.renameSync(tmp, layout.candidatesFile)
+  })
+}
+
+function dropExpiredCandidates(data: CandidatesData, now: number): number {
+  const before = data.items.length
+  data.items = data.items.filter((m) => now - m.createdAt < CANDIDATE_TTL_MS)
+  return before - data.items.length
+}
+
+export function sweepCandidates(layout: Layout, now = Date.now()): number {
+  const data = readCandidates(layout)
+  const removed = dropExpiredCandidates(data, now)
+  if (removed > 0) writeCandidates(layout, data)
+  return removed
+}
+
+export function listCandidates(layout: Layout): Memory[] {
+  sweepCandidates(layout)
+  return [...readCandidates(layout).items].sort(
+    (a, b) => a.createdAt - b.createdAt,
+  )
+}
+
+/**
+ * An explicit save of the same fact promotes pending candidates: their
+ * unique sentences merge into the saved memory and they leave staging.
+ * Called at the end of saveMemory (both the merge and the new-record path).
+ */
+function promoteCandidatesMatching(
+  layout: Layout,
+  store: Store,
+  saved: Memory,
+): number {
+  const data = readCandidates(layout)
+  if (data.items.length === 0) return 0
+  const keep: Memory[] = []
+  let promoted = 0
+  for (const c of data.items) {
+    const sameScope =
+      c.scope === saved.scope &&
+      (saved.scope !== "project" || samePath(c.project, saved.project))
+    if (
+      sameScope &&
+      !isHidden(c) &&
+      similarity(c.text, saved.text) >= CANDIDATE_MATCH_THRESHOLD &&
+      mergeInto(saved, c)
+    ) {
+      if (!saved.prov) saved.prov = { origin: "user" }
+      saved.prov.promoted = "user"
+      promoted++
+    } else keep.push(c)
+  }
+  if (promoted > 0) {
+    writeCandidates(layout, { ...data, items: keep })
+    writeStore(layout, store)
+  }
+  return promoted
+}
+
+export type StageContext = {
+  userText: string
+  sessionId?: string
+  batchId: string
+  scope?: MemoryScope
+  project?: string
+}
+
+export type StageResult = {
+  created: number
+  promoted: number
+  corroborated: number
+  dropped: number
+}
+
+/**
+ * Gate and stage automatically extracted facts. The gate is entirely code:
+ * length/secret checks, tombstone match against rejected texts, an
+ * already-active duplicate check, and a hard per-batch cap. A fact that
+ * near-duplicates a candidate from a different session corroborates it;
+ * two distinct sessions total promote it into the main store. Extraction
+ * in the same session can never promote its own candidate.
+ */
+export function stageExtractedFacts(
+  layout: Layout,
+  store: Store,
+  facts: ExtractedFact[],
+  ctx: StageContext,
+): StageResult {
+  const now = Date.now()
+  const data = readCandidates(layout)
+  dropExpiredCandidates(data, now)
+  const quote = ctx.userText.trim().slice(0, 240)
+  const scope: MemoryScope = ctx.scope === "project" ? "project" : "global"
+  const project = scope === "project" ? ctx.project : undefined
+  const sessionKey = ctx.sessionId ?? ctx.batchId
+  let created = 0
+  let promoted = 0
+  let corroborated = 0
+  let dropped = 0
+  let acted = 0
+  let storeChanged = false
+  const samePlace = (m: Memory) =>
+    m.scope === scope && (scope !== "project" || samePath(m.project, project))
+
+  for (const fact of facts) {
+    const text = fact.text.trim()
+    if (text.length < 5 || text.length > 400 || looksSecret(text)) {
+      dropped++
+      continue
+    }
+    if (acted >= CANDIDATE_MAX_PER_BATCH) {
+      dropped++
+      continue
+    }
+    if (
+      data.rejected.some(
+        (r) => similarity(r.text, text) >= CANDIDATE_MATCH_THRESHOLD,
+      )
+    ) {
+      dropped++
+      continue
+    }
+    const alreadyActive = store.memories.some(
+      (m) =>
+        !isNote(m) &&
+        !isHidden(m) &&
+        samePlace(m) &&
+        similarity(m.text, text) >= CANDIDATE_MATCH_THRESHOLD,
+    )
+    if (alreadyActive) {
+      dropped++
+      continue
+    }
+    const dupIdx = data.items.findIndex(
+      (c) => similarity(c.text, text) >= CANDIDATE_MATCH_THRESHOLD,
+    )
+    if (dupIdx >= 0) {
+      const cand = data.items[dupIdx]
+      const prov: MemoryProvenance = {
+        ...(cand.prov ?? { origin: "extracted" as const }),
+      }
+      const originSession = prov.sessionId
+      const others = prov.corroboratedBy ?? []
+      if (sessionKey && sessionKey !== originSession && !others.includes(sessionKey))
+        prov.corroboratedBy = [...others, sessionKey].slice(0, 5)
+      cand.prov = prov
+      const distinct = new Set(
+        [originSession, ...(prov.corroboratedBy ?? [])].filter(Boolean),
+      ).size
+      acted++
+      if (distinct >= 2) {
+        cand.prov = { ...prov, promoted: "corroboration" }
+        cand.updatedAt = now
+        store.memories.push(cand)
+        data.items.splice(dupIdx, 1)
+        promoted++
+        storeChanged = true
+      } else corroborated++
+      continue
+    }
+    data.items.push({
+      id: "mem_" + crypto.randomUUID().slice(0, 8),
+      text,
+      tags: fact.tags,
+      pinned: false,
+      scope,
+      project,
+      kind: "fact",
+      prov: {
+        origin: "extracted",
+        sessionId: ctx.sessionId,
+        batchId: ctx.batchId,
+        evidence: quote ? { quote } : undefined,
+      },
+      createdAt: now,
+      updatedAt: now,
+    })
+    created++
+    acted++
+  }
+  writeCandidates(layout, data)
+  if (storeChanged) writeStore(layout, store)
+  return { created, promoted, corroborated, dropped }
+}
+
+/** Promote a staged candidate into the active store (explicit confirm). */
+export function confirmCandidate(
+  layout: Layout,
+  store: Store,
+  id: string,
+): Memory | undefined {
+  sweepCandidates(layout)
+  const data = readCandidates(layout)
+  const idx = data.items.findIndex((m) => m.id === id)
+  if (idx < 0) return undefined
+  const cand = data.items[idx]
+  cand.prov = {
+    ...(cand.prov ?? { origin: "extracted" as const }),
+    promoted: "user",
+  }
+  cand.updatedAt = Date.now()
+  data.items.splice(idx, 1)
+  writeCandidates(layout, data)
+  const target = store.memories.find(
+    (m) =>
+      !isNote(m) &&
+      !isHidden(m) &&
+      m.scope === cand.scope &&
+      (cand.scope !== "project" || samePath(m.project, cand.project)) &&
+      similarity(m.text, cand.text) >= CANDIDATE_MATCH_THRESHOLD,
+  )
+  if (target && mergeInto(target, cand)) {
+    target.prov = {
+      ...(target.prov ?? { origin: "user" as const }),
+      promoted: "user",
+    }
+    writeStore(layout, store)
+    return target
+  }
+  store.memories.push(cand)
+  writeStore(layout, store)
+  return cand
+}
+
+/** Reject a staged candidate and tombstone its text against re-staging. */
+export function rejectCandidate(layout: Layout, id: string): boolean {
+  const data = readCandidates(layout)
+  const idx = data.items.findIndex((m) => m.id === id)
+  if (idx < 0) return false
+  const [cand] = data.items.splice(idx, 1)
+  data.rejected = [
+    ...data.rejected,
+    { text: cand.text, at: Date.now() },
+  ].slice(-REJECTED_CAP)
+  writeCandidates(layout, data)
+  return true
 }
 
 /**
@@ -2196,6 +2625,9 @@ export function importMemories(store: Store, raw: string): ImportResult {
       result.skipped++
       continue
     }
+    // Import is an explicit user action, so records land in the active
+    // store; their provenance is honestly restamped to "imported".
+    incoming.prov = { ...incoming.prov, origin: "imported" }
     const target = store.memories.find(
       (m) =>
         !isNote(m) &&
@@ -2649,6 +3081,39 @@ export function doctorText(
       `duplicate memory ids (get/update may hit the wrong entry): ${duplicateIds.join(", ")}`,
     )
 
+  const candDetailed = readCandidatesDetailed(layout)
+  const candCount = candDetailed.data.items.length
+  if (candDetailed.corrupt) {
+    issues.push(
+      "candidate staging file is unreadable (candidates.json corrupt; review list unavailable)",
+    )
+  } else {
+    const expiredC = candDetailed.data.items.filter(
+      (m) => Date.now() - m.createdAt >= CANDIDATE_TTL_MS,
+    )
+    if (expiredC.length > 0)
+      issues.push(
+        `expired candidates not swept: ${expiredC
+          .slice(0, 8)
+          .map((m) => m.id)
+          .join(", ")}`,
+      )
+    if (candCount > 50)
+      issues.push(
+        `candidate staging backing up: ${candCount} candidates awaiting review (noisy extractor?)`,
+      )
+  }
+  const noEvidence = plain.filter(
+    (m) => m.prov?.origin === "extracted" && !m.prov?.evidence?.quote,
+  )
+  if (noEvidence.length > 0)
+    issues.push(
+      `extracted memories missing evidence: ${noEvidence
+        .slice(0, 8)
+        .map((m) => m.id)
+        .join(", ")}`,
+    )
+
   if (typeof store.version === "number" && store.version > 2)
     issues.push(
       `unsupported store version ${store.version} (this build expects 2; newer fields may be dropped on write)`,
@@ -2657,12 +3122,15 @@ export function doctorText(
   return [
     "memory doctor",
     `- total: ${store.memories.length} (plain: ${plain.length}, notes: ${notes.length})`,
-    "- checks: duplicates, cross-language duplicates, possible conflicts, missing note files, oversized, stale projects, empty, expired state, temporal stale facts, dormant durable review, possible secrets, dangling supersedes, dangling links, duplicate ids, store version",
+    "- checks: duplicates, cross-language duplicates, possible conflicts, missing note files, oversized, stale projects, empty, expired state, temporal stale facts, dormant durable review, possible secrets, dangling supersedes, dangling links, duplicate ids, store version, candidate staging",
+    candCount > 0
+      ? `- candidates: ${candCount} awaiting review (memory_review)`
+      : "",
     issues.length > 0
       ? `issues:\n  - ${issues.join("\n  - ")}`
       : "issues: none ✅",
     issues.length > 0
-      ? "suggestion: memory_compact, memory_sync, or memory_forget stale/expired ids"
+      ? "suggestion: memory_compact, memory_sync, memory_review, or memory_forget stale/expired ids"
       : "",
   ]
     .filter(Boolean)

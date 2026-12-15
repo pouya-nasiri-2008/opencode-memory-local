@@ -14,6 +14,7 @@ import {
   buildLexicon,
   buildSearchIndex,
   compactStore,
+  confirmCandidate,
   createLayout,
   doctorText,
   ensureLayout,
@@ -32,6 +33,7 @@ import {
   inferKind,
   inferTags,
   isNote,
+  listCandidates,
   looksSecret,
   maintainMemories,
   noteTitle,
@@ -41,11 +43,14 @@ import {
   readExtractState,
   readLexiconFile,
   readStore,
+  rejectCandidate,
   saveHandoff,
   saveMemory,
   searchMemories,
   shouldAutoExtract,
   sortedMemories,
+  stageExtractedFacts,
+  sweepCandidates,
   statsText,
   supersedeMemories,
   syncNotes,
@@ -96,6 +101,7 @@ const MUTATING_TOOLS = new Set([
   "compact",
   "maintain",
   "feedback",
+  "review",
 ])
 const MUTATING_COMMAND_VERBS = new Set([
   "pin",
@@ -108,6 +114,7 @@ const MUTATING_COMMAND_VERBS = new Set([
   "handoff",
   "get",
   "feedback",
+  "review",
 ])
 
 function clamp(value: unknown, min: number, max: number, fallback: number): number {
@@ -221,6 +228,7 @@ export default Plugin.define({
     try {
       ensureLayout(layout)
       syncNotes(layout, readStore(layout))
+      sweepCandidates(layout)
     } catch {}
 
     // Autonomous episodic maintenance: expired temporary states are deleted
@@ -275,12 +283,14 @@ export default Plugin.define({
 
     const extractAndSave = async (input: string, sessionID?: string) => {
       const clean = input.trim()
-      if (clean.length < 15) return { added: 0, merged: 0, skipped: 0 }
+      if (clean.length < 15)
+        return { added: 0, merged: 0, staged: 0, skipped: 0 }
       const model = await resolveExtractModel(sessionID)
       if (!model)
         return {
           added: 0,
           merged: 0,
+          staged: 0,
           skipped: 0,
           error:
             "no model available; set options.extractModel in opencode.json",
@@ -296,35 +306,37 @@ export default Plugin.define({
         return {
           added: 0,
           merged: 0,
+          staged: 0,
           skipped: 0,
           error: String(err?.message ?? err),
         }
       }
 
+      // Extracted facts are staged as candidates, never saved directly:
+      // they become active only via corroboration in a second session, an
+      // explicit save of the same fact, or memory_review confirmation.
       const store = readStore(layout)
-      let added = 0
-      let merged = 0
-      let skipped = 0
-      for (const fact of parseFacts(raw)) {
+      const facts = parseFacts(raw).map((fact) => {
         const text = fact.text.trim()
-        if (text.length < 5 || text.length > 400 || looksSecret(text)) {
-          skipped++
-          continue
-        }
-        const saved = saveMemory(
-          layout,
-          store,
+        return {
           text,
-          fact.tags.length > 0 ? fact.tags : inferTags(text, lexicon),
-          fact.pinned,
-          {
-            lexicon,
-          },
-        )
-        if (saved.merged) merged++
-        else added++
+          tags: fact.tags.length > 0 ? fact.tags : inferTags(text, lexicon),
+          pinned: false,
+        }
+      })
+      const staged = stageExtractedFacts(layout, store, facts, {
+        userText: clean,
+        sessionId: sessionID,
+        batchId: `ext_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`,
+        scope: projectDir ? "project" : "global",
+        project: projectDir,
+      })
+      return {
+        added: staged.promoted,
+        merged: 0,
+        staged: staged.created + staged.corroborated,
+        skipped: staged.dropped,
       }
-      return { added, merged, skipped }
     }
 
     const lastUserMessageText = (messages: any[]): string | undefined => {
@@ -342,6 +354,28 @@ export default Plugin.define({
         return lastUserMessageText(await ctx.session.context({ sessionID }))
       } catch {}
       return undefined
+    }
+
+    const candidateListText = (): string => {
+      const items = listCandidates(layout)
+      if (items.length === 0) return "No candidates awaiting review."
+      const lines = items.map((m) => {
+        const ageD = Math.max(
+          0,
+          Math.floor((Date.now() - m.createdAt) / 86_400_000),
+        )
+        const sessions = new Set(
+          [m.prov?.sessionId, ...(m.prov?.corroboratedBy ?? [])].filter(
+            Boolean,
+          ),
+        ).size
+        const quote = m.prov?.evidence?.quote
+          ?.replace(/\s+/g, " ")
+          .trim()
+          .slice(0, 120)
+        return `- [${m.id}] ${m.text.replace(/\s+/g, " ").trim()} (age ${ageD}d, sessions: ${sessions}${quote ? `, evidence: "${quote}"` : ""})`
+      })
+      return `Candidates awaiting review (${items.length}):\n${lines.join("\n")}`
     }
 
     // ---------- tools ----------
@@ -663,6 +697,46 @@ export default Plugin.define({
         },
       })
 
+      add({
+        name: "review",
+        description:
+          "Review auto-extracted memory candidates staged in candidates.json. They are never searched or injected until promoted. action=list shows pending candidates with their evidence quote, age and corroborating sessions; confirm promotes one candidate to an active memory; reject deletes it and tombstones its text so the same fact is not staged again. Candidates also promote automatically when corroborated in a second distinct session or when the same fact is saved explicitly. No model call.",
+        input: {
+          type: "object",
+          properties: {
+            action: { type: "string", enum: ["list", "confirm", "reject"] },
+            id: {
+              type: "string",
+              description: "Candidate id for confirm/reject (from action=list).",
+            },
+          },
+          required: ["action"],
+          additionalProperties: false,
+        },
+        execute: async (input: any) => {
+          const action = String(input.action ?? "list")
+          if (action === "list") return { content: candidateListText() }
+          const id = String(input.id ?? "").trim()
+          if (!id) return { content: `Nothing to ${action}: pass id.` }
+          if (action === "confirm") {
+            const m = confirmCandidate(layout, readStore(layout), id)
+            return {
+              content: m
+                ? `Confirmed candidate ${id} — now an active memory.`
+                : `No candidate with id ${id}.`,
+            }
+          }
+          if (action === "reject") {
+            return {
+              content: rejectCandidate(layout, id)
+                ? `Rejected candidate ${id} (tombstoned; the same fact will not be staged again).`
+                : `No candidate with id ${id}.`,
+            }
+          }
+          return { content: `Unknown action ${action}: use list, confirm, or reject.` }
+        },
+      })
+
       editor.add({
         name: "list",
         description:
@@ -942,7 +1016,7 @@ export default Plugin.define({
         description:
           "Show memory statistics: count, pinned count, size and most common tags.",
         input: { type: "object", properties: {}, additionalProperties: false },
-        execute: async () => ({ content: statsText(readStore(layout)) }),
+        execute: async () => ({ content: statsText(readStore(layout), layout) }),
       })
 
       add({
@@ -991,7 +1065,7 @@ export default Plugin.define({
       editor.add({
         name: "extract",
         description:
-          "Analyze a text (usually the latest user message) with a model and save any durable facts it contains. Uses the session/default model unless extractModel is configured. Spends model tokens.",
+          "Analyze a text (usually the latest user message) with a model and stage any durable facts it contains as review candidates (confirm with memory_review, or they promote when corroborated in a second session). Uses the session/default model unless extractModel is configured. Spends model tokens.",
         input: {
           type: "object",
           properties: {
@@ -1011,7 +1085,7 @@ export default Plugin.define({
           if (res.error)
             return { content: `Extraction unavailable: ${res.error}` }
           return {
-            content: `Extraction: ${res.added} added, ${res.merged} merged, ${res.skipped} skipped.`,
+            content: `Extraction: ${res.added} activated, ${res.staged ?? 0} staged for review, ${res.skipped} skipped.`,
           }
         },
       })
@@ -1084,9 +1158,9 @@ export default Plugin.define({
                   textHash: hashExtractText(text.trim()),
                   extractedAt: Date.now(),
                 })
-                if (res.added || res.merged)
+                if (res.added || res.staged)
                   console.log(
-                    `[memory] auto-extracted ${res.added} new, ${res.merged} merged`,
+                    `[memory] auto-extracted ${res.staged} staged, ${res.added} activated`,
                   )
               } catch {}
             })()
@@ -1101,7 +1175,7 @@ export default Plugin.define({
       editor.add({
         name: "memory",
         description:
-          "Manage long-term memory: /memory | /memory stats | /memory doctor | /memory search <q> | /memory why <q> | /memory why <id> <q> | /memory get <id> | /memory feedback <id> [--useful] | /memory pin <id> | /memory unpin <id> | /memory forget <id> | /memory compact | /memory maintain [--dry-run] | /memory sync | /memory export [file] | /memory import <file> [--dry-run] | /memory handoff <text> | /memory extract",
+          "Manage long-term memory: /memory | /memory stats | /memory doctor | /memory search <q> | /memory why <q> | /memory why <id> <q> | /memory get <id> | /memory feedback <id> [--useful] | /memory review [list|confirm <id>|reject <id>] | /memory pin <id> | /memory unpin <id> | /memory forget <id> | /memory compact | /memory maintain [--dry-run] | /memory sync | /memory export [file] | /memory import <file> [--dry-run] | /memory handoff <text> | /memory extract",
         execute: async ({ sessionID, prompt }: any) => {
           const raw = String(prompt?.text ?? "").trim()
           const [verb, ...rest] = raw.split(/\s+/).filter(Boolean)
@@ -1120,11 +1194,11 @@ export default Plugin.define({
                 out =
                   formatList(sortedMemories(store.memories)) +
                   "\n\n" +
-                  statsText(store)
+                  statsText(store, layout)
                 break
               }
               case "stats":
-                out = statsText(store)
+                out = statsText(store, layout)
                 break
               case "search": {
                 if (!arg) {
@@ -1197,6 +1271,31 @@ export default Plugin.define({
                   out = undo
                     ? `Undid one dismissal on ${id} (dismissals remaining: ${res.negativeFeedback}).`
                     : `Marked ${id} as not useful (dismissals: ${res.negativeFeedback}).`
+                }
+                break
+              }
+              case "review": {
+                const [sub, ...restIds] = arg.split(/\s+/).filter(Boolean)
+                const targetId = restIds.join(" ").trim()
+                if (!sub || sub === "list") {
+                  out = candidateListText()
+                } else if (sub === "confirm") {
+                  if (!targetId) out = "Usage: /memory review confirm <id>"
+                  else {
+                    const m = confirmCandidate(layout, store, targetId)
+                    out = m
+                      ? `Confirmed candidate ${targetId} — now an active memory.`
+                      : `No candidate with id ${targetId}.`
+                  }
+                } else if (sub === "reject") {
+                  if (!targetId) out = "Usage: /memory review reject <id>"
+                  else
+                    out = rejectCandidate(layout, targetId)
+                      ? `Rejected candidate ${targetId} (tombstoned).`
+                      : `No candidate with id ${targetId}.`
+                } else {
+                  out =
+                    "Usage: /memory review [list|confirm <id>|reject <id>]"
                 }
                 break
               }
@@ -1330,7 +1429,7 @@ export default Plugin.define({
                 const res: any = await extractAndSave(text, sessionID)
                 out = res.error
                   ? `Extraction unavailable: ${res.error}`
-                  : `Extraction: ${res.added} added, ${res.merged} merged, ${res.skipped} skipped.`
+                  : `Extraction: ${res.added} activated, ${res.staged ?? 0} staged for review, ${res.skipped} skipped.`
                 break
               }
               default:

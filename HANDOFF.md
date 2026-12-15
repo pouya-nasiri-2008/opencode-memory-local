@@ -17,7 +17,7 @@ calls, telemetry or embeddings in the core behaviour.
 - Repo: https://github.com/pouya-nasiri-2008/opencode-memory-local (public, MIT)
 - Install: `opencode plugin add github:pouya-nasiri-2008/opencode-memory-local`
 - Tests: `bun test` · Typecheck: `bun run typecheck`
-- Current scale: 126 tests in 4 files, all green; CI green; latest release
+- Current scale: 131 tests in 4 files, all green; CI green; latest release
   published as a GitHub release.
 
 ## Settled decisions — do not reopen
@@ -34,7 +34,11 @@ suggestions.
    (owner decision, reversing the earlier off-by-default rule so the plugin
    feels like ChatGPT memory), narrowly gated: session-idle only, persisted
    dedupe + 30s minimum interval, secret guard, subagent sessions skipped,
-   `"autoExtract": false` opts out. Core ranking/storage stays model-free.
+   `"autoExtract": false` opts out. Extracted facts are staged in
+   `candidates.json` (never searched/injected) and cross into the active
+   store only via corroboration in a second session, an explicit save of
+   the same fact, or `memory_review` confirmation; there is deliberately
+   no auto-active route yet. Core ranking/storage stays model-free.
 3. **No telemetry, no logging of memory text or secrets.** The secret guard
    (`looksSecret`) must keep refusing passwords/tokens/keys.
 4. **Safe merging.** A near-duplicate save must never silently lose detail:
@@ -199,6 +203,14 @@ For every user-facing change:
   query-independent by design (there is no per-query dismissal state);
   merges sum the counts, superseding resets them, and notes refuse
   feedback because they are file-authoritative.
+- Candidate staging is a separate file (`candidates.json`) by design, not a
+  status field: search/injection/merge paths read only the main store, so
+  no reader can leak unvetted text, and older versions simply ignore the
+  file. Do not add candidate reads to search/injection. Promotion moves a
+  record between files under the same store lock; `prov` must stay in
+  `coerceMemory` (unknown fields are dropped on read by design) with a
+  round-trip test. Candidates expire after 14 days (swept at startup and
+  at staging); rejected texts are tombstoned in the same file.
 - Do not merge notes into plain memories, and never stitch note revisions.
 - A new hidden/expired state must be excluded in **all** of: search, context,
   merge candidates, compaction and conflict checks.
@@ -252,7 +264,7 @@ For every user-facing change:
 
 Done: multilingual search (11 languages, scripts, custom lexicon), relevance
 injection, `memory_why` score explanations, `memory_feedback` negative
-feedback, cross-process store lock, safe merging, `supersedes`, fair context budget, doctor conflict
+feedback, cross-process store lock, candidate staging trust layer for extracted facts, safe merging, `supersedes`, fair context budget, doctor conflict
 checks, state expiry, JSON export/import, end-to-end lifecycle test, seeded
 real-world scenario test, chat/model handoffs (`memory_handoff`),
 project-first ordering for fresh chats, associative links and
