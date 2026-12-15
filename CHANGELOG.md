@@ -6,7 +6,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [1.13.0] - 2026-12-14
+## [1.14.0] - 2026-12-15
 
 ### Added
 
@@ -79,6 +79,12 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   (`extract-state.json`, survives restarts), a 30s minimum interval, the
   secret guard, and subagent-session skipping. Set `"autoExtract": false`
   to opt out. Search, ranking and injection remain model-free.
+- 145 tests in total.
+
+## [1.13.0] - 2026-12-14
+
+### Added
+
 - `memory_feedback` tool (and `/memory feedback <id> [--useful]`): local
   negative feedback. Marking a memory "not useful" demotes it in future
   ranking by a floored multiplicative factor (×1/(1+0.25·dismissals), floor
@@ -105,7 +111,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
     the existing Arabic-article/Persian-plural rule.
   - Lexicon: بیرەوەری (Sorani "memory") joined the memory concept group,
     and a new device concept group (دستگاه/ئامێر/cîhaz/...) was added.
-- 145 tests in total.
+- 123 tests in total.
 
 ## [1.12.0] - 2026-12-14
 
