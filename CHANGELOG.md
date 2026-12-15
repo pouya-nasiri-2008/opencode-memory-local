@@ -10,6 +10,18 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Trust layer for automatic extraction: extracted facts are now staged in
+  `candidates.json` instead of being saved directly, so unvetted text can
+  never be searched or injected. A fact crosses into the active store only
+  via corroboration in a second distinct session, an explicit save of the
+  same fact, or confirmation through the new `memory_review` tool (and
+  `/memory review list|confirm <id>|reject <id>`). Candidates expire after
+  14 days; rejected texts are tombstoned so the same fact cannot be
+  re-staged with different wording; each memory carries provenance
+  (`prov`: origin user/extracted/imported, session, batch, evidence quote,
+  corroboration, promotion path) shown by `memory_why`, with counts in
+  stats and integrity checks in doctor. No auto-active route in this first
+  release. Existing stores need no migration (absent prov = legacy).
 - Automatic extraction is now on by default (owner decision reversing the
   earlier off-by-default rule): when a session goes idle, durable facts are
   extracted from the last user message with your configured model — the
@@ -43,7 +55,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
     the existing Arabic-article/Persian-plural rule.
   - Lexicon: بیرەوەری (Sorani "memory") joined the memory concept group,
     and a new device concept group (دستگاه/ئامێر/cîhaz/...) was added.
-- 126 tests in total.
+- 131 tests in total.
 
 ## [1.12.0] - 2026-12-14
 

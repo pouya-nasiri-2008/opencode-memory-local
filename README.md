@@ -8,7 +8,7 @@ Plain files on your computer. No cloud. No telemetry. Model-free retrieval — n
 
 [![CI](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml/badge.svg)](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pouya-nasiri-2008/opencode-memory-local?color=success)](https://github.com/pouya-nasiri-2008/opencode-memory-local/releases)
-[![Tests](https://img.shields.io/badge/tests-126%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
+[![Tests](https://img.shields.io/badge/tests-131%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 [English](README.md) · [کوردیی سۆرانی](README.ckb.md) · [Kurdî](README.kmr.md) · [Հայերեն](README.hy.md) · [Ελληνικά](README.el.md)
@@ -131,7 +131,8 @@ The plugin registers a `memory` namespace. Models see `memory_*`; Code Mode sees
 | `memory_stats` | Counts, size and tags |
 | `memory_compact` | Merge near-duplicates |
 | `memory_maintain` | Run episodic maintenance now (delete expired episodes past grace); `dryRun` previews first |
-| `memory_extract` | Ask a model to extract facts (uses tokens, opt-in) |
+| `memory_review` | Review auto-extracted candidates staged in `candidates.json` (never searched or injected until promoted): `list` shows them with evidence, age and corroborating sessions; `confirm` promotes one to an active memory; `reject` deletes it and tombstones its text so the same fact is not staged again. Candidates also promote automatically when corroborated in a second distinct session, or when the same fact is saved explicitly |
+| `memory_extract` | Ask a model to extract facts and stage them as review candidates (uses tokens) |
 
 ### Keeping facts fresh
 
@@ -242,7 +243,7 @@ All options are optional. Defaults are safe.
 | `episodeGraceDays` | `30` | Days after expiry before startup maintenance deletes an expired state/handoff. `0` keeps expired episodes on disk. |
 | `backups` | `7` | Daily backups to keep. `0` disables backups. |
 | `inject` | `true` | Set `false` to keep the tools but stop injecting memories. |
-| `autoExtract` | `true` | Automatically extract durable facts when a session goes idle (one extra model call, deduped and rate-limited; set `false` to disable). |
+| `autoExtract` | `true` | Automatically extract durable facts when a session goes idle (one extra model call, deduped and rate-limited; extracted facts are staged as candidates for `memory_review`, never saved directly; set `false` to disable). |
 | `extractModel` | current model | Model used by `memory_extract` / `autoExtract`. |
 | `aliases` | — | Extra synonym groups for any language, e.g. `[["colleague", "همکار", "колега"]]`. |
 

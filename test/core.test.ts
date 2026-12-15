@@ -9,6 +9,7 @@ import {
   buildLexicon,
   buildSearchIndex,
   compactStore,
+  confirmCandidate,
   createLayout,
   doctorText,
   explainMemory,
@@ -21,6 +22,7 @@ import {
   formatMemoryExplanation,
   hashExtractText,
   isExpired,
+  listCandidates,
   looksSecret,
   maintainMemories,
   mergeInto,
@@ -28,8 +30,10 @@ import {
   normalize,
   normalizeLexiconGroups,
   parseFacts,
+  readCandidates,
   readExtractState,
   readStore,
+  rejectCandidate,
   saveHandoff,
   saveMemory,
   score,
@@ -38,10 +42,13 @@ import {
   searchMemories,
   shouldAutoExtract,
   similarity,
+  stageExtractedFacts,
+  sweepCandidates,
   statsText,
   syncNotes,
   touchMemory,
   withStoreLock,
+  writeCandidates,
   writeExtractState,
   writeStore,
   exportStore,
@@ -1769,6 +1776,142 @@ describe("auto-extract gating", () => {
     expect(readExtractState(l)).toEqual(state)
     fs.writeFileSync(path.join(l.dataDir, "extract-state.json"), "{not json")
     expect(readExtractState(l)).toBeUndefined()
+  })
+})
+
+describe("trust layer candidates", () => {
+  const fact = (text: string) => ({ text, tags: ["deploy"], pinned: false })
+
+  test("provenance is stamped on save, preserved on read, dropped when malformed", () => {
+    const l = layout()
+    const saved = saveMemory(l, readStore(l), "Staging server is eu-west-2", ["staging"], false)
+    const mem = readStore(l).memories.find((m) => m.id === saved.id)!
+    expect(mem.prov?.origin).toBe("user")
+
+    writeStore(l, {
+      version: 2,
+      memories: [{ ...mem, prov: { origin: "hacker", evidence: { quote: 42 } } as any }],
+    })
+    expect(readStore(l).memories[0].prov).toBeUndefined()
+
+    writeStore(l, {
+      version: 2,
+      memories: [
+        {
+          ...mem,
+          prov: { origin: "extracted", sessionId: "s1", evidence: { quote: "I use eu-west-2" } },
+        },
+      ],
+    })
+    const prov = readStore(l).memories[0].prov
+    expect(prov?.origin).toBe("extracted")
+    expect(prov?.sessionId).toBe("s1")
+    expect(prov?.evidence?.quote).toBe("I use eu-west-2")
+  })
+
+  test("extracted facts stage invisibly and promote on corroboration from a second session", () => {
+    const l = layout()
+    const ctx = (sessionId: string, batchId: string) => ({
+      userText: "We deploy staging to eu-west-2 every Friday afternoon",
+      sessionId,
+      batchId,
+    })
+    const f = fact("Staging deploys go to eu-west-2 on Fridays")
+
+    expect(stageExtractedFacts(l, readStore(l), [f], ctx("sess-1", "batch-1"))).toEqual({
+      created: 1,
+      promoted: 0,
+      corroborated: 0,
+      dropped: 0,
+    })
+    expect(searchMemories(readStore(l), "eu-west-2")).toHaveLength(0)
+    expect(listCandidates(l)).toHaveLength(1)
+    expect(listCandidates(l)[0].prov?.origin).toBe("extracted")
+    expect(listCandidates(l)[0].prov?.evidence?.quote).toContain("eu-west-2")
+
+    // Same session again: corroborates in place, never promotes itself.
+    expect(stageExtractedFacts(l, readStore(l), [f], ctx("sess-1", "batch-2")).promoted).toBe(0)
+    expect(listCandidates(l)).toHaveLength(1)
+
+    // A distinct second session promotes it to the active store.
+    expect(stageExtractedFacts(l, readStore(l), [f], ctx("sess-2", "batch-3")).promoted).toBe(1)
+    expect(listCandidates(l)).toHaveLength(0)
+    const active = searchMemories(readStore(l), "eu-west-2")
+    expect(active).toHaveLength(1)
+    expect(active[0].prov?.promoted).toBe("corroboration")
+  })
+
+  test("gate drops tombstoned and over-cap facts; sweep expires old candidates", () => {
+    const l = layout()
+    const ctx = (batchId: string) => ({
+      userText: "Connection string lives in the vault file",
+      sessionId: "s1",
+      batchId,
+    })
+    stageExtractedFacts(l, readStore(l), [fact("The connection string lives in the vault file")], ctx("b1"))
+    expect(rejectCandidate(l, listCandidates(l)[0].id)).toBe(true)
+    expect(listCandidates(l)).toHaveLength(0)
+
+    const again = stageExtractedFacts(
+      l,
+      readStore(l),
+      [fact("The connection string lives in the vault file")],
+      ctx("b2"),
+    )
+    expect(again).toEqual({ created: 0, promoted: 0, corroborated: 0, dropped: 1 })
+
+    const many = [
+      "Alpha uses one cache",
+      "Bravo uses two caches",
+      "Charlie uses three caches",
+      "Delta uses four caches",
+    ].map(fact)
+    const capped = stageExtractedFacts(l, readStore(l), many, {
+      userText: "cache cache cache cache cache cache",
+      sessionId: "s9",
+      batchId: "b9",
+    })
+    expect(capped.created).toBe(3)
+    expect(capped.dropped).toBe(1)
+
+    const data = readCandidates(l)
+    for (const m of data.items) m.createdAt = Date.now() - 15 * 86_400_000
+    writeCandidates(l, data)
+    expect(sweepCandidates(l)).toBe(3)
+    expect(listCandidates(l)).toHaveLength(0)
+  })
+
+  test("confirm promotes, explicit save promotes a matching candidate, doctor and stats surface staging", () => {
+    const l = layout()
+    stageExtractedFacts(l, readStore(l), [fact("Backups run nightly at midnight UTC")], {
+      userText: "backups run nightly at midnight UTC ok",
+      sessionId: "s1",
+      batchId: "b1",
+    })
+    expect(statsText(readStore(l), l)).toContain("candidates: 1")
+    expect(doctorText(l, readStore(l))).toContain("candidates: 1")
+
+    const saved = saveMemory(l, readStore(l), "Backups run nightly at midnight UTC", ["deploy"], false)
+    expect(listCandidates(l)).toHaveLength(0)
+    expect(readStore(l).memories.find((m) => m.id === saved.id)?.text).toContain("Backups run nightly")
+
+    stageExtractedFacts(l, readStore(l), [fact("Logs are retained for thirty days")], {
+      userText: "logs are retained for thirty days",
+      sessionId: "s2",
+      batchId: "b2",
+    })
+    const c2 = listCandidates(l)[0]
+    expect(confirmCandidate(l, readStore(l), c2.id)?.prov?.promoted).toBe("user")
+    expect(searchMemories(readStore(l), "retained thirty days").length).toBeGreaterThan(0)
+    expect(confirmCandidate(l, readStore(l), "mem_missing")).toBeUndefined()
+    expect(rejectCandidate(l, "mem_missing")).toBe(false)
+  })
+
+  test("doctor flags a corrupt staging file", () => {
+    const l = layout()
+    fs.writeFileSync(l.candidatesFile, "{broken")
+    expect(doctorText(l, readStore(l))).toContain("candidate staging file is unreadable")
+    expect(readCandidates(l).items).toHaveLength(0)
   })
 })
 
