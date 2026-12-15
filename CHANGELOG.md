@@ -10,6 +10,14 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Injection abstention: memories whose only bridge to the query is
+  fuzzy/stem/skeleton matching, or whose penalty-adjusted relevance falls
+  below the floor (1.5 — one exact token or one curated lexicon synonym
+  qualifies), no longer take relevance slots in the injected context;
+  they remain searchable and can still surface via recent/pinned slots.
+  Pinned, handoff and working-state memories are unaffected.
+  `memory_why` reports abstained matches. Search ranking itself is
+  unchanged (benchmark floors intact).
 - Reflection can now refresh the working state: `memory_reflect` proposals
   gained an `update_state` action carrying the structured fields, applied
   through the same save-handoff chain (superseding the previous state).
@@ -89,7 +97,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
     the existing Arabic-article/Persian-plural rule.
   - Lexicon: بیرەوەری (Sorani "memory") joined the memory concept group,
     and a new device concept group (دستگاه/ئامێر/cîhaz/...) was added.
-- 138 tests in total.
+- 140 tests in total.
 
 ## [1.12.0] - 2026-12-14
 

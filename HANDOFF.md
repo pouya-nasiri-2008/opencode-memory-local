@@ -17,7 +17,7 @@ calls, telemetry or embeddings in the core behaviour.
 - Repo: https://github.com/pouya-nasiri-2008/opencode-memory-local (public, MIT)
 - Install: `opencode plugin add github:pouya-nasiri-2008/opencode-memory-local`
 - Tests: `bun test` · Typecheck: `bun run typecheck`
-- Current scale: 138 tests in 4 files, all green; CI green; latest release
+- Current scale: 140 tests in 4 files, all green; CI green; latest release
   published as a GitHub release.
 
 ## Settled decisions — do not reopen
@@ -219,6 +219,15 @@ For every user-facing change:
   merge/drop/supersede reflection actions — they change only via the
   `update_state` action (same handoff chain), and are marked in the
   reflection context so the model treats them as the current record.
+- Injection abstention (`eligibleForInjection`): fuzzy/stem/skeleton-only
+  bridges never take relevance slots, and penalty-adjusted relevance must
+  clear 1.5 (one exact token or one curated lexicon synonym qualifies).
+  Boosts never qualify a memory. Pinned/handoff/working-state bypass via
+  their own slots; ineligible memories remain searchable and can surface
+  through recent/index. The negative benchmark measures search hits, so
+  its clean rate does not move with abstention — injection behavior is
+  covered by context-injection tests instead. Recalibrate the floor only
+  against measured runs, never to make a test pass.
 - Working state is a handoff-chain member (tags `handoff` +
   `working-state`, kind state): a newer plain handoff supersedes it and
   vice versa, keeping one latest continuity record per scope. It renders

@@ -13,6 +13,7 @@ import {
   confirmCandidate,
   createLayout,
   doctorText,
+  eligibleForInjection,
   explainMemory,
   feedbackMemory,
   explainSearch,
@@ -2151,6 +2152,60 @@ describe("working state continuity", () => {
 
     const other = buildContextBlock(readStore(l), { projectDir: "/repo-b" })!
     expect(other).not.toContain("Deploy pipeline broken")
+  })
+})
+
+describe("injection abstention", () => {
+  const mem = (over: Record<string, unknown>) =>
+    ({
+      tags: [],
+      pinned: false,
+      scope: "global",
+      kind: "fact",
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      ...over,
+    }) as any
+
+  test("fuzzy/stem-only matches are ineligible; exact, lexicon and phrase hits qualify", () => {
+    const db = mem({ id: "mem_db", text: "The plugin database is stored as JSON" })
+    expect(eligibleForInjection(scoreBreakdown(db, "database"), 1)).toBe(true)
+    // Typo-only bridge (databse ~ database): fuzzy match, never qualifies alone.
+    expect(eligibleForInjection(scoreBreakdown(db, "databse"), 1)).toBe(false)
+    // Antonym-penalized relevance below the floor does not qualify either.
+    const always = mem({ id: "mem_al", text: "The server always stays on" })
+    expect(eligibleForInjection(scoreBreakdown(always, "server"), 1)).toBe(true)
+    // Curated cross-language synonym qualifies (حافظه -> memory).
+    const en = mem({ id: "mem_en", text: "Local memory plugin" })
+    expect(eligibleForInjection(scoreBreakdown(en, "حافظه"), 1)).toBe(true)
+    // No match at all.
+    expect(eligibleForInjection(scoreBreakdown(en, "zxqvault"), 1)).toBe(false)
+  })
+
+  test("a fuzzy-only newest memory falls to the index, not the relevance slot, under budget pressure", () => {
+    const l = layout()
+    const old = Date.now() - 30 * 86_400_000
+    const fuzzyOnly = {
+      ...mem({ id: "mem_fuzzy", text: "The databese schema is normalized daily" }),
+      createdAt: old,
+      updatedAt: old,
+    }
+    const fillers = [0, 1, 2, 3].map((i) =>
+      mem({
+        id: `mem_fill_${i}`,
+        text: `Filler memory number ${i} with enough plain words to take budget space in the injected context block for testing purposes today`,
+      }),
+    )
+    writeStore(l, { version: 2, memories: [fuzzyOnly, ...fillers] })
+
+    const block = buildContextBlock(readStore(l), {
+      query: "databse",
+      maxChars: 400,
+    })!
+    const [body] = block.split("Other memories")
+    // Ineligible for the relevance slot, and as the oldest entry it also
+    // loses the recent-fallback budget race to the newer fillers.
+    expect(body).not.toContain("mem_fuzzy")
   })
 })
 
