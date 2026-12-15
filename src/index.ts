@@ -404,7 +404,9 @@ export default Plugin.define({
             ? `${p.sourceId} -> ${p.targetId}`
             : p.action === "supersede"
               ? `${p.memoryId} -> ${p.targetId}`
-              : (p.candidateId ?? p.memoryId ?? "")
+              : p.action === "update_state"
+                ? (p.memoryId ?? "(new working state)")
+                : (p.candidateId ?? p.memoryId ?? "")
         return `${i + 1}. ${p.action} ${ids}${p.reason ? ` — ${p.reason}` : ""}`
       })
       return [
@@ -448,7 +450,10 @@ export default Plugin.define({
       if (!id || !proposals) return undefined
       let result: ReturnType<typeof applyReflection> | undefined
       withStoreLock(layout, () => {
-        result = applyReflection(layout, readStore(layout), proposals, id)
+        result = applyReflection(layout, readStore(layout), proposals, id, {
+          scope: projectDir ? "project" : "global",
+          project: projectDir,
+        })
       })
       if (result) {
         lastReflectionUndo = result.undo
@@ -890,7 +895,7 @@ export default Plugin.define({
       editor.add({
         name: "reflect",
         description:
-          "Run a memory reflection: a model reviews staged candidates and active memories and PROPOSES actions (promote/reject candidates; merge, supersede or drop active memories) with reasons. Nothing is applied until you confirm the batch with action=apply; the last applied batch can be undone with action=undo. Mechanical actions (candidate expiry, corroboration promotion, safe merging) already happen automatically without reflection. Propose spends model tokens; apply/undo do not.",
+          "Run a memory reflection: a model reviews staged candidates and active memories and PROPOSES actions (promote/reject candidates; merge, supersede or drop active memories; update_state refreshes the structured working state) with reasons. Nothing is applied until you confirm the batch with action=apply; the last applied batch can be undone with action=undo. Working-state memories are protected from merge/drop/supersede — they change only via update_state. Mechanical actions (candidate expiry, corroboration promotion, safe merging) already happen automatically without reflection. Propose spends model tokens; apply/undo do not.",
         input: {
           type: "object",
           properties: {

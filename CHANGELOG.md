@@ -10,6 +10,13 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Reflection can now refresh the working state: `memory_reflect` proposals
+  gained an `update_state` action carrying the structured fields, applied
+  through the same save-handoff chain (superseding the previous state).
+  Working-state memories are protected from merge/drop/supersede actions —
+  they change only via `update_state` — and are marked in the reflection
+  context. Undo restores the prior state exactly, like every other action
+  in the batch.
 - Structured working state for continuity: `memory_handoff` now accepts
   working-state fields (goal, status, decisions with reasons, done,
   pending, blockers, rejected approaches with why, next steps, open
@@ -82,7 +89,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
     the existing Arabic-article/Persian-plural rule.
   - Lexicon: بیرەوەری (Sorani "memory") joined the memory concept group,
     and a new device concept group (دستگاه/ئامێر/cîhaz/...) was added.
-- 137 tests in total.
+- 138 tests in total.
 
 ## [1.12.0] - 2026-12-14
 
