@@ -17,7 +17,7 @@ calls, telemetry or embeddings in the core behaviour.
 - Repo: https://github.com/pouya-nasiri-2008/opencode-memory-local (public, MIT)
 - Install: `opencode plugin add github:pouya-nasiri-2008/opencode-memory-local`
 - Tests: `bun test` · Typecheck: `bun run typecheck`
-- Current scale: 134 tests in 4 files, all green; CI green; latest release
+- Current scale: 135 tests in 4 files, all green; CI green; latest release
   published as a GitHub release.
 
 ## Settled decisions — do not reopen
@@ -277,7 +277,10 @@ access-reinforced recency, a multilingual retrieval benchmark with
 recall@k/MRR regression floors (first measured 2026-12-14:
 R@1=0.951, R@10=1.000, MRR=0.970 over 61 cases; extended the same day
 with Sorani/Kurmanji targets and queries — 70 cases, R@1=0.929,
-R@10=1.000, MRR=0.955, every Kurdish case rank 1), and multi-OS CI
+R@10=1.000, MRR=0.955, every Kurdish case rank 1; negative cases added
+2026-12-15 measure false injection honestly — clean rate 4/8 today
+(generic/fuzzy-only queries still hit), per-language recall printed:
+fa 1.000, en 0.933, ru 0.400 (R@10 1.000), ckb/kmr 1.000), and multi-OS CI
 (Linux/Windows on x64 and ARM64 — `ubuntu-latest`, `windows-latest`,
 `ubuntu-24.04-arm`, `windows-11-arm`; the ARM64 runners are cloud VMs, not
 Raspberry Pi hardware. macOS was dropped 2026-12-14 after hosted arm64 jobs

@@ -10,6 +10,13 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Negative-retrieval benchmark cases: 8 should-return-nothing queries
+  (off-topic English/Persian, generic single terms, typo-only loanword,
+  near-miss) measuring the false-injection rate with a regression floor
+  (first measured 2026-12-15: clean rate 4/8 — generic and fuzzy-only
+  queries still return hits today, which is exactly what a future
+  abstention pass must improve). The benchmark report also prints
+  per-language recall (fa/en/ru/ckb/kmr) alongside per-category numbers.
 - `memory_reflect` tool (and `/memory reflect [propose|apply [batchId]|undo]`):
   a model reviews staged candidates plus active memories and proposes
   cleanup actions (promote/reject candidates; merge, supersede or drop
@@ -63,7 +70,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
     the existing Arabic-article/Persian-plural rule.
   - Lexicon: بیرەوەری (Sorani "memory") joined the memory concept group,
     and a new device concept group (دستگاه/ئامێر/cîhaz/...) was added.
-- 134 tests in total.
+- 135 tests in total.
 
 ## [1.12.0] - 2026-12-14
 

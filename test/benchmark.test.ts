@@ -170,6 +170,25 @@ const CASES: BenchCase[] = [
   { target: "short-fa", category: "cross-lingual", query: "وەڵامە کورتەکان" },
 ]
 
+// Negative cases: queries that should return NOTHING. They measure false
+// injection — the metric that decides whether an abstention threshold is
+// safe to add later. A clean result is searchMemories returning zero hits
+// in the top 10; anything else is a false injection. Several cases are
+// deliberately generic or fuzzy-only (single frequent term, typo-only
+// loanword): today's scorer legitimately returns hits for them, and the
+// clean-rate floor below records that measured baseline honestly instead
+// of pretending abstention already exists.
+const NEGATIVE_CASES: { query: string; kind: string }[] = [
+  { query: "quantum chromodynamics lecture", kind: "off-topic" },
+  { query: "cooking pasta sauce recipe dinner", kind: "off-topic" },
+  { query: "دستور پخت ماکارونی برای شام", kind: "off-topic" },
+  { query: "config", kind: "generic-term" },
+  { query: "server", kind: "generic-term" },
+  { query: "fix bug", kind: "generic-term" },
+  { query: "databse", kind: "fuzzy-only" },
+  { query: "printer paper jam help", kind: "near-miss" },
+]
+
 // Deterministic unrelated filler so ranking has to work against a realistic
 // store size. The vocabularies deliberately avoid every benchmark keyword.
 const FILLER_COUNT = 150
@@ -258,6 +277,13 @@ const CATEGORY_R10_FLOORS: Record<Category, number> = {
   paraphrase: 0.8,
   discrimination: 1,
 }
+// Negative-case floor: fraction of negative queries returning zero hits.
+// First measured run 2026-12-15: cleanRate=0.500 (4/8 — off-topic English
+// and generic "fix bug" clean; generic single terms, the typo-only
+// loanword, and the Persian off-topic query do return hits today). The
+// floor sits one case below that baseline, matching the margin style of
+// the floors above; abstention work should raise the baseline, not this.
+const NEGATIVE_CLEAN_FLOOR = 0.375
 
 describe("retrieval benchmark dataset", () => {
   test("is well-formed and discriminative", () => {
@@ -319,6 +345,19 @@ describe("retrieval benchmark", () => {
         `[benchmark] ${cat} n=${sub.length} R@1=${recallAt(sub, 1).toFixed(3)} R@10=${recallAt(sub, 10).toFixed(3)} MRR=${mrr(sub).toFixed(3)}`,
       )
     }
+    const langOf = (id: string) => {
+      const suffix = id.split("-").pop() ?? ""
+      return ["fa", "en", "ru", "ckb", "kmr"].includes(suffix)
+        ? suffix
+        : "other"
+    }
+    for (const lang of ["fa", "en", "ru", "ckb", "kmr", "other"]) {
+      const sub = results.filter((r) => langOf(r.target) === lang)
+      if (sub.length === 0) continue
+      lines.push(
+        `[benchmark] lang=${lang} n=${sub.length} R@1=${recallAt(sub, 1).toFixed(3)} R@10=${recallAt(sub, 10).toFixed(3)} MRR=${mrr(sub).toFixed(3)}`,
+      )
+    }
     const misses = results.filter((r) => r.rank === 0)
     for (const m of misses)
       lines.push(`[benchmark] MISS ${m.category} target=${m.target} query=${JSON.stringify(m.query)}`)
@@ -339,6 +378,25 @@ describe("retrieval benchmark", () => {
       const sub = results.filter((r) => r.category === cat)
       expect(recallAt(sub, 10)).toBeGreaterThanOrEqual(CATEGORY_R10_FLOORS[cat])
     }
+  })
+
+  test("negative queries mostly return nothing (false-injection floor)", () => {
+    const store = buildStore()
+    let clean = 0
+    const lines: string[] = []
+    for (const c of NEGATIVE_CASES) {
+      const hits = searchMemories(store, c.query, 10)
+      if (hits.length === 0) clean++
+      lines.push(
+        `[benchmark] negative ${c.kind} query=${JSON.stringify(c.query)} hits=${hits.length}`,
+      )
+    }
+    const cleanRate = clean / NEGATIVE_CASES.length
+    lines.push(
+      `[benchmark] negative n=${NEGATIVE_CASES.length} clean=${clean} cleanRate=${cleanRate.toFixed(3)} floor=${NEGATIVE_CLEAN_FLOOR}`,
+    )
+    console.log(lines.join("\n"))
+    expect(cleanRate).toBeGreaterThanOrEqual(NEGATIVE_CLEAN_FLOOR)
   })
 
   test("discrimination cases rank the target first", () => {
