@@ -17,7 +17,7 @@ calls, telemetry or embeddings in the core behaviour.
 - Repo: https://github.com/pouya-nasiri-2008/opencode-memory-local (public, MIT)
 - Install: `opencode plugin add github:pouya-nasiri-2008/opencode-memory-local`
 - Tests: `bun test` · Typecheck: `bun run typecheck`
-- Current scale: 140 tests in 4 files, all green; CI green; latest release
+- Current scale: 145 tests in 4 files, all green; CI green; latest release
   published as a GitHub release.
 
 ## Settled decisions — do not reopen
@@ -228,6 +228,12 @@ For every user-facing change:
   its clean rate does not move with abstention — injection behavior is
   covered by context-injection tests instead. Recalibrate the floor only
   against measured runs, never to make a test pass.
+- Code anchors (`anchorPath` on save) store path+SHA-256; status is checked
+  live via `anchorStatusOf` only for anchored memories (cached per search
+  call). `score()` stays pure-text: the ×0.5/×0.35 demotion applies in
+  `searchScored` and context injection ranking on top of it. Anchors ride
+  through merges (primary text's anchor wins) and must stay in
+  `coerceMemory`'s whitelist with validation (64-hex hash).
 - Working state is a handoff-chain member (tags `handoff` +
   `working-state`, kind state): a newer plain handoff supersedes it and
   vice versa, keeping one latest continuity record per scope. It renders

@@ -10,6 +10,14 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Code-anchored staleness: `memory_save` accepts an optional `anchorPath`;
+  the file's SHA-256 at save time is stored with the memory. When the file
+  later changes (×0.5 ranking demotion) or disappears (×0.35), search and
+  injection demote the memory instead of silently trusting stale facts,
+  `memory_why` reports the anchor status, and `memory_doctor` flags
+  stale/missing anchors by id. Anchors survive merges (primary text wins)
+  and export/import; anchored memories are the only ones that pay a
+  filesystem read (cached per search call).
 - Injection abstention: memories whose only bridge to the query is
   fuzzy/stem/skeleton matching, or whose penalty-adjusted relevance falls
   below the floor (1.5 — one exact token or one curated lexicon synonym
@@ -97,7 +105,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
     the existing Arabic-article/Persian-plural rule.
   - Lexicon: بیرەوەری (Sorani "memory") joined the memory concept group,
     and a new device concept group (دستگاه/ئامێر/cîhaz/...) was added.
-- 140 tests in total.
+- 145 tests in total.
 
 ## [1.12.0] - 2026-12-14
 

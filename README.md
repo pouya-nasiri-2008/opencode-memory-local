@@ -8,7 +8,7 @@ Plain files on your computer. No cloud. No telemetry. Model-free retrieval — n
 
 [![CI](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml/badge.svg)](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pouya-nasiri-2008/opencode-memory-local?color=success)](https://github.com/pouya-nasiri-2008/opencode-memory-local/releases)
-[![Tests](https://img.shields.io/badge/tests-140%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
+[![Tests](https://img.shields.io/badge/tests-145%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 [English](README.md) · [کوردیی سۆرانی](README.ckb.md) · [Kurdî](README.kmr.md) · [Հայերեն](README.hy.md) · [Ελληνικά](README.el.md)
@@ -115,7 +115,7 @@ The plugin registers a `memory` namespace. Models see `memory_*`; Code Mode sees
 
 | Tool | What it does |
 | --- | --- |
-| `memory_save` | Save a fact; pass `supersedes: ["id"]` to hide outdated ones (near-duplicates merge without dropping details; warns on likely conflicts and time-sensitive wording; tags are inferred from known concepts when omitted) |
+| `memory_save` | Save a fact; pass `supersedes: ["id"]` to hide outdated ones (near-duplicates merge without dropping details; warns on likely conflicts and time-sensitive wording; tags are inferred from known concepts when omitted). Optional `anchorPath` ties the fact to a file's content hash: if the file later changes or disappears, the memory is demoted in ranking and flagged by memory_doctor/memory_why |
 | `memory_search` | Search by keyword, tolerates typos and Persian/Arabic spelling variants; note results show the text around the match; expired/superseded entries are hidden |
 | `memory_why` | Explain a result: itemised score breakdown (exact, typo, synonym/stem/skeleton matches, tags, shared concepts, antonym/note penalties, negative-feedback factor, recency/familiarity/pinned boosts), rank, link activation and hidden state. With an `id`, explain that one memory against the query; without, the top hits. Read-only — does not rehearse like `memory_get` |
 | `memory_feedback` | Mark a memory "not useful" so it ranks lower in future searches (floored demotion — exact searches still find it); pass `useful: true` to undo one dismissal. Notes are file-backed and refuse feedback |
