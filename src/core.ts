@@ -1063,6 +1063,44 @@ export function score(
   return scoreBreakdown(m, query, lexicon).total
 }
 
+/**
+ * Penalty-adjusted relevance floor for injection eligibility. Calibrated
+ * against the benchmark's negative cases: a single exact token (2.0) and a
+ * single lexicon-synonym bridge (1.8) qualify; typo-only bridges (~1.4)
+ * never do (see eligibleForInjection).
+ */
+export const INJECTION_RELEVANCE_FLOOR = 1.5
+
+/**
+ * Whether a scored memory may take a relevance slot in context injection.
+ * Eligibility uses relevance only — boosts never qualify a memory, and
+ * penalties are already applied multiplicatively in the subtotal factors:
+ * - fuzzy/stem/skeleton-only bridges never qualify alone;
+ * - phrase, exact-token, curated lexicon-synonym or concept hits count as
+ *   strong signals;
+ * - penalty-adjusted relevance must clear INJECTION_RELEVANCE_FLOOR.
+ * Pinned, handoff and working-state memories bypass this via their own
+ * query-independent slots; ineligible memories can still surface through
+ * the recent fallback or the compact index, and remain fully searchable.
+ * queryTokenCount is accepted for future calibration (document-frequency
+ * generic-term rules) and currently unused.
+ */
+export function eligibleForInjection(
+  b: ScoreBreakdown,
+  _queryTokenCount?: number,
+): boolean {
+  if (b.subtotal <= 0) return false
+  const strong =
+    (b.phrase ? 1 : 0) +
+    b.exactTokens.length +
+    b.tokenMatches.filter((t) => t.kind === "lexicon").length +
+    (b.conceptBonus > 0 ? 1 : 0)
+  if (strong === 0) return false
+  const relevance =
+    b.subtotal * b.antonymFactor * b.noteFactor * b.feedbackFactor
+  return relevance >= INJECTION_RELEVANCE_FLOOR
+}
+
 export type SearchIndex = {
   byToken: Map<string, Set<string>>
   byHead: Map<string, Set<string>>
@@ -1485,6 +1523,8 @@ export function whySummary(exp: MemoryExplanation): string {
     parts.push(
       `negative feedback x${fmt2(b.feedbackFactor)} (${dismissals} dismissal${dismissals === 1 ? "" : "s"})`,
     )
+  if (b.subtotal > 0 && !eligibleForInjection(b))
+    parts.push("abstained at injection (weak relevance only)")
   const prov = exp.memory.prov
   if (prov?.origin === "extracted") {
     const quote = prov.evidence?.quote?.replace(/\s+/g, " ").trim()
@@ -3636,15 +3676,19 @@ export function buildContextBlock(
       rest.length > 300 ? searchCandidateIds(rest, query, lexicon, opts.index) : null
     const scored = rest
       .filter((m) => !candidateIds || candidateIds.has(m.id))
-      .map((m) => ({ m, s: score(m, query, lexicon) }))
-      .filter((x) => x.s > 0)
+      .map((m) => ({ m, b: scoreBreakdown(m, query, lexicon) }))
+      .filter((x) => x.b.total > 0)
       .sort(
         (a, b) =>
-          b.s - a.s ||
+          b.b.total - a.b.total ||
           Number(b.m.scope === "project") - Number(a.m.scope === "project") ||
           b.m.updatedAt - a.m.updatedAt,
       )
-    const relevant = scored.map((x) => x.m)
+    // Abstention: only eligible memories take relevance slots. Ineligible
+    // weak matches fall back to the recent pool / index below.
+    const relevant = scored
+      .filter((x) => eligibleForInjection(x.b))
+      .map((x) => x.m)
     const seen = new Set(relevant.map((m) => m.id))
     // Association: memories linked from a hit (or from a pinned memory)
     // surface next, before the generic recent fallback.
@@ -3660,7 +3704,7 @@ export function buildContextBlock(
       .filter((m) => !seen.has(m.id))
       .sort(byRecentProjectFirst)
     const tail = [...relevant, ...linked, ...recent]
-    const weakQuery = scored.length === 0 || scored[0].s < 4
+    const weakQuery = scored.length === 0 || scored[0].b.total < 4
     if (weakQuery) {
       if (latestWorkingState) guaranteedIds.add(latestWorkingState.id)
       if (latestHandoff) guaranteedIds.add(latestHandoff.id)
