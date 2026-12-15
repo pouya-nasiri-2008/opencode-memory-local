@@ -1,4 +1,5 @@
 import { Plugin } from "@opencode/plugin"
+import crypto from "node:crypto"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
@@ -544,6 +545,11 @@ export default Plugin.define({
               description:
                 "Optional ids of associated memories. When this memory matches a future search or message, the linked memories surface with it (association).",
             },
+            anchorPath: {
+              type: "string",
+              description:
+                "Optional file this fact is about (relative to the project directory or absolute). Its content hash is stored with the memory; if the file later changes or disappears, the memory is demoted in ranking and flagged by memory_doctor/memory_why instead of silently going stale.",
+            },
           },
           required: ["text"],
           additionalProperties: false,
@@ -568,6 +574,27 @@ export default Plugin.define({
           const links = Array.isArray(input.links)
             ? input.links.map(String)
             : undefined
+          let anchor: { path: string; hash: string } | undefined
+          let anchorNote = ""
+          if (
+            typeof input.anchorPath === "string" &&
+            input.anchorPath.trim()
+          ) {
+            const resolved = resolveDir(input.anchorPath, projectDir)
+            if (resolved) {
+              try {
+                anchor = {
+                  path: resolved,
+                  hash: crypto
+                    .createHash("sha256")
+                    .update(fs.readFileSync(resolved))
+                    .digest("hex"),
+                }
+              } catch {
+                anchorNote = " Anchor skipped: file could not be read."
+              }
+            }
+          }
           const store = readStore(layout)
           const res = saveMemory(layout, store, text, tags, input.pinned === true, {
             scope,
@@ -577,6 +604,7 @@ export default Plugin.define({
             links,
             ttlDays: stateTtlDays,
             lexicon,
+            anchor,
           })
           return {
             content:
@@ -592,7 +620,8 @@ export default Plugin.define({
               (res.temporal
                 ? " Note: wording sounds time-sensitive; kind=state may fit better."
                 : "") +
-              (inferredKind ? ` Kind inferred as ${inferredKind} from wording.` : ""),
+              (inferredKind ? ` Kind inferred as ${inferredKind} from wording.` : "") +
+              anchorNote,
           }
         },
       })

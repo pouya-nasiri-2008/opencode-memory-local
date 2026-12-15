@@ -5,6 +5,7 @@ import path from "node:path"
 import {
   MEMORY_BLOCK_FOOTER,
   acquireStoreLock,
+  anchorStatusOf,
   applyReflection,
   buildContextBlock,
   buildLexicon,
@@ -2206,6 +2207,101 @@ describe("injection abstention", () => {
     // Ineligible for the relevance slot, and as the oldest entry it also
     // loses the recent-fallback budget race to the newer fillers.
     expect(body).not.toContain("mem_fuzzy")
+  })
+})
+
+describe("code-anchored staleness", () => {
+  const setupAnchor = (l: Layout, content = "mode: blue\n") => {
+    const file = path.join(l.dataDir, "config.yaml")
+    fs.writeFileSync(file, content)
+    return { file, hash: hashExtractText(content) }
+  }
+
+  test("anchor stamps on save, round-trips, and malformed anchors are dropped", () => {
+    const l = layout()
+    const { file, hash } = setupAnchor(l)
+    const saved = saveMemory(l, readStore(l), "Staging mode is blue", ["cfg"], false, {
+      anchor: { path: file, hash },
+    })
+    expect(readStore(l).memories.find((m) => m.id === saved.id)?.anchor).toEqual({
+      path: file,
+      hash,
+    })
+    const mem = readStore(l).memories.find((m) => m.id === saved.id)!
+    writeStore(l, {
+      version: 2,
+      memories: [{ ...mem, anchor: { path: file, hash: "not-a-hash" } }],
+    })
+    expect(readStore(l).memories[0].anchor).toBeUndefined()
+  })
+
+  test("anchorStatusOf reports ok, changed and missing", () => {
+    const l = layout()
+    const { file, hash } = setupAnchor(l)
+    const m: any = { anchor: { path: file, hash } }
+    expect(anchorStatusOf(m)).toBe("ok")
+    fs.writeFileSync(file, "mode: green\n")
+    expect(anchorStatusOf(m)).toBe("changed")
+    fs.rmSync(file)
+    expect(anchorStatusOf(m)).toBe("missing")
+    expect(anchorStatusOf({} as any)).toBeUndefined()
+  })
+
+  test("a changed anchor demotes the memory in search and explainMemory says why", () => {
+    const l = layout()
+    const { file, hash } = setupAnchor(l)
+    const b = saveMemory(l, readStore(l), "Deploy staging uses green containers", ["deploy"], false)
+    const a = saveMemory(l, readStore(l), "Deploy staging uses blue containers", ["deploy"], false, {
+      anchor: { path: file, hash },
+    })
+    const store = readStore(l)
+    store.memories.find((m) => m.id === a.id)!.updatedAt =
+      store.memories.find((m) => m.id === b.id)!.updatedAt + 60_000
+    const q = "deploy staging containers"
+    expect(searchMemories(store, q).map((m) => m.id)).toEqual([a.id, b.id])
+
+    fs.writeFileSync(file, "mode: green\n")
+    expect(searchMemories(store, q).map((m) => m.id)).toEqual([b.id, a.id])
+
+    const exp = explainMemory(store, a.id, q)!
+    expect(exp.anchorStatus).toBe("changed")
+    expect(exp.searchScore).toBeLessThan(exp.breakdown.total)
+    expect(formatMemoryExplanation(exp)).toContain("anchor changed")
+  })
+
+  test("doctor flags anchored memories whose file changed or vanished", () => {
+    const l = layout()
+    const { file, hash } = setupAnchor(l)
+    const saved = saveMemory(l, readStore(l), "Staging mode comes from config.yaml", ["cfg"], false, {
+      anchor: { path: file, hash },
+    })
+    fs.writeFileSync(file, "mode: green\n")
+    const text = doctorText(l, readStore(l))
+    expect(text).toContain("anchored memories")
+    expect(text).toContain(saved.id)
+  })
+
+  test("mergeInto carries the anchor from either side, preferring the newer text", () => {
+    const now = Date.now()
+    const base: any = {
+      id: "mem_base",
+      text: "alpha beta",
+      tags: [],
+      pinned: false,
+      scope: "global",
+      kind: "fact",
+      createdAt: now,
+      updatedAt: now,
+    }
+    const incoming: any = {
+      ...base,
+      id: "mem_incoming",
+      text: "alpha beta gamma",
+      updatedAt: now,
+      anchor: { path: "/repo/config.yaml", hash: "a".repeat(64) },
+    }
+    expect(mergeInto(base, incoming)).toBe(true)
+    expect(base.anchor).toEqual({ path: "/repo/config.yaml", hash: "a".repeat(64) })
   })
 })
 

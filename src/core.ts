@@ -39,6 +39,9 @@ export type MemoryProvenance = {
   promoted?: "corroboration" | "user" | "auto"
 }
 
+/** A memory tied to a file's content hash at save time (see anchorStatusOf). */
+export type MemoryAnchor = { path: string; hash: string }
+
 export type Memory = {
   id: string
   text: string
@@ -60,6 +63,8 @@ export type Memory = {
   negativeFeedback?: number
   /** Provenance (see MemoryProvenance). Absent means legacy/user content. */
   prov?: MemoryProvenance
+  /** Optional code anchor: file path + SHA-256 of its content at save time. */
+  anchor?: MemoryAnchor
   /** Id of the memory that replaced this one; superseded entries are hidden. */
   supersededBy?: string
   /** When this temporary state memory stops influencing new sessions. */
@@ -114,6 +119,8 @@ export type SaveMeta = {
   origin?: MemoryOrigin
   /** Structured working state for saveHandoff; rendered to text when set. */
   workingState?: WorkingStateInput
+  /** Code anchor (path + content hash) to stamp on the saved memory. */
+  anchor?: MemoryAnchor
 }
 
 export type SyncResult = {
@@ -246,6 +253,14 @@ function coerceProvenance(raw: any): MemoryProvenance | undefined {
   }
 }
 
+function coerceAnchor(raw: any): MemoryAnchor | undefined {
+  if (!raw || typeof raw !== "object") return undefined
+  const p = typeof raw.path === "string" ? raw.path.trim() : ""
+  const h = typeof raw.hash === "string" ? raw.hash.trim().toLowerCase() : ""
+  if (!p || p.length > 1024 || !/^[a-f0-9]{64}$/.test(h)) return undefined
+  return { path: p, hash: h }
+}
+
 function coerceMemory(raw: any): Memory | undefined {
   if (!raw || typeof raw.text !== "string") return undefined
   const now = Date.now()
@@ -288,6 +303,7 @@ function coerceMemory(raw: any): Memory | undefined {
         ? Math.max(0, Math.trunc(raw.negativeFeedback))
         : undefined,
     prov: coerceProvenance(raw.prov),
+    anchor: coerceAnchor(raw.anchor),
     supersededBy:
       typeof raw.supersededBy === "string" && raw.supersededBy
         ? raw.supersededBy
@@ -1191,10 +1207,54 @@ export type LinkDerivation = {
   factor: number
 }
 
+export type AnchorStatus = "ok" | "changed" | "missing"
+
+/** Ranking demotion when an anchored file's content changed since save. */
+export const ANCHOR_CHANGED_FACTOR = 0.5
+/** Ranking demotion when an anchored file no longer exists. */
+export const ANCHOR_MISSING_FACTOR = 0.35
+
+/** Live anchor check: hash the file now and compare with the saved hash. */
+export function anchorStatusOf(m: Memory): AnchorStatus | undefined {
+  if (!m.anchor) return undefined
+  try {
+    const h = crypto
+      .createHash("sha256")
+      .update(fs.readFileSync(m.anchor.path))
+      .digest("hex")
+    return h === m.anchor.hash ? "ok" : "changed"
+  } catch {
+    return "missing"
+  }
+}
+
+export function anchorFactor(status?: AnchorStatus): number {
+  return status === "changed"
+    ? ANCHOR_CHANGED_FACTOR
+    : status === "missing"
+      ? ANCHOR_MISSING_FACTOR
+      : 1
+}
+
+function cachedAnchorStatus(
+  m: Memory,
+  cache: Map<string, AnchorStatus>,
+): AnchorStatus | undefined {
+  if (!m.anchor) return undefined
+  const key = `${m.anchor.path}|${m.anchor.hash}`
+  let s = cache.get(key)
+  if (!s) {
+    s = anchorStatusOf(m) as AnchorStatus
+    cache.set(key, s)
+  }
+  return s
+}
+
 export type ScoredMemory = {
   memory: Memory
   score: number
   viaLink: LinkDerivation | null
+  anchorStatus?: AnchorStatus
 }
 
 /**
@@ -1217,10 +1277,22 @@ export function searchScored(
     (opts.includeSuperseded === true || !isSuperseded(m)) &&
     (opts.includeExpired === true || !isExpired(m))
   const byId = new Map(store.memories.map((m) => [m.id, m]))
-  const best = new Map<string, { m: Memory; s: number; via: LinkDerivation | null }>()
-  const offer = (m: Memory, s: number) => {
+  const anchorCache = new Map<string, AnchorStatus>()
+  const best = new Map<
+    string,
+    {
+      m: Memory
+      s: number
+      via: LinkDerivation | null
+      anchorStatus?: AnchorStatus
+    }
+  >()
+  const offer = (m: Memory, raw: number) => {
+    const anchorStatus = cachedAnchorStatus(m, anchorCache)
+    const s = raw * anchorFactor(anchorStatus)
     const existing = best.get(m.id)
-    if (!existing || s > existing.s) best.set(m.id, { m, s, via: null })
+    if (!existing || s > existing.s)
+      best.set(m.id, { m, s, via: null, anchorStatus })
   }
   const candidates =
     store.memories.length > 300
@@ -1236,17 +1308,23 @@ export function searchScored(
   let frontier = [...best.values()]
   for (let distance = 1; distance <= 2 && frontier.length > 0; distance++) {
     const factor = Math.pow(0.6, distance)
-    const next: { m: Memory; s: number; via: LinkDerivation | null }[] = []
+    const next: {
+      m: Memory
+      s: number
+      via: LinkDerivation | null
+      anchorStatus?: AnchorStatus
+    }[] = []
     for (const hit of frontier) {
       for (const linkId of hit.m.links ?? []) {
         const target = byId.get(linkId)
         if (!target || !visible(target)) continue
-        const derived = hit.s * factor
+        const anchorStatus = cachedAnchorStatus(target, anchorCache)
+        const derived = hit.s * factor * anchorFactor(anchorStatus)
         const before = best.get(target.id)?.s ?? -1
         if (derived > before) {
           const via: LinkDerivation = { fromId: hit.m.id, distance, factor }
-          best.set(target.id, { m: target, s: derived, via })
-          next.push({ m: target, s: derived, via })
+          best.set(target.id, { m: target, s: derived, via, anchorStatus })
+          next.push({ m: target, s: derived, via, anchorStatus })
         }
       }
     }
@@ -1254,7 +1332,12 @@ export function searchScored(
   }
   return [...best.values()]
     .sort((a, b) => b.s - a.s || lastTouchedAt(b.m) - lastTouchedAt(a.m))
-    .map((x) => ({ memory: x.m, score: x.s, viaLink: x.via }))
+    .map((x) => ({
+      memory: x.m,
+      score: x.s,
+      viaLink: x.via,
+      anchorStatus: x.anchorStatus,
+    }))
 }
 
 export function searchMemories(
@@ -1279,6 +1362,7 @@ export type MemoryExplanation = {
   breakdown: ScoreBreakdown
   hidden: "superseded" | "expired" | null
   viaLink: LinkDerivation | null
+  anchorStatus?: AnchorStatus
   searchScore: number
   rank: number | null
 }
@@ -1320,6 +1404,7 @@ export function explainMemory(
     breakdown: scoreBreakdown(memory, query, lexicon),
     hidden: hiddenReason(memory),
     viaLink: entry?.viaLink ?? null,
+    anchorStatus: entry?.anchorStatus ?? anchorStatusOf(memory),
     searchScore: entry?.score ?? 0,
     rank: entry ? idx + 1 : null,
   }
@@ -1341,6 +1426,7 @@ export function explainSearch(
       breakdown: scoreBreakdown(x.memory, query, lexicon),
       hidden: hiddenReason(x.memory),
       viaLink: x.viaLink,
+      anchorStatus: x.anchorStatus,
       searchScore: x.score,
       rank: i + 1,
     }))
@@ -1525,6 +1611,10 @@ export function whySummary(exp: MemoryExplanation): string {
     )
   if (b.subtotal > 0 && !eligibleForInjection(b))
     parts.push("abstained at injection (weak relevance only)")
+  if (exp.anchorStatus === "changed")
+    parts.push("anchor changed since save (file content differs)")
+  else if (exp.anchorStatus === "missing")
+    parts.push("anchor file missing since save")
   const prov = exp.memory.prov
   if (prov?.origin === "extracted") {
     const quote = prov.evidence?.quote?.replace(/\s+/g, " ").trim()
@@ -1935,6 +2025,9 @@ export function mergeInto(
   const prov = mergeProvenance(base.prov, incoming.prov)
   if (prov) base.prov = prov
   else delete base.prov
+  const anchor = primary.anchor ?? secondary.anchor
+  if (anchor) base.anchor = anchor
+  else delete base.anchor
   const accessedAt = Math.max(
     base.lastAccessedAt ?? 0,
     incoming.lastAccessedAt ?? 0,
@@ -2009,6 +2102,7 @@ export function saveMemory(
     links: links.length > 0 ? links : undefined,
     expiresAt,
     prov: { origin: meta.origin ?? "user" },
+    anchor: meta.anchor,
     createdAt: now,
     updatedAt: now,
   }
@@ -3523,6 +3617,26 @@ export function doctorText(
         .map((m) => m.id)
         .join(", ")}`,
     )
+  const anchoredStale = plain.filter(
+    (m) => m.anchor && anchorStatusOf(m) === "changed",
+  )
+  if (anchoredStale.length > 0)
+    issues.push(
+      `anchored memories stale (file changed since save): ${anchoredStale
+        .slice(0, 8)
+        .map((m) => m.id)
+        .join(", ")}`,
+    )
+  const anchoredGone = plain.filter(
+    (m) => m.anchor && anchorStatusOf(m) === "missing",
+  )
+  if (anchoredGone.length > 0)
+    issues.push(
+      `anchored memories missing (file gone since save): ${anchoredGone
+        .slice(0, 8)
+        .map((m) => m.id)
+        .join(", ")}`,
+    )
 
   if (typeof store.version === "number" && store.version > 2)
     issues.push(
@@ -3532,7 +3646,7 @@ export function doctorText(
   return [
     "memory doctor",
     `- total: ${store.memories.length} (plain: ${plain.length}, notes: ${notes.length})`,
-    "- checks: duplicates, cross-language duplicates, possible conflicts, missing note files, oversized, stale projects, empty, expired state, temporal stale facts, dormant durable review, possible secrets, dangling supersedes, dangling links, duplicate ids, store version, candidate staging",
+    "- checks: duplicates, cross-language duplicates, possible conflicts, missing note files, oversized, stale projects, empty, expired state, temporal stale facts, dormant durable review, possible secrets, dangling supersedes, dangling links, duplicate ids, store version, candidate staging, anchored staleness",
     candCount > 0
       ? `- candidates: ${candCount} awaiting review (memory_review)`
       : "",
@@ -3674,9 +3788,15 @@ export function buildContextBlock(
     const lexicon = opts.lexicon ?? BASE_LEXICON
     const candidateIds =
       rest.length > 300 ? searchCandidateIds(rest, query, lexicon, opts.index) : null
+    const anchorCache = new Map<string, AnchorStatus>()
     const scored = rest
       .filter((m) => !candidateIds || candidateIds.has(m.id))
-      .map((m) => ({ m, b: scoreBreakdown(m, query, lexicon) }))
+      .map((m) => {
+        const b = scoreBreakdown(m, query, lexicon)
+        const st = cachedAnchorStatus(m, anchorCache)
+        if (st) b.total *= anchorFactor(st)
+        return { m, b }
+      })
       .filter((x) => x.b.total > 0)
       .sort(
         (a, b) =>
