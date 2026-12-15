@@ -2625,9 +2625,10 @@ export function importMemories(store: Store, raw: string): ImportResult {
       result.skipped++
       continue
     }
-    // Import is an explicit user action, so records land in the active
-    // store; their provenance is honestly restamped to "imported".
-    incoming.prov = { ...incoming.prov, origin: "imported" }
+    // Provenance travels with the export: records that already carry prov
+    // keep it verbatim (round-trip fidelity). Only records without any
+    // provenance are stamped "imported" — they arrived via an export file.
+    if (!incoming.prov) incoming.prov = { origin: "imported" }
     const target = store.memories.find(
       (m) =>
         !isNote(m) &&
