@@ -4,7 +4,7 @@
 
 **Local-first long-term memory for OpenCode — your assistant finally remembers you.**
 
-Plain files on your computer. No cloud. No telemetry. No extra model calls.
+Plain files on your computer. No cloud. No telemetry. Model-free retrieval — no extra model calls to search or rank.
 
 [![CI](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml/badge.svg)](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pouya-nasiri-2008/opencode-memory-local?color=success)](https://github.com/pouya-nasiri-2008/opencode-memory-local/releases)
