@@ -68,6 +68,7 @@ import {
   type MemoryKind,
   type ReflectionAction,
   type ReflectionUndo,
+  type WorkingStateInput,
   type MemoryScope,
   type SearchIndex,
   type Store,
@@ -594,14 +595,35 @@ export default Plugin.define({
       add({
         name: "handoff",
         description:
-          "Leave a concise handoff for the next chat or model: a state memory summarizing where work stands, what changed, and the next step. Call it at the end of a work session, before switching chats/models, or when the context is getting long. Stored like any other memory (same shared store for every model), tagged handoff, and replaces the previous handoff for the same scope. Write the summary yourself in the text; this costs no extra model call.",
+          "Leave a concise handoff for the next chat or model: a state memory summarizing where work stands, what changed, and the next step. Call it at the end of a work session, before switching chats/models, or when the context is getting long. Stored like any other memory (same shared store for every model), tagged handoff, and replaces the previous handoff for the same scope. Write the summary yourself in the text; this costs no extra model call. Prefer the structured working-state fields (goal/status/decisions/done/pending/blockers/rejected/next/openQuestions) when handing off project state: they render to a compact block that fresh chats resume from, and update it whenever decisions, blockers or tasks change.",
         input: {
           type: "object",
           properties: {
             text: {
               type: "string",
               description:
-                "The handoff summary: current state, recent changes, blockers if any, and the next step.",
+                "The handoff summary: current state, recent changes, blockers if any, and the next step. Optional when structured working-state fields are used.",
+            },
+            goal: { type: "string", description: "Working-state goal (optional)." },
+            status: { type: "string", description: "Working-state current status (optional)." },
+            decisions: {
+              type: "array",
+              items: { type: "string" },
+              description: "Decisions made, ideally with the reason for each.",
+            },
+            done: { type: "array", items: { type: "string" }, description: "Completed work." },
+            pending: { type: "array", items: { type: "string" }, description: "Pending tasks." },
+            blockers: { type: "array", items: { type: "string" }, description: "Current blockers." },
+            rejected: {
+              type: "array",
+              items: { type: "string" },
+              description: "Approaches considered and rejected, with why.",
+            },
+            next: { type: "array", items: { type: "string" }, description: "Recommended next actions." },
+            openQuestions: {
+              type: "array",
+              items: { type: "string" },
+              description: "Unresolved questions (injected as explicitly unresolved, never as facts).",
             },
             scope: {
               type: "string",
@@ -621,13 +643,43 @@ export default Plugin.define({
                 "Optional ids of associated memories to surface together with this handoff.",
             },
           },
-          required: ["text"],
           additionalProperties: false,
         },
         execute: async (input: any) => {
           const text = String(input.text ?? "").trim()
-          if (!text) return { content: "Nothing to hand off: text was empty." }
-          if (looksSecret(text)) return { content: SECRET_REFUSAL }
+          const strList = (v: any): string[] | undefined =>
+            Array.isArray(v) ? v.map(String) : undefined
+          const workingState: WorkingStateInput | undefined = {
+            goal: typeof input.goal === "string" ? input.goal : undefined,
+            status:
+              typeof input.status === "string" ? input.status : undefined,
+            decisions: strList(input.decisions),
+            done: strList(input.done),
+            pending: strList(input.pending),
+            blockers: strList(input.blockers),
+            rejected: strList(input.rejected),
+            next: strList(input.next),
+            openQuestions: strList(input.openQuestions),
+          }
+          const hasWorkingState = Object.values(workingState).some((v) =>
+            Array.isArray(v) ? v.length > 0 : typeof v === "string" && v.trim(),
+          )
+          if (!text && !hasWorkingState)
+            return { content: "Nothing to hand off: text was empty." }
+          const secretCarrier = [
+            text,
+            workingState.goal ?? "",
+            workingState.status ?? "",
+            ...(workingState.decisions ?? []),
+            ...(workingState.done ?? []),
+            ...(workingState.pending ?? []),
+            ...(workingState.blockers ?? []),
+            ...(workingState.rejected ?? []),
+            ...(workingState.next ?? []),
+            ...(workingState.openQuestions ?? []),
+          ]
+          if (secretCarrier.some((s) => looksSecret(s)))
+            return { content: SECRET_REFUSAL }
           const scope: MemoryScope =
             input.scope === "global" ? "global" : projectDir ? "project" : "global"
           const tags = Array.isArray(input.tags) ? input.tags.map(String) : []
@@ -641,6 +693,7 @@ export default Plugin.define({
             links,
             ttlDays: stateTtlDays,
             lexicon,
+            workingState: hasWorkingState ? workingState : undefined,
           })
           return {
             content:

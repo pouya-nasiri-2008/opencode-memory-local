@@ -60,6 +60,10 @@ const TARGETS: { id: string; text: string }[] = [
     id: "memory-kmr",
     text: "Bîranîna plugînê di databese de tê hilanîn",
   },
+  {
+    id: "working-state-pm",
+    text: "Working state — decided items are established; open questions are unresolved. Goal: Ship the memory plugin v2. Status: API redesign in progress. Next: Finish the abstention pass. Pending: Write the migration guide. Blockers: Waiting on design review. Decided: Use candidates.json staging. Open questions: Should candidate expiry be 7 or 14 days?",
+  },
 ]
 
 // Every case has exactly one relevant memory. Categories describe the bridge
@@ -168,6 +172,10 @@ const CASES: BenchCase[] = [
   // Sorani definite/plural suffixes on وەڵام/کورت; the short/long antonym
   // penalty must keep long-en behind short-fa.
   { target: "short-fa", category: "cross-lingual", query: "وەڵامە کورتەکان" },
+  // working-state-pm: a fresh chat asking what-is-next should retrieve the
+  // structured state (goal/status/next), not just scattered facts.
+  { target: "working-state-pm", category: "exact", query: "working state goal status next" },
+  { target: "working-state-pm", category: "cross-lingual", query: "قدم بعدی پروژه" },
 ]
 
 // Negative cases: queries that should return NOTHING. They measure false

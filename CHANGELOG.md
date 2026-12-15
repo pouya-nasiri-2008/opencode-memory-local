@@ -10,6 +10,18 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Structured working state for continuity: `memory_handoff` now accepts
+  working-state fields (goal, status, decisions with reasons, done,
+  pending, blockers, rejected approaches with why, next steps, open
+  questions) rendered to a compact current-state memory (tagged
+  `working-state` + `handoff`, superseding the previous state) that
+  fresh and weak-query chats surface right after pinned memories with a
+  guaranteed budget share, project-isolated. Decided items are stated as
+  established; open questions are explicitly unresolved in the block and
+  the injection guidance. Stored as ordinary text+tags, so older versions
+  read it as a normal handoff; legacy text-only handoffs are unchanged.
+  Benchmark gained a working-state target with exact and cross-lingual
+  cases (overall R@1=0.903 over 72 cases, R@10=1.000).
 - Negative-retrieval benchmark cases: 8 should-return-nothing queries
   (off-topic English/Persian, generic single terms, typo-only loanword,
   near-miss) measuring the false-injection rate with a regression floor
@@ -70,7 +82,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
     the existing Arabic-article/Persian-plural rule.
   - Lexicon: بیرەوەری (Sorani "memory") joined the memory concept group,
     and a new device concept group (دستگاه/ئامێر/cîhaz/...) was added.
-- 135 tests in total.
+- 137 tests in total.
 
 ## [1.12.0] - 2026-12-14
 
