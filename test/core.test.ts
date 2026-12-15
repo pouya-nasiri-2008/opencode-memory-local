@@ -2019,6 +2019,79 @@ describe("memory reflection", () => {
   })
 })
 
+describe("working state continuity", () => {
+  const wsInput = {
+    goal: "Ship the memory plugin v2",
+    status: "API redesign in progress",
+    decisions: ["Use candidates.json staging (reason: no leak path)"],
+    done: ["Trust layer phase 1"],
+    pending: ["Write the migration guide"],
+    blockers: ["Waiting on design review"],
+    rejected: ["Postgres migration (too early)"],
+    next: ["Finish the abstention pass"],
+    openQuestions: ["Should candidate expiry be 7 or 14 days?"],
+  }
+
+  test("structured save renders sections, tags working-state, and supersedes the previous state", () => {
+    const l = layout()
+    const first = saveHandoff(l, readStore(l), "", {
+      scope: "project",
+      project: "/repo-x",
+      workingState: wsInput,
+    })
+    expect(first.id).toBeTruthy()
+    const mem = readStore(l).memories.find((m) => m.id === first.id)!
+    expect(mem.tags).toContain("working-state")
+    expect(mem.tags).toContain("handoff")
+    expect(mem.text).toContain("Working state")
+    expect(mem.text).toContain("Goal: Ship the memory plugin v2")
+    expect(mem.text).toContain("Status: API redesign in progress")
+    expect(mem.text).toContain("Use candidates.json staging (reason: no leak path)")
+    expect(mem.text).toContain("Finish the abstention pass")
+    expect(mem.text).toContain("Open questions:")
+
+    const second = saveHandoff(l, readStore(l), "", {
+      scope: "project",
+      project: "/repo-x",
+      workingState: { ...wsInput, status: "API redesign complete" },
+    })
+    expect(second.superseded).toBe(1)
+    expect(
+      readStore(l).memories.find((m) => m.id === first.id)?.supersededBy,
+    ).toBe(second.id)
+  })
+
+  test("fresh-chat injection surfaces working state before newer fillers, isolated by project", () => {
+    const l = layout()
+    saveHandoff(l, readStore(l), "", {
+      scope: "project",
+      project: "/repo-a",
+      workingState: {
+        goal: "Fix deploys",
+        status: "Deploy pipeline broken, fix CI first",
+        next: ["Fix CI cache"],
+      },
+    })
+    saveMemory(l, readStore(l), "Team lunch moved to Thursday this week", ["misc"], false)
+    saveMemory(l, readStore(l), "The office coffee machine is replenished", ["misc"], false)
+
+    const fresh = buildContextBlock(readStore(l), { projectDir: "/repo-a" })!
+    expect(fresh).toContain("Working state")
+    expect(fresh.indexOf("Deploy pipeline broken")).toBeLessThan(
+      fresh.indexOf("office coffee machine"),
+    )
+
+    const weak = buildContextBlock(readStore(l), {
+      projectDir: "/repo-a",
+      query: "what next today",
+    })!
+    expect(weak).toContain("Working state")
+
+    const other = buildContextBlock(readStore(l), { projectDir: "/repo-b" })!
+    expect(other).not.toContain("Deploy pipeline broken")
+  })
+})
+
 describe("autonomous episodic forgetting", () => {
   test("maintenance deletes long-expired episodes after grace, nothing else", () => {
     const l = layout()

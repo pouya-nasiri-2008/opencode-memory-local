@@ -81,6 +81,23 @@ export type Layout = {
 
 export type Note = { file: string; title: string; text: string }
 
+/**
+ * Structured current-state for a project, rendered to a single memory text
+ * by renderWorkingState. All fields optional; hard caps are enforced in
+ * code (scalars 300 chars, lists 6 items x 120 chars, total 3000 chars).
+ */
+export type WorkingStateInput = {
+  goal?: string
+  status?: string
+  decisions?: string[]
+  done?: string[]
+  pending?: string[]
+  blockers?: string[]
+  rejected?: string[]
+  next?: string[]
+  openQuestions?: string[]
+}
+
 export type SaveMeta = {
   scope?: MemoryScope
   project?: string
@@ -95,6 +112,8 @@ export type SaveMeta = {
   lexicon?: Lexicon
   /** Provenance origin to stamp; defaults to "user" (explicit save). */
   origin?: MemoryOrigin
+  /** Structured working state for saveHandoff; rendered to text when set. */
+  workingState?: WorkingStateInput
 }
 
 export type SyncResult = {
@@ -2041,13 +2060,65 @@ export function saveMemory(
  * TTL. Any previous handoff for the same place is superseded, keeping a
  * single "latest handoff" per project/global scope.
  */
+/**
+ * Render structured working state to the compact text form stored as a
+ * memory. Section order is priority order for truncation: goal/status/next
+ * survive even when the total cap (3000 chars) cuts the tail.
+ */
+export function renderWorkingState(
+  input: WorkingStateInput,
+): string | undefined {
+  const scalar = (v?: string) =>
+    typeof v === "string" && v.trim() ? v.trim().slice(0, 300) : undefined
+  const list = (xs?: string[]) =>
+    (Array.isArray(xs) ? xs : [])
+      .map((x) => String(x).trim())
+      .filter((x) => x.length > 0)
+      .slice(0, 6)
+      .map((s) => (s.length > 120 ? s.slice(0, 120) : s))
+  const sections: [string, string[]][] = []
+  const goal = scalar(input.goal)
+  if (goal) sections.push(["Goal", [goal]])
+  const status = scalar(input.status)
+  if (status) sections.push(["Status", [status]])
+  const pushList = (label: string, xs?: string[]) => {
+    const items = list(xs)
+    if (items.length > 0) sections.push([label, items])
+  }
+  pushList("Next", input.next)
+  pushList("Pending", input.pending)
+  pushList("Blockers", input.blockers)
+  pushList("Decided", input.decisions)
+  pushList("Done", input.done)
+  pushList("Rejected", input.rejected)
+  pushList("Open questions", input.openQuestions)
+  if (sections.length === 0) return undefined
+  const lines = [
+    "Working state — decided items are established; open questions are unresolved.",
+  ]
+  for (const [label, items] of sections) {
+    if (items.length === 1 && (label === "Goal" || label === "Status")) {
+      lines.push(`${label}: ${items[0]}`)
+    } else {
+      lines.push(`${label}:`)
+      for (const it of items) lines.push(`- ${it}`)
+    }
+  }
+  const joined = lines.join("\n")
+  return joined.length > 3000 ? joined.slice(0, 3000) : joined
+}
+
 export function saveHandoff(
   layout: Layout,
   store: Store,
   text: string,
   meta: SaveMeta & { tags?: string[] } = {},
 ): { id: string; merged: boolean; superseded: number } {
-  if (!text.trim()) return { id: "", merged: false, superseded: 0 }
+  const wsText = meta.workingState
+    ? renderWorkingState(meta.workingState)
+    : undefined
+  const finalText = wsText ?? text
+  if (!finalText.trim()) return { id: "", merged: false, superseded: 0 }
   const scope: MemoryScope = meta.scope === "project" ? "project" : "global"
   const project = scope === "project" ? meta.project : undefined
   const samePlace = (m: Memory) =>
@@ -2065,13 +2136,14 @@ export function saveHandoff(
   const res = saveMemory(
     layout,
     store,
-    text,
+    finalText,
     Array.from(
       new Set([
         ...(meta.tags && meta.tags.length > 0
           ? meta.tags
-          : inferTags(text, meta.lexicon ?? BASE_LEXICON)),
+          : inferTags(finalText, meta.lexicon ?? BASE_LEXICON)),
         "handoff",
+        ...(wsText ? ["working-state"] : []),
       ]),
     ),
     false,
@@ -3338,9 +3410,9 @@ export function doctorText(
 // ---------- context injection ----------
 
 export const MEMORY_BLOCK_HEADER =
-  "Durable memory about the user, their environment and lessons learned, carried over from past sessions. Use it when relevant; do not recite it unnecessarily."
+  "Durable memory about the user, their environment and lessons learned, carried over from past sessions. Use it when relevant; do not recite it unnecessarily. In a working-state entry, decided items are established facts; open questions are unresolved — do not present them as decided."
 export const MEMORY_BLOCK_FOOTER =
-  "When you learn a durable fact, preference, decision or lesson, save it with memory_save at that moment: scope=project for project-specific facts, global for general ones; kind=state for temporary work in progress (it expires; inferred when omitted), lesson/decision when appropriate. If unsure whether it is already known, search first. If the user corrects you or newer information replaces an older memory, supersede the old id(s) instead of saving a competing duplicate. Before answering questions about the user, project history or past decisions, use memory_search when the injected list may be truncated. Periodically run memory_doctor and clean up stale or conflicting entries. At the end of a work session or before switching chats/models, leave a one-paragraph memory_handoff. When memories conflict, trust the most recent one."
+  "When you learn a durable fact, preference, decision or lesson, save it with memory_save at that moment: scope=project for project-specific facts, global for general ones; kind=state for temporary work in progress (it expires; inferred when omitted), lesson/decision when appropriate. If unsure whether it is already known, search first. If the user corrects you or newer information replaces an older memory, supersede the old id(s) instead of saving a competing duplicate. Before answering questions about the user, project history or past decisions, use memory_search when the injected list may be truncated. Periodically run memory_doctor and clean up stale or conflicting entries. Keep a structured working state current with memory_handoff (goal, status, decisions with reasons, pending, blockers, rejected approaches, next steps) whenever those change, so a fresh chat resumes from it. At the end of a work session or before switching chats/models, leave a one-paragraph memory_handoff. When memories conflict, trust the most recent one."
 // Compact guidance for small context budgets / weaker models: the full
 // footer is guidance for strong models; under a tight budget the memory
 // lines themselves matter more than the full instructions.
@@ -3431,12 +3503,32 @@ export function buildContextBlock(
         Number(b.scope === "project") - Number(a.scope === "project") ||
         lastTouchedAt(b) - lastTouchedAt(a),
     )[0]
-  const withHandoffEarly = (list: Memory[]) =>
-    latestHandoff && !pinned.some((m) => m.id === latestHandoff.id)
-      ? [latestHandoff, ...list.filter((m) => m.id !== latestHandoff.id)]
-      : list
+  // Latest structured working state (project-scoped first): like the
+  // handoff, it surfaces early on fresh/weak-query chats so the next
+  // chat/model resumes from the recorded current state instead of
+  // re-deriving it from scattered memories.
+  const latestWorkingState = visible
+    .filter((m) => m.tags.includes("working-state"))
+    .sort(
+      (a, b) =>
+        Number(b.scope === "project") - Number(a.scope === "project") ||
+        lastTouchedAt(b) - lastTouchedAt(a),
+    )[0]
+  const withContinuityEarly = (list: Memory[]) => {
+    const heads = Array.from(
+      new Map(
+        [latestWorkingState, latestHandoff]
+          .filter((m): m is Memory => Boolean(m))
+          .filter((m) => !pinned.some((p) => p.id === m.id))
+          .map((m) => [m.id, m] as const),
+      ).values(),
+    ).sort((a, b) => lastTouchedAt(b) - lastTouchedAt(a))
+    if (heads.length === 0) return list
+    const headIds = new Set(heads.map((m) => m.id))
+    return [...heads, ...list.filter((m) => !headIds.has(m.id))]
+  }
   let ordered: Memory[]
-  let guaranteedHandoffId: string | undefined
+  const guaranteedIds = new Set<string>()
   const query = opts.query?.trim().slice(0, 4000)
   if (query) {
     const lexicon = opts.lexicon ?? BASE_LEXICON
@@ -3469,13 +3561,17 @@ export function buildContextBlock(
       .sort(byRecentProjectFirst)
     const tail = [...relevant, ...linked, ...recent]
     const weakQuery = scored.length === 0 || scored[0].s < 4
-    if (weakQuery) guaranteedHandoffId = latestHandoff?.id
+    if (weakQuery) {
+      if (latestWorkingState) guaranteedIds.add(latestWorkingState.id)
+      if (latestHandoff) guaranteedIds.add(latestHandoff.id)
+    }
     ordered = weakQuery
-      ? [...pinned, ...withHandoffEarly(tail)]
+      ? [...pinned, ...withContinuityEarly(tail)]
       : [...pinned, ...tail]
   } else {
-    guaranteedHandoffId = latestHandoff?.id
-    ordered = [...pinned, ...withHandoffEarly(rest.sort(byRecentProjectFirst))]
+    if (latestWorkingState) guaranteedIds.add(latestWorkingState.id)
+    if (latestHandoff) guaranteedIds.add(latestHandoff.id)
+    ordered = [...pinned, ...withContinuityEarly(rest.sort(byRecentProjectFirst))]
   }
 
   const reserve = Math.min(
@@ -3513,20 +3609,17 @@ export function buildContextBlock(
     total <= maxChars ? maxChars : Math.max(0, maxChars - reserve)
   let body = ""
   const included = new Set<string>()
-  // Reserve the guaranteed handoff's line length against every other entry
-  // so pinned/recent fillers cannot crowd it into the index under pressure.
-  const guaranteedLine = guaranteedHandoffId
-    ? candidates.find((c) => c.m.id === guaranteedHandoffId)
-    : undefined
-  const handoffReserve =
-    guaranteedLine && guaranteedLine.line.length <= bodyBudget
-      ? guaranteedLine.line.length
-      : 0
+  // Reserve the guaranteed continuity entries' line lengths against every
+  // other entry so pinned/recent fillers cannot crowd them into the index.
+  const continuityReserve = candidates
+    .filter((c) => guaranteedIds.has(c.m.id) && c.line.length <= bodyBudget)
+    .reduce((n, c) => n + c.line.length, 0)
   for (const c of candidates) {
     // Skip what does not fit instead of stopping: a very long memory should
     // not block shorter, still-useful ones. Skipped entries go to the index.
-    const limit =
-      c.m.id === guaranteedHandoffId ? bodyBudget : bodyBudget - handoffReserve
+    const limit = guaranteedIds.has(c.m.id)
+      ? bodyBudget
+      : bodyBudget - continuityReserve
     if (body.length + c.line.length > limit) continue
     body += c.line
     included.add(c.m.id)

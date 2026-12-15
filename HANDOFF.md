@@ -17,7 +17,7 @@ calls, telemetry or embeddings in the core behaviour.
 - Repo: https://github.com/pouya-nasiri-2008/opencode-memory-local (public, MIT)
 - Install: `opencode plugin add github:pouya-nasiri-2008/opencode-memory-local`
 - Tests: `bun test` · Typecheck: `bun run typecheck`
-- Current scale: 135 tests in 4 files, all green; CI green; latest release
+- Current scale: 137 tests in 4 files, all green; CI green; latest release
   published as a GitHub release.
 
 ## Settled decisions — do not reopen
@@ -216,6 +216,14 @@ For every user-facing change:
   stores from an in-memory snapshot (last batch only; proposals also live
   only in server memory). Judgment actions stay confirmed-only; never let
   reflection apply unconfirmed.
+- Working state is a handoff-chain member (tags `handoff` +
+  `working-state`, kind state): a newer plain handoff supersedes it and
+  vice versa, keeping one latest continuity record per scope. It renders
+  as structured text with hard caps (scalars 300 chars, lists 6×120,
+  total 3000) in priority order (goal/status/next first) — no schema
+  change, old versions read it as a normal memory. Injection guarantees
+  its line alongside the handoff on fresh/weak-query chats only; strong
+  queries make it compete on relevance like everything else.
 - Do not merge notes into plain memories, and never stitch note revisions.
 - A new hidden/expired state must be excluded in **all** of: search, context,
   merge candidates, compaction and conflict checks.
@@ -269,7 +277,7 @@ For every user-facing change:
 
 Done: multilingual search (11 languages, scripts, custom lexicon), relevance
 injection, `memory_why` score explanations, `memory_feedback` negative
-feedback, cross-process store lock, candidate staging trust layer for extracted facts, safe merging, `supersedes`, fair context budget, doctor conflict
+feedback, cross-process store lock, candidate staging trust layer for extracted facts, structured working-state continuity, safe merging, `supersedes`, fair context budget, doctor conflict
 checks, state expiry, JSON export/import, end-to-end lifecycle test, seeded
 real-world scenario test, chat/model handoffs (`memory_handoff`),
 project-first ordering for fresh chats, associative links and
