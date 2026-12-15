@@ -10,6 +10,14 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `memory_reflect` tool (and `/memory reflect [propose|apply [batchId]|undo]`):
+  a model reviews staged candidates plus active memories and proposes
+  cleanup actions (promote/reject candidates; merge, supersede or drop
+  active memories) with reasons. Advisor-first as designed: nothing is
+  applied until the user confirms the batch, applying snapshots both
+  stores so the last batch can be undone exactly, and mechanical actions
+  (candidate expiry, corroboration promotion, safe merging) remain the
+  only automatic ones. Propose spends one model call; apply/undo do not.
 - Trust layer for automatic extraction: extracted facts are now staged in
   `candidates.json` instead of being saved directly, so unvetted text can
   never be searched or injected. A fact crosses into the active store only
@@ -55,7 +63,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
     the existing Arabic-article/Persian-plural rule.
   - Lexicon: بیرەوەری (Sorani "memory") joined the memory concept group,
     and a new device concept group (دستگاه/ئامێر/cîhaz/...) was added.
-- 131 tests in total.
+- 134 tests in total.
 
 ## [1.12.0] - 2026-12-14
 

@@ -17,7 +17,7 @@ calls, telemetry or embeddings in the core behaviour.
 - Repo: https://github.com/pouya-nasiri-2008/opencode-memory-local (public, MIT)
 - Install: `opencode plugin add github:pouya-nasiri-2008/opencode-memory-local`
 - Tests: `bun test` · Typecheck: `bun run typecheck`
-- Current scale: 131 tests in 4 files, all green; CI green; latest release
+- Current scale: 134 tests in 4 files, all green; CI green; latest release
   published as a GitHub release.
 
 ## Settled decisions — do not reopen
@@ -211,6 +211,11 @@ For every user-facing change:
   `coerceMemory` (unknown fields are dropped on read by design) with a
   round-trip test. Candidates expire after 14 days (swept at startup and
   at staging); rejected texts are tombstoned in the same file.
+- Reflection (`memory_reflect`) is advisor-first on top of staging:
+  propose (one model call) → user-confirmed apply → undo restores both
+  stores from an in-memory snapshot (last batch only; proposals also live
+  only in server memory). Judgment actions stay confirmed-only; never let
+  reflection apply unconfirmed.
 - Do not merge notes into plain memories, and never stitch note revisions.
 - A new hidden/expired state must be excluded in **all** of: search, context,
   merge candidates, compaction and conflict checks.

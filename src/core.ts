@@ -2461,6 +2461,203 @@ export function rejectCandidate(layout: Layout, id: string): boolean {
   return true
 }
 
+// ---------- memory reflection (propose, confirmed apply, batch undo) ----------
+//
+// Reflection is the judgment layer over the deterministic checks: a model
+// reviews staged candidates plus active memories and PROPOSES actions.
+// Nothing is applied until the user confirms the batch in the tool layer;
+// applyReflection snapshots both stores first so the whole batch can be
+// undone exactly. Automatic (no-confirm) actions stay limited to the
+// mechanical ones that already exist: expiry sweeps, corroboration
+// promotion, and safe near-duplicate merging.
+
+export type ReflectionActionName =
+  | "promote"
+  | "reject"
+  | "merge"
+  | "supersede"
+  | "drop"
+
+export type ReflectionAction = {
+  action: ReflectionActionName
+  candidateId?: string
+  memoryId?: string
+  sourceId?: string
+  targetId?: string
+  reason: string
+}
+
+export function parseReflection(raw: string): ReflectionAction[] {
+  const start = raw.indexOf("[")
+  const end = raw.lastIndexOf("]")
+  if (start === -1 || end <= start) return []
+  let arr: unknown
+  try {
+    arr = JSON.parse(raw.slice(start, end + 1))
+  } catch {
+    return []
+  }
+  if (!Array.isArray(arr)) return []
+  const out: ReflectionAction[] = []
+  const seen = new Set<string>()
+  const idOf = (v: any): string | undefined =>
+    typeof v === "string" && v.trim() ? v.trim() : undefined
+  for (const item of arr.slice(0, 20)) {
+    if (!item || typeof item !== "object") continue
+    const o = item as any
+    const reason =
+      typeof o.reason === "string" ? o.reason.trim().slice(0, 200) : ""
+    let a: ReflectionAction | undefined
+    if (o.action === "promote" || o.action === "reject") {
+      const candidateId = idOf(o.candidateId)
+      if (candidateId) a = { action: o.action, candidateId, reason }
+    } else if (o.action === "merge") {
+      const sourceId = idOf(o.sourceId)
+      const targetId = idOf(o.targetId)
+      if (sourceId && targetId && sourceId !== targetId)
+        a = { action: "merge", sourceId, targetId, reason }
+    } else if (o.action === "supersede") {
+      const memoryId = idOf(o.memoryId)
+      const targetId = idOf(o.targetId)
+      if (memoryId && targetId && memoryId !== targetId)
+        a = { action: "supersede", memoryId, targetId, reason }
+    } else if (o.action === "drop") {
+      const memoryId = idOf(o.memoryId)
+      if (memoryId) a = { action: "drop", memoryId, reason }
+    }
+    if (!a) continue
+    const key = [
+      a.action,
+      a.candidateId ?? "",
+      a.memoryId ?? "",
+      a.sourceId ?? "",
+      a.targetId ?? "",
+    ].join("|")
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(a)
+  }
+  return out
+}
+
+export function reflectionContext(
+  store: Store,
+  candidates: CandidatesData,
+): string {
+  const lines: string[] = ["CANDIDATES (staged, not yet active):"]
+  if (candidates.items.length === 0) lines.push("- (none)")
+  for (const m of candidates.items)
+    lines.push(
+      `- [${m.id}] ${m.text} (origin: ${m.prov?.origin ?? "extracted"})`,
+    )
+  lines.push("", "ACTIVE MEMORIES:")
+  const active = sortedMemories(store.memories).filter(
+    (m) => !isNote(m) && !isHidden(m),
+  )
+  if (active.length === 0) lines.push("- (none)")
+  for (const m of active) lines.push(`- [${m.id}] ${m.text}`)
+  const joined = lines.join("\n")
+  return joined.length > 12000 ? joined.slice(0, 12000) : joined
+}
+
+export function reflectionPrompt(context: string): string {
+  return [
+    "You are reviewing a long-term memory store for an AI assistant. Propose cleanup actions; a human will confirm before anything is applied.",
+    "Rules:",
+    "- Use ONLY ids listed below. Never invent ids.",
+    "- promote: a candidate that is a durable, user-stated fact worth activating.",
+    "- reject: a candidate that is junk, speculative, secret-like, or a misunderstanding.",
+    "- merge: sourceId and targetId are the same fact in different words; targetId keeps the fuller text.",
+    "- supersede: memoryId is replaced by targetId (targetId is the newer, correct fact).",
+    "- drop: an active memory that is obsolete or clearly wrong.",
+    "- Prefer few, high-confidence actions. When unsure, omit the action.",
+    "- Never propose dropping facts the user explicitly stated as preferences or decisions unless they clearly contradict a newer listed fact.",
+    'Return ONLY a JSON array (max 20), e.g. [{"action":"promote","candidateId":"mem_x","reason":"one line"}]. Fields per action: promote/reject need candidateId; merge needs sourceId+targetId; supersede needs memoryId+targetId; drop needs memoryId. reason: one short line.',
+    "",
+    context,
+  ].join("\n")
+}
+
+export type ReflectionUndo = {
+  batchId: string
+  store: Store
+  candidates: CandidatesData
+}
+
+export type ReflectionApplyResult = {
+  batchId: string
+  applied: string[]
+  skipped: string[]
+  undo: ReflectionUndo
+}
+
+/**
+ * Execute a user-confirmed reflection batch. A full snapshot of both stores
+ * is captured first so undoReflection can restore the exact prior state.
+ * Unknown or stale ids are skipped and reported, never fatal.
+ */
+export function applyReflection(
+  layout: Layout,
+  store: Store,
+  proposals: ReflectionAction[],
+  batchId: string,
+): ReflectionApplyResult {
+  const undo: ReflectionUndo = {
+    batchId,
+    store: JSON.parse(JSON.stringify(store)),
+    candidates: JSON.parse(JSON.stringify(readCandidates(layout))),
+  }
+  const applied: string[] = []
+  const skipped: string[] = []
+  const findPlain = (id?: string) =>
+    id ? store.memories.find((m) => m.id === id && !isNote(m)) : undefined
+  for (const p of proposals) {
+    try {
+      if (p.action === "promote") {
+        const m = p.candidateId
+          ? confirmCandidate(layout, store, p.candidateId)
+          : undefined
+        if (m) applied.push(`promoted ${p.candidateId}`)
+        else skipped.push(`promote ${p.candidateId}: candidate not found`)
+      } else if (p.action === "reject") {
+        if (p.candidateId && rejectCandidate(layout, p.candidateId))
+          applied.push(`rejected ${p.candidateId}`)
+        else skipped.push(`reject ${p.candidateId}: candidate not found`)
+      } else if (p.action === "merge") {
+        const src = findPlain(p.sourceId)
+        const tgt = findPlain(p.targetId)
+        if (src && tgt && src.id !== tgt.id && mergeInto(tgt, src)) {
+          supersedeMemories(store, [src.id], tgt.id)
+          writeStore(layout, store)
+          applied.push(`merged ${src.id} into ${tgt.id}`)
+        } else skipped.push(`merge ${p.sourceId} into ${p.targetId}: not applied`)
+      } else if (p.action === "supersede") {
+        const old = findPlain(p.memoryId)
+        const neu = findPlain(p.targetId)
+        if (old && neu && supersedeMemories(store, [old.id], neu.id) > 0) {
+          writeStore(layout, store)
+          applied.push(`superseded ${old.id} by ${neu.id}`)
+        } else skipped.push(`supersede ${p.memoryId} by ${p.targetId}: not applied`)
+      } else if (p.action === "drop") {
+        const res = p.memoryId
+          ? forgetMemories(layout, store, [p.memoryId])
+          : undefined
+        if (res?.removed === 1) applied.push(`dropped ${p.memoryId}`)
+        else skipped.push(`drop ${p.memoryId}: not applied`)
+      }
+    } catch {
+      skipped.push(`${p.action}: error`)
+    }
+  }
+  return { batchId, applied, skipped, undo }
+}
+
+/** Restore both stores to the snapshot taken by applyReflection. */
+export function undoReflection(layout: Layout, undo: ReflectionUndo): void {
+  writeCandidates(layout, JSON.parse(JSON.stringify(undo.candidates)))
+  writeStore(layout, JSON.parse(JSON.stringify(undo.store)))
+}
+
 /**
  * Autonomous episodic maintenance, owned by the assistant/plugin rather
  * than the user: temporary state (including handoffs) first expires from
