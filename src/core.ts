@@ -2549,6 +2549,7 @@ export type ReflectionActionName =
   | "merge"
   | "supersede"
   | "drop"
+  | "update_state"
 
 export type ReflectionAction = {
   action: ReflectionActionName
@@ -2557,6 +2558,16 @@ export type ReflectionAction = {
   sourceId?: string
   targetId?: string
   reason: string
+  // update_state payload (flat working-state fields)
+  goal?: string
+  status?: string
+  decisions?: string[]
+  done?: string[]
+  pending?: string[]
+  blockers?: string[]
+  rejected?: string[]
+  next?: string[]
+  openQuestions?: string[]
 }
 
 export function parseReflection(raw: string): ReflectionAction[] {
@@ -2596,15 +2607,51 @@ export function parseReflection(raw: string): ReflectionAction[] {
     } else if (o.action === "drop") {
       const memoryId = idOf(o.memoryId)
       if (memoryId) a = { action: "drop", memoryId, reason }
+    } else if (o.action === "update_state") {
+      const fields: Partial<WorkingStateInput> = {}
+      if (typeof o.goal === "string" && o.goal.trim())
+        fields.goal = o.goal.trim()
+      if (typeof o.status === "string" && o.status.trim())
+        fields.status = o.status.trim()
+      for (const k of [
+        "decisions",
+        "done",
+        "pending",
+        "blockers",
+        "rejected",
+        "next",
+        "openQuestions",
+      ] as const) {
+        if (Array.isArray(o[k])) {
+          const items = o[k]
+            .map((x: any) => String(x).trim())
+            .filter((x: string) => x.length > 0)
+          if (items.length > 0) fields[k] = items
+        }
+      }
+      if (Object.keys(fields).length > 0)
+        a = { action: "update_state", memoryId: idOf(o.memoryId), ...fields, reason }
     }
     if (!a) continue
-    const key = [
-      a.action,
-      a.candidateId ?? "",
-      a.memoryId ?? "",
-      a.sourceId ?? "",
-      a.targetId ?? "",
-    ].join("|")
+    const key =
+      [
+        a.action,
+        a.candidateId ?? "",
+        a.memoryId ?? "",
+        a.sourceId ?? "",
+        a.targetId ?? "",
+      ].join("|") +
+      JSON.stringify([
+        a.goal,
+        a.status,
+        a.decisions,
+        a.done,
+        a.pending,
+        a.blockers,
+        a.rejected,
+        a.next,
+        a.openQuestions,
+      ])
     if (seen.has(key)) continue
     seen.add(key)
     out.push(a)
@@ -2627,7 +2674,10 @@ export function reflectionContext(
     (m) => !isNote(m) && !isHidden(m),
   )
   if (active.length === 0) lines.push("- (none)")
-  for (const m of active) lines.push(`- [${m.id}] ${m.text}`)
+  for (const m of active)
+    lines.push(
+      `- [${m.id}] ${m.text}${m.tags.includes("working-state") ? " (working state)" : ""}`,
+    )
   const joined = lines.join("\n")
   return joined.length > 12000 ? joined.slice(0, 12000) : joined
 }
@@ -2642,9 +2692,10 @@ export function reflectionPrompt(context: string): string {
     "- merge: sourceId and targetId are the same fact in different words; targetId keeps the fuller text.",
     "- supersede: memoryId is replaced by targetId (targetId is the newer, correct fact).",
     "- drop: an active memory that is obsolete or clearly wrong.",
+    "- update_state: propose a refreshed working state (goal/status/decisions/done/pending/blockers/rejected/next/openQuestions) replacing the current working-state memory. Never merge, drop, or supersede a working-state memory directly; update it with this action instead.",
     "- Prefer few, high-confidence actions. When unsure, omit the action.",
     "- Never propose dropping facts the user explicitly stated as preferences or decisions unless they clearly contradict a newer listed fact.",
-    'Return ONLY a JSON array (max 20), e.g. [{"action":"promote","candidateId":"mem_x","reason":"one line"}]. Fields per action: promote/reject need candidateId; merge needs sourceId+targetId; supersede needs memoryId+targetId; drop needs memoryId. reason: one short line.',
+    'Return ONLY a JSON array (max 20), e.g. [{"action":"promote","candidateId":"mem_x","reason":"one line"}]. Fields per action: promote/reject need candidateId; merge needs sourceId+targetId; supersede needs memoryId+targetId; drop needs memoryId; update_state needs at least one working-state field (goal/status/decisions/done/pending/blockers/rejected/next/openQuestions) and optionally memoryId of the working state it replaces. reason: one short line.',
     "",
     context,
   ].join("\n")
@@ -2673,6 +2724,7 @@ export function applyReflection(
   store: Store,
   proposals: ReflectionAction[],
   batchId: string,
+  opts?: { scope?: MemoryScope; project?: string },
 ): ReflectionApplyResult {
   const undo: ReflectionUndo = {
     batchId,
@@ -2683,6 +2735,8 @@ export function applyReflection(
   const skipped: string[] = []
   const findPlain = (id?: string) =>
     id ? store.memories.find((m) => m.id === id && !isNote(m)) : undefined
+  const isWorkingState = (m?: Memory) =>
+    m?.tags.includes("working-state") === true
   for (const p of proposals) {
     try {
       if (p.action === "promote") {
@@ -2695,10 +2749,46 @@ export function applyReflection(
         if (p.candidateId && rejectCandidate(layout, p.candidateId))
           applied.push(`rejected ${p.candidateId}`)
         else skipped.push(`reject ${p.candidateId}: candidate not found`)
+      } else if (p.action === "update_state") {
+        const existing = findPlain(p.memoryId)
+        if (p.memoryId && !existing) {
+          skipped.push(`update_state ${p.memoryId}: not found`)
+        } else if (existing && !isWorkingState(existing)) {
+          skipped.push(`update_state ${p.memoryId}: not a working-state memory`)
+        } else {
+          const scope =
+            existing?.scope ?? opts?.scope ?? "global"
+          const project =
+            scope === "project" ? (existing?.project ?? opts?.project) : undefined
+          const res = saveHandoff(layout, store, "", {
+            scope,
+            project,
+            workingState: {
+              goal: p.goal,
+              status: p.status,
+              decisions: p.decisions,
+              done: p.done,
+              pending: p.pending,
+              blockers: p.blockers,
+              rejected: p.rejected,
+              next: p.next,
+              openQuestions: p.openQuestions,
+            },
+          })
+          if (res.id) applied.push(`updated working state (${res.id})`)
+          else skipped.push(`update_state: empty content`)
+        }
       } else if (p.action === "merge") {
         const src = findPlain(p.sourceId)
         const tgt = findPlain(p.targetId)
-        if (src && tgt && src.id !== tgt.id && mergeInto(tgt, src)) {
+        if (
+          src &&
+          tgt &&
+          !isWorkingState(src) &&
+          !isWorkingState(tgt) &&
+          src.id !== tgt.id &&
+          mergeInto(tgt, src)
+        ) {
           supersedeMemories(store, [src.id], tgt.id)
           writeStore(layout, store)
           applied.push(`merged ${src.id} into ${tgt.id}`)
@@ -2706,16 +2796,26 @@ export function applyReflection(
       } else if (p.action === "supersede") {
         const old = findPlain(p.memoryId)
         const neu = findPlain(p.targetId)
-        if (old && neu && supersedeMemories(store, [old.id], neu.id) > 0) {
+        if (
+          old &&
+          neu &&
+          !isWorkingState(old) &&
+          supersedeMemories(store, [old.id], neu.id) > 0
+        ) {
           writeStore(layout, store)
           applied.push(`superseded ${old.id} by ${neu.id}`)
         } else skipped.push(`supersede ${p.memoryId} by ${p.targetId}: not applied`)
       } else if (p.action === "drop") {
-        const res = p.memoryId
-          ? forgetMemories(layout, store, [p.memoryId])
-          : undefined
-        if (res?.removed === 1) applied.push(`dropped ${p.memoryId}`)
-        else skipped.push(`drop ${p.memoryId}: not applied`)
+        const target = findPlain(p.memoryId)
+        if (target && isWorkingState(target)) {
+          skipped.push(`drop ${p.memoryId}: working-state memories are protected (use update_state)`)
+        } else {
+          const res = p.memoryId
+            ? forgetMemories(layout, store, [p.memoryId])
+            : undefined
+          if (res?.removed === 1) applied.push(`dropped ${p.memoryId}`)
+          else skipped.push(`drop ${p.memoryId}: not applied`)
+        }
       }
     } catch {
       skipped.push(`${p.action}: error`)

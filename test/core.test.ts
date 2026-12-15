@@ -2017,6 +2017,68 @@ describe("memory reflection", () => {
     expect(readStore(l).memories).toEqual(before.memories)
     expect(listCandidates(l).map((m) => m.id)).toEqual([cand.id])
   })
+
+  test("update_state creates a refreshed working state; protected from merge/drop/supersede", () => {
+    const l = layout()
+    const ws = saveHandoff(l, readStore(l), "", {
+      scope: "project",
+      project: "/repo-x",
+      workingState: { goal: "Ship v2", status: "In progress", next: ["Old next step"] },
+    })
+    const note = saveMemory(l, readStore(l), "Some other fact about the repo", ["misc"], false)
+
+    const parsed = parseReflection(
+      JSON.stringify([
+        { action: "update_state", memoryId: ws.id, status: "Blocked on review", next: ["Chase the review"] },
+        { action: "update_state" },
+        { action: "drop", memoryId: ws.id, reason: "should be skipped" },
+        { action: "merge", sourceId: note.id, targetId: ws.id, reason: "should be skipped" },
+      ]),
+    )
+    expect(parsed).toEqual([
+      {
+        action: "update_state",
+        memoryId: ws.id,
+        status: "Blocked on review",
+        next: ["Chase the review"],
+        reason: "",
+      },
+      { action: "drop", memoryId: ws.id, reason: "should be skipped" },
+      {
+        action: "merge",
+        sourceId: note.id,
+        targetId: ws.id,
+        reason: "should be skipped",
+      },
+    ])
+
+    const res = applyReflection(
+      l,
+      readStore(l),
+      [
+        ...parsed,
+        { action: "drop", memoryId: ws.id, reason: "trying to drop state" },
+        { action: "merge", sourceId: note.id, targetId: ws.id, reason: "trying to merge into state" },
+        { action: "supersede", memoryId: ws.id, targetId: note.id, reason: "trying to supersede state" },
+      ],
+      "refl_ws",
+      { scope: "project", project: "/repo-x" },
+    )
+    expect(res.applied).toHaveLength(1)
+    expect(res.skipped).toHaveLength(5)
+    const after = readStore(l)
+    const newWs = after.memories.find((m) => m.tags.includes("working-state") && !m.supersededBy)!
+    expect(newWs.id).not.toBe(ws.id)
+    expect(newWs.text).toContain("Status: Blocked on review")
+    expect(newWs.text).toContain("Chase the review")
+    expect(after.memories.find((m) => m.id === ws.id)?.supersededBy).toBe(newWs.id)
+    expect(after.memories.find((m) => m.id === note.id)?.supersededBy).toBeUndefined()
+
+    undoReflection(l, res.undo)
+    const restored = readStore(l).memories.find((m) => m.id === ws.id)!
+    expect(restored.supersededBy).toBeUndefined()
+    expect(restored.text).toContain("Old next step")
+  })
 })
 
 describe("working state continuity", () => {

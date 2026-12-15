@@ -17,7 +17,7 @@ calls, telemetry or embeddings in the core behaviour.
 - Repo: https://github.com/pouya-nasiri-2008/opencode-memory-local (public, MIT)
 - Install: `opencode plugin add github:pouya-nasiri-2008/opencode-memory-local`
 - Tests: `bun test` · Typecheck: `bun run typecheck`
-- Current scale: 137 tests in 4 files, all green; CI green; latest release
+- Current scale: 138 tests in 4 files, all green; CI green; latest release
   published as a GitHub release.
 
 ## Settled decisions — do not reopen
@@ -215,7 +215,10 @@ For every user-facing change:
   propose (one model call) → user-confirmed apply → undo restores both
   stores from an in-memory snapshot (last batch only; proposals also live
   only in server memory). Judgment actions stay confirmed-only; never let
-  reflection apply unconfirmed.
+  reflection apply unconfirmed. Working-state memories are protected from
+  merge/drop/supersede reflection actions — they change only via the
+  `update_state` action (same handoff chain), and are marked in the
+  reflection context so the model treats them as the current record.
 - Working state is a handoff-chain member (tags `handoff` +
   `working-state`, kind state): a newer plain handoff supersedes it and
   vice versa, keeping one latest continuity record per scope. It renders
