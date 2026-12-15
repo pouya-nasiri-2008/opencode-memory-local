@@ -8,7 +8,7 @@ Plain files on your computer. No cloud. No telemetry. Model-free retrieval — n
 
 [![CI](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml/badge.svg)](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pouya-nasiri-2008/opencode-memory-local?color=success)](https://github.com/pouya-nasiri-2008/opencode-memory-local/releases)
-[![Tests](https://img.shields.io/badge/tests-131%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
+[![Tests](https://img.shields.io/badge/tests-134%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 [English](README.md) · [کوردیی سۆرانی](README.ckb.md) · [Kurdî](README.kmr.md) · [Հայերեն](README.hy.md) · [Ελληνικά](README.el.md)
@@ -132,6 +132,7 @@ The plugin registers a `memory` namespace. Models see `memory_*`; Code Mode sees
 | `memory_compact` | Merge near-duplicates |
 | `memory_maintain` | Run episodic maintenance now (delete expired episodes past grace); `dryRun` previews first |
 | `memory_review` | Review auto-extracted candidates staged in `candidates.json` (never searched or injected until promoted): `list` shows them with evidence, age and corroborating sessions; `confirm` promotes one to an active memory; `reject` deletes it and tombstones its text so the same fact is not staged again. Candidates also promote automatically when corroborated in a second distinct session, or when the same fact is saved explicitly |
+| `memory_reflect` | Review the whole memory store with a model and get proposed cleanup actions (promote/reject candidates, merge/supersede/drop memories) with reasons — nothing is applied until you confirm the batch (`action=apply`), and the last applied batch can be undone (`action=undo`). Propose spends model tokens |
 | `memory_extract` | Ask a model to extract facts and stage them as review candidates (uses tokens) |
 
 ### Keeping facts fresh

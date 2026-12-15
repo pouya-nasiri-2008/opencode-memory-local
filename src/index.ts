@@ -10,6 +10,7 @@ import {
   SECRET_REFUSAL,
   STATE_TTL_DAYS,
   acquireStoreLock,
+  applyReflection,
   buildContextBlock,
   buildLexicon,
   buildSearchIndex,
@@ -39,10 +40,14 @@ import {
   noteTitle,
   normalizeLexiconGroups,
   parseFacts,
+  parseReflection,
   previewImport,
+  readCandidates,
   readExtractState,
   readLexiconFile,
   readStore,
+  reflectionContext,
+  reflectionPrompt,
   rejectCandidate,
   saveHandoff,
   saveMemory,
@@ -55,11 +60,14 @@ import {
   supersedeMemories,
   syncNotes,
   touchMemory,
+  undoReflection,
   withStoreLock,
   writeExtractState,
   writeStore,
   type Layout,
   type MemoryKind,
+  type ReflectionAction,
+  type ReflectionUndo,
   type MemoryScope,
   type SearchIndex,
   type Store,
@@ -377,6 +385,95 @@ export default Plugin.define({
       })
       return `Candidates awaiting review (${items.length}):\n${lines.join("\n")}`
     }
+
+    // Reflection batches live in memory for this server process; a restart
+    // discards unapplied proposals (re-run propose). Only the last applied
+    // batch can be undone.
+    const reflectionBatches = new Map<string, ReflectionAction[]>()
+    let lastReflectionBatchId: string | undefined
+    let lastReflectionUndo: ReflectionUndo | undefined
+
+    const formatProposals = (
+      batchId: string,
+      proposals: ReflectionAction[],
+    ): string => {
+      const lines = proposals.map((p, i) => {
+        const ids =
+          p.action === "merge"
+            ? `${p.sourceId} -> ${p.targetId}`
+            : p.action === "supersede"
+              ? `${p.memoryId} -> ${p.targetId}`
+              : (p.candidateId ?? p.memoryId ?? "")
+        return `${i + 1}. ${p.action} ${ids}${p.reason ? ` — ${p.reason}` : ""}`
+      })
+      return [
+        `Reflection proposals (batch ${batchId}):`,
+        ...lines,
+        "",
+        "Nothing applied yet. Confirm with memory_reflect action=apply, or ignore to discard.",
+      ].join("\n")
+    }
+
+    const proposeReflection = async (sessionID?: string) => {
+      const model = await resolveExtractModel(sessionID)
+      if (!model)
+        return {
+          error:
+            "no model available; set options.extractModel in opencode.json",
+        }
+      const context = reflectionContext(
+        readStore(layout),
+        readCandidates(layout),
+      )
+      const res = await ctx.experimental.generate.text({
+        model,
+        prompt: reflectionPrompt(context),
+      })
+      const proposals = parseReflection(String((res as any)?.text ?? ""))
+      if (proposals.length === 0) return { proposals }
+      const batchId = `refl_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
+      reflectionBatches.set(batchId, proposals)
+      if (reflectionBatches.size > 10) {
+        const oldest = reflectionBatches.keys().next().value
+        if (oldest) reflectionBatches.delete(oldest)
+      }
+      lastReflectionBatchId = batchId
+      return { batchId, proposals }
+    }
+
+    const applyReflectionBatch = (batchId?: string) => {
+      const id = batchId ?? lastReflectionBatchId
+      const proposals = id ? reflectionBatches.get(id) : undefined
+      if (!id || !proposals) return undefined
+      let result: ReturnType<typeof applyReflection> | undefined
+      withStoreLock(layout, () => {
+        result = applyReflection(layout, readStore(layout), proposals, id)
+      })
+      if (result) {
+        lastReflectionUndo = result.undo
+        reflectionBatches.delete(id)
+      }
+      return result
+    }
+
+    const undoLastReflection = (): boolean => {
+      if (!lastReflectionUndo) return false
+      const undo = lastReflectionUndo
+      withStoreLock(layout, () => undoReflection(layout, undo))
+      lastReflectionUndo = undefined
+      return true
+    }
+
+    const formatApplyResult = (res: ReturnType<typeof applyReflection>): string =>
+      [
+        `Applied reflection batch ${res.batchId}:`,
+        ...(res.applied.length
+          ? res.applied.map((a) => `- applied: ${a}`)
+          : ["- (nothing applied)"]),
+        ...res.skipped.map((s) => `- skipped: ${s}`),
+        "",
+        "Undo with action=undo (last batch only).",
+      ].join("\n")
 
     // ---------- tools ----------
 
@@ -734,6 +831,65 @@ export default Plugin.define({
             }
           }
           return { content: `Unknown action ${action}: use list, confirm, or reject.` }
+        },
+      })
+
+      editor.add({
+        name: "reflect",
+        description:
+          "Run a memory reflection: a model reviews staged candidates and active memories and PROPOSES actions (promote/reject candidates; merge, supersede or drop active memories) with reasons. Nothing is applied until you confirm the batch with action=apply; the last applied batch can be undone with action=undo. Mechanical actions (candidate expiry, corroboration promotion, safe merging) already happen automatically without reflection. Propose spends model tokens; apply/undo do not.",
+        input: {
+          type: "object",
+          properties: {
+            action: {
+              type: "string",
+              enum: ["propose", "apply", "undo"],
+              description:
+                "propose (default): generate proposals. apply: execute a proposed batch. undo: restore the exact state before the last applied batch.",
+            },
+            batchId: {
+              type: "string",
+              description:
+                "Proposal batch id from propose (apply only; defaults to the latest).",
+            },
+          },
+          additionalProperties: false,
+        },
+        execute: async (input: any, context: any) => {
+          const action = String(input.action ?? "propose")
+          if (action === "propose") {
+            try {
+              const r: any = await proposeReflection(context?.sessionID)
+              if (r.error)
+                return { content: `Reflection unavailable: ${r.error}` }
+              if (!r.proposals?.length)
+                return { content: "Reflection found no actions to propose." }
+              return { content: formatProposals(r.batchId, r.proposals) }
+            } catch (err: any) {
+              return {
+                content: `Reflection unavailable: ${String(err?.message ?? err)}`,
+              }
+            }
+          }
+          if (action === "apply") {
+            const batchId = String(input.batchId ?? "").trim() || undefined
+            const res = applyReflectionBatch(batchId)
+            return {
+              content: res
+                ? formatApplyResult(res)
+                : "No pending reflection proposals to apply; run memory_reflect action=propose first.",
+            }
+          }
+          if (action === "undo") {
+            return {
+              content: undoLastReflection()
+                ? "Undid the last reflection batch; both stores restored to their pre-apply state."
+                : "Nothing to undo: no reflection batch has been applied in this session.",
+            }
+          }
+          return {
+            content: `Unknown action ${action}: use propose, apply, or undo.`,
+          }
         },
       })
 
@@ -1175,7 +1331,7 @@ export default Plugin.define({
       editor.add({
         name: "memory",
         description:
-          "Manage long-term memory: /memory | /memory stats | /memory doctor | /memory search <q> | /memory why <q> | /memory why <id> <q> | /memory get <id> | /memory feedback <id> [--useful] | /memory review [list|confirm <id>|reject <id>] | /memory pin <id> | /memory unpin <id> | /memory forget <id> | /memory compact | /memory maintain [--dry-run] | /memory sync | /memory export [file] | /memory import <file> [--dry-run] | /memory handoff <text> | /memory extract",
+          "Manage long-term memory: /memory | /memory stats | /memory doctor | /memory search <q> | /memory why <q> | /memory why <id> <q> | /memory get <id> | /memory feedback <id> [--useful] | /memory review [list|confirm <id>|reject <id>] | /memory reflect [propose|apply [batchId]|undo] | /memory pin <id> | /memory unpin <id> | /memory forget <id> | /memory compact | /memory maintain [--dry-run] | /memory sync | /memory export [file] | /memory import <file> [--dry-run] | /memory handoff <text> | /memory extract",
         execute: async ({ sessionID, prompt }: any) => {
           const raw = String(prompt?.text ?? "").trim()
           const [verb, ...rest] = raw.split(/\s+/).filter(Boolean)
@@ -1296,6 +1452,35 @@ export default Plugin.define({
                 } else {
                   out =
                     "Usage: /memory review [list|confirm <id>|reject <id>]"
+                }
+                break
+              }
+              case "reflect": {
+                const parts = arg.split(/\s+/).filter(Boolean)
+                const sub = (parts[0] ?? "propose").toLowerCase()
+                if (sub === "propose") {
+                  try {
+                    const r: any = await proposeReflection(sessionID)
+                    out = r.error
+                      ? `Reflection unavailable: ${r.error}`
+                      : !r.proposals?.length
+                        ? "Reflection found no actions to propose."
+                        : formatProposals(r.batchId, r.proposals)
+                  } catch (err: any) {
+                    out = `Reflection unavailable: ${String(err?.message ?? err)}`
+                  }
+                } else if (sub === "apply") {
+                  const res = applyReflectionBatch(parts[1])
+                  out = res
+                    ? formatApplyResult(res)
+                    : "No pending reflection proposals to apply; run /memory reflect first."
+                } else if (sub === "undo") {
+                  out = undoLastReflection()
+                    ? "Undid the last reflection batch; both stores restored to their pre-apply state."
+                    : "Nothing to undo: no reflection batch has been applied in this session."
+                } else {
+                  out =
+                    "Usage: /memory reflect [propose|apply [batchId]|undo]"
                 }
                 break
               }

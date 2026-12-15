@@ -5,6 +5,7 @@ import path from "node:path"
 import {
   MEMORY_BLOCK_FOOTER,
   acquireStoreLock,
+  applyReflection,
   buildContextBlock,
   buildLexicon,
   buildSearchIndex,
@@ -30,9 +31,11 @@ import {
   normalize,
   normalizeLexiconGroups,
   parseFacts,
+  parseReflection,
   readCandidates,
   readExtractState,
   readStore,
+  reflectionContext,
   rejectCandidate,
   saveHandoff,
   saveMemory,
@@ -44,6 +47,7 @@ import {
   similarity,
   stageExtractedFacts,
   sweepCandidates,
+  undoReflection,
   statsText,
   syncNotes,
   touchMemory,
@@ -1912,6 +1916,106 @@ describe("trust layer candidates", () => {
     fs.writeFileSync(l.candidatesFile, "{broken")
     expect(doctorText(l, readStore(l))).toContain("candidate staging file is unreadable")
     expect(readCandidates(l).items).toHaveLength(0)
+  })
+})
+
+describe("memory reflection", () => {
+  test("parseReflection keeps only valid actions with required ids, capped and deduped", () => {
+    const raw = JSON.stringify([
+      { action: "promote", candidateId: "mem_c1", reason: "durable fact" },
+      { action: "promote", candidateId: "mem_c1", reason: "duplicate" },
+      { action: "explode", memoryId: "mem_a" },
+      { action: "merge", sourceId: "mem_a" },
+      { action: "merge", sourceId: "mem_a", targetId: "mem_b", reason: "same fact" },
+      { action: "drop", memoryId: "mem_old", reason: "obsolete" },
+      "nonsense",
+      { action: "reject", candidateId: "mem_c2" },
+    ])
+    const parsed = parseReflection(raw)
+    expect(parsed).toEqual([
+      { action: "promote", candidateId: "mem_c1", reason: "durable fact" },
+      { action: "merge", sourceId: "mem_a", targetId: "mem_b", reason: "same fact" },
+      { action: "drop", memoryId: "mem_old", reason: "obsolete" },
+      { action: "reject", candidateId: "mem_c2", reason: "" },
+    ])
+    expect(parseReflection("no json here")).toEqual([])
+  })
+
+  test("reflectionContext lists candidates and active memories, skips notes and hidden", () => {
+    const now = Date.now()
+    const active: any = {
+      id: "mem_active",
+      text: "Backups run nightly",
+      tags: [],
+      pinned: false,
+      scope: "global",
+      kind: "fact",
+      createdAt: now,
+      updatedAt: now,
+    }
+    const store = {
+      version: 2,
+      memories: [
+        active,
+        { ...active, id: "mem_hidden", supersededBy: "mem_active" },
+        { ...active, id: "mem_note", source: "notes/x.md" },
+      ],
+    } as any
+    const candidates: any = {
+      v: 1,
+      items: [
+        {
+          ...active,
+          id: "mem_cand",
+          text: "Logs retained thirty days",
+          prov: { origin: "extracted", sessionId: "s1" },
+        },
+      ],
+      rejected: [],
+    }
+    const ctx = reflectionContext(store, candidates)
+    expect(ctx).toContain("[mem_cand] Logs retained thirty days")
+    expect(ctx).toContain("[mem_active] Backups run nightly")
+    expect(ctx).not.toContain("mem_hidden")
+    expect(ctx).not.toContain("mem_note")
+  })
+
+  test("applyReflection executes confirmed actions and undo restores the exact prior state", () => {
+    const l = layout()
+    const a = saveMemory(l, readStore(l), "Deploy target is the staging server", ["deploy"], false)
+    const b = saveMemory(l, readStore(l), "The staging server is our deploy target", ["deploy"], false)
+    const old = saveMemory(l, readStore(l), "Logs are kept for seven days", ["logs"], false)
+    const fresh = saveMemory(l, readStore(l), "Logs are kept for thirty days now", ["logs"], false)
+    const gone = saveMemory(l, readStore(l), "The office plant is on the third floor", ["misc"], false)
+    stageExtractedFacts(l, readStore(l), [{ text: "Backups run nightly at midnight", tags: [], pinned: false }], {
+      userText: "backups run nightly at midnight",
+      sessionId: "s1",
+      batchId: "b1",
+    })
+    const cand = listCandidates(l)[0]
+
+    const before = readStore(l)
+    const store = readStore(l)
+    const res = applyReflection(l, store, [
+      { action: "promote", candidateId: cand.id, reason: "durable" },
+      { action: "merge", sourceId: b.id, targetId: a.id, reason: "same fact" },
+      { action: "supersede", memoryId: old.id, targetId: fresh.id, reason: "replaced" },
+      { action: "drop", memoryId: gone.id, reason: "irrelevant" },
+      { action: "promote", candidateId: "mem_missing", reason: "ghost" },
+    ], "refl_test")
+
+    expect(res.applied).toHaveLength(4)
+    expect(res.skipped).toHaveLength(1)
+    const after = readStore(l)
+    expect(after.memories.find((m) => m.id === cand.id)?.prov?.promoted).toBe("user")
+    expect(after.memories.find((m) => m.id === b.id)?.supersededBy).toBe(a.id)
+    expect(after.memories.find((m) => m.id === old.id)?.supersededBy).toBe(fresh.id)
+    expect(after.memories.find((m) => m.id === gone.id)).toBeUndefined()
+    expect(listCandidates(l)).toHaveLength(0)
+
+    undoReflection(l, res.undo)
+    expect(readStore(l).memories).toEqual(before.memories)
+    expect(listCandidates(l).map((m) => m.id)).toEqual([cand.id])
   })
 })
 
