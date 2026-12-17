@@ -2399,6 +2399,34 @@ describe("human memory architecture", () => {
     const [body] = block.split("Other memories")
     expect(body).not.toContain("mem_hyp")
   })
+
+  test("doctor reports lessons without procedure tag and oversized identity clusters", () => {
+    const l = layout()
+    const now = Date.now()
+    const lesson: any = {
+      id: "mem_lesson",
+      text: "Restart the proxy before deploy",
+      tags: ["ops"],
+      pinned: false,
+      scope: "global",
+      kind: "lesson",
+      createdAt: now,
+      updatedAt: now,
+    }
+    const pinned = Array.from({ length: 9 }, (_, i) => ({
+      ...lesson,
+      id: `mem_pinned_${i}`,
+      kind: "preference",
+      pinned: true,
+      tags: ["p"],
+      text: `Preference number ${i}`,
+    }))
+    writeStore(l, { version: 2, memories: [lesson, ...pinned] })
+    const text = doctorText(l, readStore(l))
+    expect(text).toContain("lessons without procedure tag")
+    expect(text).toContain("mem_lesson")
+    expect(text).toContain("identity cluster")
+  })
 })
 
 describe("autonomous episodic forgetting", () => {

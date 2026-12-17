@@ -10,6 +10,7 @@ import {
 
 export { skeleton } from "./lexicon.ts"
 import {
+  classifySystem,
   consolidateReport,
   epistemicOf,
   isProspectiveQuery,
@@ -3701,6 +3702,23 @@ export function doctorText(
         .map((m) => m.id)
         .join(", ")}`,
     )
+  const lessonsNoProcedure = plain.filter(
+    (m) => m.kind === "lesson" && !m.tags.includes("procedure"),
+  )
+  if (lessonsNoProcedure.length > 0)
+    issues.push(
+      `lessons without procedure tag (steps convention): ${lessonsNoProcedure
+        .slice(0, 8)
+        .map((m) => m.id)
+        .join(", ")}`,
+    )
+  const identityCluster = plain.filter(
+    (m) => classifySystem(m) === "identity",
+  )
+  if (identityCluster.length > 8)
+    issues.push(
+      `identity cluster large: ${identityCluster.length} pinned global records (consider consolidating)`,
+    )
 
   if (typeof store.version === "number" && store.version > 2)
     issues.push(
@@ -3710,7 +3728,7 @@ export function doctorText(
   return [
     "memory doctor",
     `- total: ${store.memories.length} (plain: ${plain.length}, notes: ${notes.length})`,
-    "- checks: duplicates, cross-language duplicates, possible conflicts, missing note files, oversized, stale projects, empty, expired state, temporal stale facts, dormant durable review, possible secrets, dangling supersedes, dangling links, duplicate ids, store version, candidate staging, anchored staleness",
+    "- checks: duplicates, cross-language duplicates, possible conflicts, missing note files, oversized, stale projects, empty, expired state, temporal stale facts, dormant durable review, possible secrets, dangling supersedes, dangling links, duplicate ids, store version, candidate staging, anchored staleness, identity/procedural conventions",
     candCount > 0
       ? `- candidates: ${candCount} awaiting review (memory_review)`
       : "",
