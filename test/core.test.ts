@@ -2089,6 +2089,8 @@ describe("working state continuity", () => {
   const wsInput = {
     goal: "Ship the memory plugin v2",
     status: "API redesign in progress",
+    interaction:
+      "Informal Persian, concise and warm; keep technical terms in English",
     decisions: ["Use candidates.json staging (reason: no leak path)"],
     done: ["Trust layer phase 1"],
     pending: ["Write the migration guide"],
@@ -2115,6 +2117,9 @@ describe("working state continuity", () => {
     expect(mem.text).toContain("Use candidates.json staging (reason: no leak path)")
     expect(mem.text).toContain("Finish the abstention pass")
     expect(mem.text).toContain("Open questions:")
+    expect(mem.text).toContain(
+      "Interaction: Informal Persian, concise and warm",
+    )
 
     const second = saveHandoff(l, readStore(l), "", {
       scope: "project",
@@ -2143,6 +2148,9 @@ describe("working state continuity", () => {
 
     const fresh = buildContextBlock(readStore(l), { projectDir: "/repo-a" })!
     expect(fresh).toContain("Working state")
+    // Natural-continuity guidance: memory is shared history, not a database to cite.
+    expect(fresh).toContain("shared history")
+    expect(fresh).toContain("do not mention searching")
     expect(fresh.indexOf("Deploy pipeline broken")).toBeLessThan(
       fresh.indexOf("office coffee machine"),
     )
@@ -2899,6 +2907,8 @@ describe("context injection", () => {
     expect(MEMORY_BLOCK_FOOTER).toContain("search first")
     expect(MEMORY_BLOCK_FOOTER).toContain("memory_doctor")
     expect(MEMORY_BLOCK_FOOTER).toContain("memory_handoff")
+    expect(MEMORY_BLOCK_FOOTER).toContain("resumes from it naturally")
+    expect(MEMORY_BLOCK_FOOTER).toContain("Continue naturally")
   })
 
   test("small budgets get the compact footer so memories keep the room", () => {

@@ -8,6 +8,12 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Natural continuity in injection: working state gained an `interaction`
+  style field (language/tone/length/humor for the next chat), carried by
+  `memory_handoff` and reflection `update_state`; the injection header now
+  frames memory as shared history to continue from naturally — without
+  announcing searches or citing record ids unless asked — and the footer
+  teaches resuming from the working state conversationally on fresh chats.
 - Doctor convention reporting (human-memory phase 5): `memory_doctor` now
   reports lessons missing the `procedure` tag and identity clusters larger
   than 8 pinned global records — report-only nudges toward the documented

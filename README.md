@@ -123,7 +123,7 @@ The plugin registers a `memory` namespace. Models see `memory_*`; Code Mode sees
 | `memory_get` | Read a full memory or a whole note (explicit reads reinforce its recency) |
 | `memory_update` | Edit text/tags/links, pin, change kind, move global/project, supersede old ids |
 | `memory_forget` | Delete one or more memories by id (bulk cleanup; notes need file edit + sync) |
-| `memory_handoff` | Leave a handoff for the next chat or model; replaces the previous handoff for the same scope. Accepts structured working-state fields (`goal`, `status`, `decisions`, `done`, `pending`, `blockers`, `rejected`, `next`, `openQuestions`) that render to a compact current-state block fresh chats resume from (decided items established, open questions explicitly unresolved) |
+| `memory_handoff` | Leave a handoff for the next chat or model; replaces the previous handoff for the same scope. Accepts structured working-state fields (`goal`, `status`, `decisions`, `done`, `pending`, `blockers`, `rejected`, `next`, `openQuestions`, `interaction`) that render to a compact current-state block fresh chats resume from (decided items established, open questions explicitly unresolved, interaction style carried into the next chat) |
 | `memory_sync` | Re-index the notes folder |
 | `memory_export` | Write all memories to a JSON file (notes stay as Markdown files) |
 | `memory_import` | Merge a JSON export (`dryRun` previews without writing); existing ids are never overwritten and near-duplicates merge |
