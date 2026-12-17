@@ -248,6 +248,10 @@ For every user-facing change:
   and renders right after status; header/footer guidance frames memory as
   shared history to continue from naturally — ids stay visible in injected
   lines for tooling, but the model is told not to cite them unless asked.
+  On fresh, weak-prospective, or working-state-relevant turns the block
+  leads with a deterministic continuity brief synthesized from the
+  structured sections (no model call); unrelated strong queries never
+  force it.
 - Do not merge notes into plain memories, and never stitch note revisions.
 - A new hidden/expired state must be excluded in **all** of: search, context,
   merge candidates, compaction and conflict checks.
