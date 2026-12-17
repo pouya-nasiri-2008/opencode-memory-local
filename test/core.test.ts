@@ -10,6 +10,7 @@ import {
   buildContextBlock,
   buildLexicon,
   buildSearchIndex,
+  classifySystem,
   compactStore,
   confirmCandidate,
   createLayout,
@@ -39,6 +40,7 @@ import {
   readStore,
   reflectionContext,
   rejectCandidate,
+  salienceFactor,
   saveHandoff,
   saveMemory,
   score,
@@ -2302,6 +2304,100 @@ describe("code-anchored staleness", () => {
     }
     expect(mergeInto(base, incoming)).toBe(true)
     expect(base.anchor).toEqual({ path: "/repo/config.yaml", hash: "a".repeat(64) })
+  })
+})
+
+describe("human memory architecture", () => {
+  const fact = (text: string, epistemic?: string) =>
+    ({ text, tags: [], pinned: false, epistemic }) as any
+
+  test("parseFacts carries epistemic labels, defaulting to asserted", () => {
+    const facts = parseFacts(
+      '[{"text":"Maybe migrate to Postgres","epistemic":"hypothesis"},{"text":"Launch on Friday","epistemic":"intention"},{"text":"Uses Postgres","epistemic":"bogus"},{"text":"Plain fact"}]',
+    )
+    expect(facts.map((f) => f.epistemic)).toEqual([
+      "hypothesis",
+      "intention",
+      "asserted",
+      "asserted",
+    ])
+  })
+
+  test("hypothesis candidates never corroboration-promote; intention candidates do", () => {
+    const l = layout()
+    const hyp = fact("Maybe we should migrate to Postgres eventually", "hypothesis")
+    const ctx = (sessionId: string, batchId: string) => ({
+      userText: "maybe we should migrate to postgres eventually, not sure",
+      sessionId,
+      batchId,
+    })
+    stageExtractedFacts(l, readStore(l), [hyp], ctx("s1", "b1"))
+    const r2 = stageExtractedFacts(l, readStore(l), [hyp], ctx("s2", "b2"))
+    expect(r2.promoted).toBe(0)
+    expect(listCandidates(l)).toHaveLength(1)
+    expect(listCandidates(l)[0].epistemic).toBe("hypothesis")
+
+    const int = fact("We plan to launch on Friday", "intention")
+    const ictx = (sessionId: string, batchId: string) => ({
+      userText: "we plan to launch on friday",
+      sessionId,
+      batchId,
+    })
+    stageExtractedFacts(l, readStore(l), [int], ictx("s1", "b3"))
+    expect(stageExtractedFacts(l, readStore(l), [int], ictx("s2", "b4")).promoted).toBe(1)
+  })
+
+  test("classifySystem maps records to the five memory systems", () => {
+    const base: any = { scope: "global", kind: "fact", tags: [] }
+    expect(classifySystem({ ...base, tags: ["handoff", "working-state"] })).toBe("working")
+    expect(classifySystem({ ...base, tags: ["handoff"], kind: "state" })).toBe("episodic")
+    expect(classifySystem({ ...base, kind: "lesson", tags: ["procedure"] })).toBe("procedural")
+    expect(classifySystem({ ...base, kind: "preference", pinned: true })).toBe("identity")
+    expect(classifySystem(base)).toBe("semantic")
+    expect(classifySystem({ ...base, kind: "decision" })).toBe("semantic")
+  })
+
+  test("salienceFactor reflects epistemic type and origin", () => {
+    const base: any = { kind: "fact", tags: [], updatedAt: Date.now() }
+    expect(salienceFactor(base)).toBe(1)
+    expect(salienceFactor({ ...base, epistemic: "hypothesis" })).toBe(0.35)
+    expect(salienceFactor({ ...base, epistemic: "intention" })).toBe(0.85)
+    expect(
+      salienceFactor({ ...base, prov: { origin: "extracted" } }),
+    ).toBeCloseTo(0.9, 6)
+  })
+
+  test("hypothesis memories never take relevance slots in injection", () => {
+    const l = layout()
+    const old = Date.now() - 30 * 86_400_000
+    const hyp: any = {
+      id: "mem_hyp",
+      text: "Postgres migration planned next quarter maybe",
+      tags: [],
+      pinned: false,
+      scope: "global",
+      kind: "fact",
+      epistemic: "hypothesis",
+      createdAt: old,
+      updatedAt: old,
+    }
+    const fillers = [0, 1, 2, 3].map((i) => ({
+      id: `mem_fill_${i}`,
+      text: `Filler memory number ${i} with enough plain words to take budget space in the injected context block for testing purposes today`,
+      tags: [],
+      pinned: false,
+      scope: "global" as const,
+      kind: "fact" as const,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    }))
+    writeStore(l, { version: 2, memories: [hyp, ...fillers] })
+    const block = buildContextBlock(readStore(l), {
+      query: "Postgres migration",
+      maxChars: 400,
+    })!
+    const [body] = block.split("Other memories")
+    expect(body).not.toContain("mem_hyp")
   })
 })
 

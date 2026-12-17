@@ -6,6 +6,19 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Human-memory architecture foundation (experimental branch, not yet on
+  `main`): epistemic typing (`asserted`/`intention`/`hypothesis`/`uncertain`)
+  carried from extraction through staging into injection — hypotheses never
+  corroboration-promote and never take injection relevance slots, intentions
+  surface only for prospective queries — plus a computed salience factor in
+  ranking, cognitive-system classification (working/episodic/semantic/
+  procedural/identity as derived views over the same store), and a
+  deterministic `memory_consolidate` pass (candidate sweep + per-system
+  report + stale-episodic listing). See `ARCHITECTURE-HUMAN.md`.
+- 150 tests in total.
+
 ## [1.14.0] - 2026-12-15
 
 ### Added

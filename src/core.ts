@@ -9,6 +9,14 @@ import {
 } from "./lexicon.ts"
 
 export { skeleton } from "./lexicon.ts"
+import {
+  consolidateReport,
+  epistemicOf,
+  isProspectiveQuery,
+  salienceFactor,
+} from "./human.ts"
+export { classifySystem, epistemicOf, isProspectiveQuery, salienceFactor } from "./human.ts"
+export type { EpistemicType, MemorySystem } from "./human.ts"
 
 export const MEMORY_KINDS = [
   "fact",
@@ -65,6 +73,8 @@ export type Memory = {
   prov?: MemoryProvenance
   /** Optional code anchor: file path + SHA-256 of its content at save time. */
   anchor?: MemoryAnchor
+  /** Epistemic status (human-memory branch). Absent means asserted. */
+  epistemic?: import("./human.ts").EpistemicType
   /** Id of the memory that replaced this one; superseded entries are hidden. */
   supersededBy?: string
   /** When this temporary state memory stops influencing new sessions. */
@@ -121,6 +131,8 @@ export type SaveMeta = {
   workingState?: WorkingStateInput
   /** Code anchor (path + content hash) to stamp on the saved memory. */
   anchor?: MemoryAnchor
+  /** Epistemic status to stamp; defaults to asserted (legacy behavior). */
+  epistemic?: import("./human.ts").EpistemicType
 }
 
 export type SyncResult = {
@@ -261,6 +273,12 @@ function coerceAnchor(raw: any): MemoryAnchor | undefined {
   return { path: p, hash: h }
 }
 
+function coerceEpistemic(raw: any): import("./human.ts").EpistemicType | undefined {
+  return raw === "intention" || raw === "hypothesis" || raw === "uncertain" || raw === "asserted"
+    ? raw
+    : undefined
+}
+
 function coerceMemory(raw: any): Memory | undefined {
   if (!raw || typeof raw.text !== "string") return undefined
   const now = Date.now()
@@ -304,6 +322,7 @@ function coerceMemory(raw: any): Memory | undefined {
         : undefined,
     prov: coerceProvenance(raw.prov),
     anchor: coerceAnchor(raw.anchor),
+    epistemic: coerceEpistemic(raw.epistemic),
     supersededBy:
       typeof raw.supersededBy === "string" && raw.supersededBy
         ? raw.supersededBy
@@ -1255,6 +1274,7 @@ export type ScoredMemory = {
   score: number
   viaLink: LinkDerivation | null
   anchorStatus?: AnchorStatus
+  salience?: number
 }
 
 /**
@@ -1285,14 +1305,16 @@ export function searchScored(
       s: number
       via: LinkDerivation | null
       anchorStatus?: AnchorStatus
+      salience?: number
     }
   >()
   const offer = (m: Memory, raw: number) => {
     const anchorStatus = cachedAnchorStatus(m, anchorCache)
-    const s = raw * anchorFactor(anchorStatus)
+    const salience = salienceFactor(m)
+    const s = raw * anchorFactor(anchorStatus) * salience
     const existing = best.get(m.id)
     if (!existing || s > existing.s)
-      best.set(m.id, { m, s, via: null, anchorStatus })
+      best.set(m.id, { m, s, via: null, anchorStatus, salience })
   }
   const candidates =
     store.memories.length > 300
@@ -1313,18 +1335,21 @@ export function searchScored(
       s: number
       via: LinkDerivation | null
       anchorStatus?: AnchorStatus
+      salience?: number
     }[] = []
     for (const hit of frontier) {
       for (const linkId of hit.m.links ?? []) {
         const target = byId.get(linkId)
         if (!target || !visible(target)) continue
         const anchorStatus = cachedAnchorStatus(target, anchorCache)
-        const derived = hit.s * factor * anchorFactor(anchorStatus)
+        const salience = salienceFactor(target)
+        const derived =
+          hit.s * factor * anchorFactor(anchorStatus) * salience
         const before = best.get(target.id)?.s ?? -1
         if (derived > before) {
           const via: LinkDerivation = { fromId: hit.m.id, distance, factor }
-          best.set(target.id, { m: target, s: derived, via, anchorStatus })
-          next.push({ m: target, s: derived, via, anchorStatus })
+          best.set(target.id, { m: target, s: derived, via, anchorStatus, salience })
+          next.push({ m: target, s: derived, via, anchorStatus, salience })
         }
       }
     }
@@ -1337,6 +1362,7 @@ export function searchScored(
       score: x.s,
       viaLink: x.via,
       anchorStatus: x.anchorStatus,
+      salience: x.salience,
     }))
 }
 
@@ -1363,6 +1389,8 @@ export type MemoryExplanation = {
   hidden: "superseded" | "expired" | null
   viaLink: LinkDerivation | null
   anchorStatus?: AnchorStatus
+  epistemic: import("./human.ts").EpistemicType
+  salience?: number
   searchScore: number
   rank: number | null
 }
@@ -1405,6 +1433,8 @@ export function explainMemory(
     hidden: hiddenReason(memory),
     viaLink: entry?.viaLink ?? null,
     anchorStatus: entry?.anchorStatus ?? anchorStatusOf(memory),
+    epistemic: epistemicOf(memory),
+    salience: entry?.salience ?? salienceFactor(memory),
     searchScore: entry?.score ?? 0,
     rank: entry ? idx + 1 : null,
   }
@@ -1427,6 +1457,8 @@ export function explainSearch(
       hidden: hiddenReason(x.memory),
       viaLink: x.viaLink,
       anchorStatus: x.anchorStatus,
+      epistemic: epistemicOf(x.memory),
+      salience: x.salience,
       searchScore: x.score,
       rank: i + 1,
     }))
@@ -1615,6 +1647,16 @@ export function whySummary(exp: MemoryExplanation): string {
     parts.push("anchor changed since save (file content differs)")
   else if (exp.anchorStatus === "missing")
     parts.push("anchor file missing since save")
+  if (exp.epistemic && exp.epistemic !== "asserted")
+    parts.push(
+      `epistemic: ${exp.epistemic}${
+        exp.epistemic === "hypothesis"
+          ? " (tentative — never injected as fact)"
+          : ""
+      }`,
+    )
+  if (exp.salience !== undefined && exp.salience < 1)
+    parts.push(`salience x${fmt2(exp.salience)}`)
   const prov = exp.memory.prov
   if (prov?.origin === "extracted") {
     const quote = prov.evidence?.quote?.replace(/\s+/g, " ").trim()
@@ -2103,6 +2145,7 @@ export function saveMemory(
     expiresAt,
     prov: { origin: meta.origin ?? "user" },
     anchor: meta.anchor,
+    epistemic: meta.epistemic,
     createdAt: now,
     updatedAt: now,
   }
@@ -2579,7 +2622,9 @@ export function stageExtractedFacts(
         [originSession, ...(prov.corroboratedBy ?? [])].filter(Boolean),
       ).size
       acted++
-      if (distinct >= 2) {
+      // Hypotheses never self-promote by repetition: they need explicit
+      // confirmation (memory_review) or an explicit save of the same fact.
+      if (distinct >= 2 && epistemicOf(cand) !== "hypothesis") {
         cand.prov = { ...prov, promoted: "corroboration" }
         cand.updatedAt = now
         store.memories.push(cand)
@@ -2603,6 +2648,7 @@ export function stageExtractedFacts(
         batchId: ctx.batchId,
         evidence: quote ? { quote } : undefined,
       },
+      epistemic: fact.epistemic ?? "asserted",
       createdAt: now,
       updatedAt: now,
     })
@@ -2962,6 +3008,24 @@ export function applyReflection(
 export function undoReflection(layout: Layout, undo: ReflectionUndo): void {
   writeCandidates(layout, JSON.parse(JSON.stringify(undo.candidates)))
   writeStore(layout, JSON.parse(JSON.stringify(undo.store)))
+}
+
+/**
+ * Deterministic consolidation pass: sweep expired candidates, then report
+ * the store's shape by cognitive system plus episodic records untouched
+ * for over 90 days. Judgment actions stay with reflection (propose-only);
+ * this never deletes or rewrites active memories.
+ */
+export function consolidateMemories(
+  layout: Layout,
+  store: Store,
+): { swept: number; report: ReturnType<typeof consolidateReport> } {
+  const swept = sweepCandidates(layout)
+  const active = store.memories.filter((m) => !isNote(m) && !isHidden(m))
+  return {
+    swept,
+    report: consolidateReport(active, readCandidates(layout).items.length),
+  }
 }
 
 /**
@@ -3794,7 +3858,7 @@ export function buildContextBlock(
       .map((m) => {
         const b = scoreBreakdown(m, query, lexicon)
         const st = cachedAnchorStatus(m, anchorCache)
-        if (st) b.total *= anchorFactor(st)
+        b.total *= anchorFactor(st) * salienceFactor(m)
         return { m, b }
       })
       .filter((x) => x.b.total > 0)
@@ -3805,9 +3869,17 @@ export function buildContextBlock(
           b.m.updatedAt - a.m.updatedAt,
       )
     // Abstention: only eligible memories take relevance slots. Ineligible
-    // weak matches fall back to the recent pool / index below.
+    // weak matches fall back to the recent pool / index below. Epistemic
+    // rules on top: hypotheses never take relevance slots, and intentions
+    // only surface for prospective queries (next/plan/what-next wording).
+    const prospective = isProspectiveQuery(tokens(query))
     const relevant = scored
-      .filter((x) => eligibleForInjection(x.b))
+      .filter(
+        (x) =>
+          eligibleForInjection(x.b) &&
+          epistemicOf(x.m) !== "hypothesis" &&
+          (epistemicOf(x.m) !== "intention" || prospective),
+      )
       .map((x) => x.m)
     const seen = new Set(relevant.map((m) => m.id))
     // Association: memories linked from a hit (or from a pinned memory)
@@ -3931,7 +4003,12 @@ export function buildContextBlock(
 
 // ---------- optional model extraction ----------
 
-export type ExtractedFact = { text: string; tags: string[]; pinned: boolean }
+export type ExtractedFact = {
+  text: string
+  tags: string[]
+  pinned: boolean
+  epistemic?: import("./human.ts").EpistemicType
+}
 
 export function parseFacts(raw: string): ExtractedFact[] {
   const start = raw.indexOf("[")
@@ -3949,7 +4026,7 @@ export function parseFacts(raw: string): ExtractedFact[] {
   for (const item of arr.slice(0, 10)) {
     let fact: ExtractedFact | undefined
     if (typeof item === "string") {
-      fact = { text: item, tags: [], pinned: false }
+      fact = { text: item, tags: [], pinned: false, epistemic: "asserted" }
     } else if (item && typeof item === "object") {
       const obj = item as any
       if (typeof obj.text === "string")
@@ -3959,6 +4036,7 @@ export function parseFacts(raw: string): ExtractedFact[] {
             ? obj.tags.map(String).slice(0, 5)
             : [],
           pinned: obj.pinned === true,
+          epistemic: epistemicOf({ epistemic: obj.epistemic }),
         }
     }
     if (!fact) continue
@@ -3981,7 +4059,8 @@ export function extractionPrompt(text: string): string {
     "- Each item must be one short standalone sentence in the message's language.",
     "- tags: 1 to 3 lowercase keywords.",
     "- pinned: true only if the user explicitly asks to always remember it.",
-    'Return ONLY a JSON array, for example [{"text":"...","tags":["..."],"pinned":false}]',
+    '- epistemic: "asserted" (stated as fact/preference/decision), "intention" (plans or intends), "hypothesis" (speculation: maybe, considering, might), or "uncertain" (unsure). When unsure between asserted and hypothesis, choose hypothesis.',
+    'Return ONLY a JSON array, for example [{"text":"...","tags":["..."],"pinned":false,"epistemic":"asserted"}]',
     "MESSAGE:",
     '"""',
     text.slice(0, 4000),
