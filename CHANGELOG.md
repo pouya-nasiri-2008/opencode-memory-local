@@ -8,6 +8,17 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Review fixes from an external code review of the human-memory slice:
+  extraction now actually forwards each fact's epistemic label into staging
+  (it was dropped at the tool boundary, so hypotheses could previously
+  corroboration-promote); the continuity-brief parser now collects list
+  sections (next/blocked/settled/open questions actually appear); staging
+  matches (tombstone, already-active, corroboration) are polarity-guarded
+  so a negation-flipped correction cannot silently match its opposite;
+  corroboration also accepts cross-language concept-set overlap (≥0.8) and
+  widens scope to global when corroborated across projects; lone stopword
+  hits no longer qualify for injection relevance slots. Lexicon gained
+  `local` and `stored` bridges found along the way.
 - Continuity brief synthesis: when a working state exists, fresh and
   weak/prospective turns now lead the injected context with a compact
   deterministic narrative brief (goal, now, next, blocked, settled, still
@@ -33,7 +44,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   procedural/identity as derived views over the same store), and a
   deterministic `memory_consolidate` pass (candidate sweep + per-system
   report + stale-episodic listing). See `ARCHITECTURE-HUMAN.md`.
-- 152 tests in total.
+- 155 tests in total.
 
 ## [1.14.0] - 2026-12-15
 

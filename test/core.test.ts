@@ -2162,6 +2162,7 @@ describe("working state continuity", () => {
     expect(weak).toContain("Working state")
     // Prospective weak query: synthesized continuity brief leads the block.
     expect(weak).toContain("Continuity brief:")
+    expect(weak).toContain("Next: Fix CI cache")
     expect(weak.indexOf("Continuity brief:")).toBeLessThan(
       weak.indexOf("Deploy pipeline broken" ),
     )
@@ -2214,6 +2215,9 @@ describe("injection abstention", () => {
     expect(eligibleForInjection(scoreBreakdown(en, "حافظه"), 1)).toBe(true)
     // No match at all.
     expect(eligibleForInjection(scoreBreakdown(en, "zxqvault"), 1)).toBe(false)
+    // A lone stopword exact hit is not a strong signal.
+    const theMem = mem({ id: "mem_the", text: "The server is on" })
+    expect(eligibleForInjection(scoreBreakdown(theMem, "the"), 1)).toBe(false)
   })
 
   test("a fuzzy-only newest memory falls to the index, not the relevance slot, under budget pressure", () => {
@@ -2457,6 +2461,71 @@ describe("human memory architecture", () => {
     expect(text).toContain("lessons without procedure tag")
     expect(text).toContain("mem_lesson")
     expect(text).toContain("identity cluster")
+  })
+})
+
+describe("staging polarity and concept corroboration", () => {
+  const ctx = (sessionId: string, batchId: string, extra: object = {}) => ({
+    userText: "staging database postgres decision",
+    sessionId,
+    batchId,
+    ...extra,
+  })
+  const fact = (text: string) => ({ text, tags: [], pinned: false, epistemic: "asserted" as const })
+
+  test("a negation-flipped fact does not corroborate its opposite", () => {
+    const l = layout()
+    stageExtractedFacts(l, readStore(l), [fact("The staging database is Postgres")], ctx("s1", "b1"))
+    const r = stageExtractedFacts(
+      l,
+      readStore(l),
+      [fact("The staging database is not Postgres")],
+      ctx("s2", "b2"),
+    )
+    expect(r.promoted).toBe(0)
+    expect(r.created).toBe(1)
+    expect(listCandidates(l)).toHaveLength(2)
+  })
+
+  test("tombstones respect polarity: opposite restages, same polarity drops", () => {
+    const l = layout()
+    stageExtractedFacts(l, readStore(l), [fact("The staging database is not Postgres")], ctx("s1", "b1"))
+    expect(rejectCandidate(l, listCandidates(l)[0].id)).toBe(true)
+    const opposite = stageExtractedFacts(
+      l,
+      readStore(l),
+      [fact("The staging database is Postgres")],
+      ctx("s2", "b2"),
+    )
+    expect(opposite.dropped).toBe(0)
+    const same = stageExtractedFacts(
+      l,
+      readStore(l),
+      [fact("The staging database is not Postgres")],
+      ctx("s3", "b3"),
+    )
+    expect(same.dropped).toBe(1)
+  })
+
+  test("cross-language concept corroboration promotes and widens scope to global", () => {
+    const l = layout()
+    const fa = fact("حافظه پلاگین محلی ذخیره")
+    const en = fact("Local memory plugin stored")
+    stageExtractedFacts(l, readStore(l), [fa], {
+      ...ctx("s1", "b1"),
+      scope: "project",
+      project: "/repo-a",
+    })
+    expect(listCandidates(l)).toHaveLength(1)
+    const r = stageExtractedFacts(l, readStore(l), [en], {
+      ...ctx("s2", "b2"),
+      scope: "project",
+      project: "/repo-b",
+    })
+    expect(r.promoted).toBe(1)
+    const active = searchMemories(readStore(l), "memory plugin stored")
+    expect(active).toHaveLength(1)
+    expect(active[0].scope).toBe("global")
   })
 })
 

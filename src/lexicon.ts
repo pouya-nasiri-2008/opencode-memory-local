@@ -76,8 +76,10 @@ export const CONCEPT_GROUPS: string[][] = [
   // device
   ["device", "devices", "دستگاه", "جهاز", "cihaz", "ئامێر", "cîhaz",
     "συσκευή", "устройство", "dispositivo", "appareil", "gerät"],
+  // local
+  ["local", "locally", "محلی", "yerel", "محلي", "locale", "lokal"],
   // save
-  ["save", "saved", "ذخیره", "حفظ", "kaydet", "پاشەکەوت", "tomar", "պահել",
+  ["save", "saved", "store", "stored", "ذخیره", "حفظ", "kaydet", "پاشەکەوت", "tomar", "պահել",
     "αποθήκευση", "сохранить", "guardar", "enregistrer", "speichern"],
   // search / find
   ["search", "find", "جستجو", "جست‌وجو", "جستوجو", "بحث", "arama", "گەڕان",

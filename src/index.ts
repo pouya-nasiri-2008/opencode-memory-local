@@ -335,6 +335,7 @@ export default Plugin.define({
           text,
           tags: fact.tags.length > 0 ? fact.tags : inferTags(text, lexicon),
           pinned: false,
+          epistemic: fact.epistemic,
         }
       })
       const staged = stageExtractedFacts(layout, store, facts, {
@@ -343,6 +344,7 @@ export default Plugin.define({
         batchId: `ext_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`,
         scope: projectDir ? "project" : "global",
         project: projectDir,
+        lexicon,
       })
       return {
         added: staged.promoted,
