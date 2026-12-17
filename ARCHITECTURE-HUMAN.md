@@ -81,8 +81,9 @@ Every memory may carry `epistemic`: `asserted` (default), `intention`,
   search/injection ranking, why-reporting.
 - [x] **Consolidation report:** `consolidateMemories` sweep + per-system
   counts + stale-episodic listing, via `memory_consolidate` tool.
-- [ ] **Phase 5 — Identity/procedural conventions:** documented tag
-  conventions + doctor reporting (report-only).
+- [x] **Phase 5 — Identity/procedural conventions:** documented tag
+  conventions (`procedure` tag on lessons, identity = pinned global
+  preference/fact cluster) + doctor reporting (report-only).
 - [ ] **Phase 6 (parked, dogfood-gated):** auto session-end working-state
   draft through candidate staging; abstention calibration against real use.
 

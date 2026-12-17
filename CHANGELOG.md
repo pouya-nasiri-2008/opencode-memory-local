@@ -8,6 +8,10 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Doctor convention reporting (human-memory phase 5): `memory_doctor` now
+  reports lessons missing the `procedure` tag and identity clusters larger
+  than 8 pinned global records — report-only nudges toward the documented
+  procedural/identity conventions, no automatic changes.
 - Human-memory architecture foundation (experimental branch, not yet on
   `main`): epistemic typing (`asserted`/`intention`/`hypothesis`/`uncertain`)
   carried from extraction through staging into injection — hypotheses never
@@ -17,7 +21,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   procedural/identity as derived views over the same store), and a
   deterministic `memory_consolidate` pass (candidate sweep + per-system
   report + stale-episodic listing). See `ARCHITECTURE-HUMAN.md`.
-- 150 tests in total.
+- 151 tests in total.
 
 ## [1.14.0] - 2026-12-15
 

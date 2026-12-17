@@ -130,7 +130,9 @@ Important mechanics:
   files, oversized entries, stale project paths, empty entries, expired state,
   dormant durable review (180d+, never read, unpinned; report-only), and
   dangling supersedes/links, plus integrity: duplicate memory ids and
-  unsupported newer store versions.
+  unsupported newer store versions. Doctor also reports lessons missing
+  the `procedure` tag and identity clusters over 8 pinned global records
+  (convention nudges, report-only — see ARCHITECTURE-HUMAN.md).
 - `/memory` does not spend model tokens.
 
 ## Local development
