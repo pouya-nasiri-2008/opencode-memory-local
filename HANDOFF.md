@@ -212,7 +212,12 @@ For every user-facing change:
   record between files under the same store lock; `prov` must stay in
   `coerceMemory` (unknown fields are dropped on read by design) with a
   round-trip test. Candidates expire after 14 days (swept at startup and
-  at staging); rejected texts are tombstoned in the same file.
+  at staging); rejected texts are tombstoned in the same file. Staging
+  matches (tombstone/already-active/corroboration) are polarity-guarded
+  (negation/value flips never match) and accept cross-language concept-set
+  overlap ≥0.8; corroboration across projects widens scope to global on
+  promotion. The extraction tool boundary must forward `epistemic` —
+  dropping it there silently disabled the hypothesis rules once.
 - Reflection (`memory_reflect`) is advisor-first on top of staging:
   propose (one model call) → user-confirmed apply → undo restores both
   stores from an in-memory snapshot (last batch only; proposals also live

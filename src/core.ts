@@ -1129,8 +1129,8 @@ export function eligibleForInjection(
 ): boolean {
   if (b.subtotal <= 0) return false
   const strong =
-    (b.phrase ? 1 : 0) +
-    b.exactTokens.length +
+    (b.phrase && !MERGE_STOPWORDS.has(b.phrase.term) ? 1 : 0) +
+    b.exactTokens.filter((t) => !MERGE_STOPWORDS.has(t)).length +
     b.tokenMatches.filter((t) => t.kind === "lexicon").length +
     (b.conceptBonus > 0 ? 1 : 0)
   if (strong === 0) return false
@@ -2344,15 +2344,11 @@ function parseWorkingStateText(text: string): WorkingStateSections {
       current = listKeys[header[1]]
       continue
     }
-    if (line.startsWith("- ") && current && current in listKeysKeys(listKeys)) {
+    if (line.startsWith("- ") && current && Array.isArray((out as any)[current])) {
       ;(out as any)[current].push(line.slice(2).trim())
     }
   }
   return out
-}
-
-function listKeysKeys(m: Record<string, keyof WorkingStateSections>): string[] {
-  return Object.values(m) as string[]
 }
 
 /**
@@ -2611,6 +2607,8 @@ function promoteCandidatesMatching(
     if (
       sameScope &&
       !isHidden(c) &&
+      !negationConflict(c.text, saved.text) &&
+      !replacesNumber(c.text, saved.text) &&
       similarity(c.text, saved.text) >= CANDIDATE_MATCH_THRESHOLD &&
       mergeInto(saved, c)
     ) {
@@ -2632,6 +2630,7 @@ export type StageContext = {
   batchId: string
   scope?: MemoryScope
   project?: string
+  lexicon?: Lexicon
 }
 
 export type StageResult = {
@@ -2670,6 +2669,24 @@ export function stageExtractedFacts(
   let storeChanged = false
   const samePlace = (m: Memory) =>
     m.scope === scope && (scope !== "project" || samePath(m.project, project))
+  const lexicon = ctx.lexicon ?? BASE_LEXICON
+  // Same-fact matching for staging decisions: character similarity OR
+  // cross-language concept-set overlap, but never across a polarity flip
+  // (negation or replaced value) — a correction must not corroborate,
+  // duplicate-drop, or tombstone-match its opposite.
+  const conceptMatch = (a: string, b: string) => {
+    const ca = conceptSet(a, lexicon)
+    const cb = conceptSet(b, lexicon)
+    if (ca.size < 3 || cb.size < 3) return false
+    let inter = 0
+    for (const c of ca) if (cb.has(c)) inter++
+    const union = ca.size + cb.size - inter
+    return union > 0 && inter / union >= 0.8
+  }
+  const sameFact = (a: string, b: string) =>
+    !negationConflict(a, b) &&
+    !replacesNumber(a, b) &&
+    (similarity(a, b) >= CANDIDATE_MATCH_THRESHOLD || conceptMatch(a, b))
 
   for (const fact of facts) {
     const text = fact.text.trim()
@@ -2681,28 +2698,18 @@ export function stageExtractedFacts(
       dropped++
       continue
     }
-    if (
-      data.rejected.some(
-        (r) => similarity(r.text, text) >= CANDIDATE_MATCH_THRESHOLD,
-      )
-    ) {
+    if (data.rejected.some((r) => sameFact(r.text, text))) {
       dropped++
       continue
     }
     const alreadyActive = store.memories.some(
-      (m) =>
-        !isNote(m) &&
-        !isHidden(m) &&
-        samePlace(m) &&
-        similarity(m.text, text) >= CANDIDATE_MATCH_THRESHOLD,
+      (m) => !isNote(m) && !isHidden(m) && samePlace(m) && sameFact(m.text, text),
     )
     if (alreadyActive) {
       dropped++
       continue
     }
-    const dupIdx = data.items.findIndex(
-      (c) => similarity(c.text, text) >= CANDIDATE_MATCH_THRESHOLD,
-    )
+    const dupIdx = data.items.findIndex((c) => sameFact(c.text, text))
     if (dupIdx >= 0) {
       const cand = data.items[dupIdx]
       const prov: MemoryProvenance = {
@@ -2722,6 +2729,15 @@ export function stageExtractedFacts(
       if (distinct >= 2 && epistemicOf(cand) !== "hypothesis") {
         cand.prov = { ...prov, promoted: "corroboration" }
         cand.updatedAt = now
+        // Corroborated across different projects: the fact is about the
+        // user, not either project — widen to global on promotion.
+        if (
+          cand.scope !== scope ||
+          (scope === "project" && !samePath(cand.project, project))
+        ) {
+          cand.scope = "global"
+          cand.project = undefined
+        }
         store.memories.push(cand)
         data.items.splice(dupIdx, 1)
         promoted++
