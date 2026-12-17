@@ -19,6 +19,13 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   widens scope to global when corroborated across projects; lone stopword
   hits no longer qualify for injection relevance slots. Lexicon gained
   `local` and `stored` bridges found along the way.
+- Continuity-brief v1.1 refinements: brief eligibility now requires weak
+  queries to also be prospective (a strong unrelated query containing
+  "plan"/"should" no longer forces the brief), the brief carries the
+  `Interaction:` style line, and truncation drops whole low-priority
+  sections instead of slicing mid-sentence at 700 chars. Also fixes
+  documentation drift (ARCHITECTURE-HUMAN.md/HANDOFF test counts and
+  branch status) flagged in external review.
 - Continuity brief synthesis: when a working state exists, fresh and
   weak/prospective turns now lead the injected context with a compact
   deterministic narrative brief (goal, now, next, blocked, settled, still
@@ -44,7 +51,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   procedural/identity as derived views over the same store), and a
   deterministic `memory_consolidate` pass (candidate sweep + per-system
   report + stale-episodic listing). See `ARCHITECTURE-HUMAN.md`.
-- 155 tests in total.
+- 156 tests in total.
 
 ## [1.14.0] - 2026-12-15
 

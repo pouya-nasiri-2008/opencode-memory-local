@@ -2365,6 +2365,7 @@ export function synthesizeContinuityBrief(
   const lines = ["Continuity brief:"]
   if (s.goal) lines.push(`Goal: ${s.goal}`)
   if (s.status) lines.push(`Now: ${s.status}`)
+  if (s.interaction) lines.push(`Interaction: ${s.interaction}`)
   const joinItems = (xs: string[], max = 3) => xs.slice(0, max).join("; ")
   if (s.next.length) lines.push(`Next: ${joinItems(s.next)}`)
   if (s.blockers.length) lines.push(`Blocked: ${joinItems(s.blockers, 2)}`)
@@ -2372,8 +2373,16 @@ export function synthesizeContinuityBrief(
   if (s.openQuestions.length)
     lines.push(`Still open: ${joinItems(s.openQuestions, 3)}`)
   if (lines.length === 1) return undefined
-  const joined = lines.join("\n") + "\n"
-  return joined.length > 700 ? joined.slice(0, 700) : joined
+  // Section-aware truncation: drop lowest-priority trailing sections
+  // first (never cut a sentence mid-line unless one line alone is huge).
+  while (lines.length > 3 && lines.join("\n").length > 700) lines.pop()
+  let joined = lines.join("\n") + "\n"
+  if (joined.length > 700) {
+    const cut = joined.slice(0, 700)
+    const sp = cut.lastIndexOf(" ")
+    joined = sp > 0 ? cut.slice(0, sp) : cut
+  }
+  return joined
 }
 
 export function saveHandoff(
@@ -4041,7 +4050,7 @@ export function buildContextBlock(
     // appears on fresh/weak-prospective turns or when the working state
     // itself is an eligible relevant hit.
     briefEligible =
-      prospective ||
+      (prospective && weakQuery) ||
       (latestWorkingState !== undefined &&
         relevant.some((m) => m.id === latestWorkingState.id))
     ordered = weakQuery

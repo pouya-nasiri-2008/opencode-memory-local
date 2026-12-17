@@ -1,9 +1,8 @@
-# Human-Memory Architecture (experimental branch)
+# Human-Memory Architecture
 
-> Status: **experimental branch** (`feat/human-memory-architecture`), based on
-> v1.14.0. Main stays untouched until this design is evaluated and explicitly
-> merged. This document is the blueprint for the branch — every change here
-> must trace back to a section below.
+> Status: **on main** since v1.15.0 development (foundation PR #15, doctor
+> conventions #16; see CHANGELOG). This document is the architecture
+> blueprint — every change here must trace back to a section below.
 
 ## Central idea
 

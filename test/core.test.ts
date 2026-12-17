@@ -2140,6 +2140,7 @@ describe("working state continuity", () => {
       workingState: {
         goal: "Fix deploys",
         status: "Deploy pipeline broken, fix CI first",
+        interaction: "Informal Persian, concise and warm",
         next: ["Fix CI cache"],
       },
     })
@@ -2162,6 +2163,7 @@ describe("working state continuity", () => {
     expect(weak).toContain("Working state")
     // Prospective weak query: synthesized continuity brief leads the block.
     expect(weak).toContain("Continuity brief:")
+    expect(weak).toContain("Interaction: Informal Persian, concise and warm")
     expect(weak).toContain("Next: Fix CI cache")
     expect(weak.indexOf("Continuity brief:")).toBeLessThan(
       weak.indexOf("Deploy pipeline broken" ),
@@ -2186,6 +2188,26 @@ describe("working state continuity", () => {
       projectDir: "/repo-a",
       query: "cooking pasta sauce recipe",
     })!
+    expect(block).not.toContain("Continuity brief:")
+  })
+
+  test("strong unrelated prospective query does not force a brief", () => {
+    const l = layout()
+    saveHandoff(l, readStore(l), "", {
+      scope: "project",
+      project: "/repo-a",
+      workingState: {
+        goal: "Fix deploys",
+        status: "Deploy pipeline broken, fix CI first",
+        next: ["Fix CI cache"],
+      },
+    })
+    saveMemory(l, readStore(l), "Weekend trip plan: mountains hiking route itinerary", ["trip"], false)
+    const block = buildContextBlock(readStore(l), {
+      projectDir: "/repo-a",
+      query: "plan trip mountains weekend",
+    })!
+    expect(block).toContain("Weekend trip plan")
     expect(block).not.toContain("Continuity brief:")
   })
 })

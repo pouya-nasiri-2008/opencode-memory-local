@@ -1,4 +1,4 @@
-// Human-memory-inspired layer (experimental branch): cognitive categories,
+// Human-memory-inspired layer: cognitive categories,
 // epistemic typing and salience over the existing record store. Pure
 // functions over structural memory-like inputs; no I/O and no model calls —
 // core.ts owns persistence and applies these factors during ranking and
