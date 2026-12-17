@@ -17,6 +17,7 @@ import {
   buildSearchIndex,
   compactStore,
   confirmCandidate,
+  consolidateMemories,
   createLayout,
   doctorText,
   ensureLayout,
@@ -112,6 +113,7 @@ const MUTATING_TOOLS = new Set([
   "maintain",
   "feedback",
   "review",
+  "consolidate",
 ])
 const MUTATING_COMMAND_VERBS = new Set([
   "pin",
@@ -125,6 +127,7 @@ const MUTATING_COMMAND_VERBS = new Set([
   "get",
   "feedback",
   "review",
+  "consolidate",
 ])
 
 function clamp(value: unknown, min: number, max: number, fallback: number): number {
@@ -469,6 +472,22 @@ export default Plugin.define({
       withStoreLock(layout, () => undoReflection(layout, undo))
       lastReflectionUndo = undefined
       return true
+    }
+
+    const formatConsolidation = (): string => {
+      const res = consolidateMemories(layout, readStore(layout))
+      const r = res.report
+      const sys = (Object.entries(r.bySystem) as [string, number][])
+        .map(([k, v]) => `${k}: ${v}`)
+        .join(", ")
+      return [
+        `Consolidation: swept ${res.swept} expired candidate(s).`,
+        `Memories by system: ${sys}`,
+        `Candidates awaiting review: ${r.candidates}`,
+        r.staleEpisodic.length
+          ? `Stale episodic (untouched >90d): ${r.staleEpisodic.slice(0, 8).join(", ")}`
+          : "Stale episodic: none",
+      ].join("\n")
     }
 
     const formatApplyResult = (res: ReturnType<typeof applyReflection>): string =>
@@ -980,6 +999,14 @@ export default Plugin.define({
         },
       })
 
+      add({
+        name: "consolidate",
+        description:
+          "Run a deterministic consolidation pass: sweep expired candidates and report memory counts by cognitive system (working/episodic/semantic/procedural/identity) plus episodic records untouched for over 90 days. Report-only for active memories — judgment actions stay with memory_reflect proposals. No model call.",
+        input: { type: "object", properties: {}, additionalProperties: false },
+        execute: async () => ({ content: formatConsolidation() }),
+      })
+
       editor.add({
         name: "list",
         description:
@@ -1418,7 +1445,7 @@ export default Plugin.define({
       editor.add({
         name: "memory",
         description:
-          "Manage long-term memory: /memory | /memory stats | /memory doctor | /memory search <q> | /memory why <q> | /memory why <id> <q> | /memory get <id> | /memory feedback <id> [--useful] | /memory review [list|confirm <id>|reject <id>] | /memory reflect [propose|apply [batchId]|undo] | /memory pin <id> | /memory unpin <id> | /memory forget <id> | /memory compact | /memory maintain [--dry-run] | /memory sync | /memory export [file] | /memory import <file> [--dry-run] | /memory handoff <text> | /memory extract",
+          "Manage long-term memory: /memory | /memory stats | /memory doctor | /memory search <q> | /memory why <q> | /memory why <id> <q> | /memory get <id> | /memory feedback <id> [--useful] | /memory review [list|confirm <id>|reject <id>] | /memory reflect [propose|apply [batchId]|undo] | /memory consolidate | /memory pin <id> | /memory unpin <id> | /memory forget <id> | /memory compact | /memory maintain [--dry-run] | /memory sync | /memory export [file] | /memory import <file> [--dry-run] | /memory handoff <text> | /memory extract",
         execute: async ({ sessionID, prompt }: any) => {
           const raw = String(prompt?.text ?? "").trim()
           const [verb, ...rest] = raw.split(/\s+/).filter(Boolean)
@@ -1569,6 +1596,10 @@ export default Plugin.define({
                   out =
                     "Usage: /memory reflect [propose|apply [batchId]|undo]"
                 }
+                break
+              }
+              case "consolidate": {
+                out = formatConsolidation()
                 break
               }
               case "pin":
