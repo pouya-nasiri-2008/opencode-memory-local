@@ -8,6 +8,18 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Performance pass (measured on a synthetic 1000-memory store): per-query
+  preparation (normalization, token/skeleton expansion, concept set) is now
+  computed once per search instead of once per memory, and
+  `normalize`/`tokens`/`conceptSet` are memoized with bounded caches.
+  `compactStore` uses an inverted token index with a Jaccard≥0.7 necessary-
+  condition gate (implied by similarity ≥0.85) instead of O(n²) pairwise
+  similarity — same merges, ~300× faster at 1000 entries (minutes → ~0.25s).
+  Auto-compaction on save is amortized (every 25th append past 200 entries;
+  manual compact still forces a pass), and save-time similarity is gated by
+  the same Jaccard≥0.5 necessary condition for the 0.75 conflict threshold.
+  Search/injection measured ~2× faster; rankings unchanged (full benchmark
+  suite green).
 - Review fixes from an external code review of the human-memory slice:
   extraction now actually forwards each fact's epistemic label into staging
   (it was dropped at the tool boundary, so hypotheses could previously
@@ -51,7 +63,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   procedural/identity as derived views over the same store), and a
   deterministic `memory_consolidate` pass (candidate sweep + per-system
   report + stale-episodic listing). See `ARCHITECTURE-HUMAN.md`.
-- 156 tests in total.
+- 157 tests in total.
 
 ## [1.14.0] - 2026-12-15
 

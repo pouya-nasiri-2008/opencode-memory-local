@@ -156,6 +156,12 @@ const DAY_MS = 86_400_000
 const CONTEXT_INDEX_RESERVE = 600
 const NOTE_MAX_CHARS = 20_000
 const COMPACT_AFTER = 200
+// Auto-compaction on save is amortized: past COMPACT_AFTER entries it runs
+// every COMPACT_INTERVAL-th appended memory instead of on every save (a
+// full pass over a large store per save dominated save latency). Near-
+// duplicates in the 0.85-0.9 band may therefore persist a few saves longer;
+// the manual compact tool still forces a pass anytime.
+const COMPACT_INTERVAL = 25
 
 export const SECRET_REFUSAL =
   "Refused: this looks like a secret (password, token, key or credential). " +
@@ -570,8 +576,11 @@ export function writeStore(layout: Layout, store: Store): void {
 // Normalize Persian/Arabic variants and strip noise so "ميخوام" == "میخوام".
 // Unicode decomposition also folds Latin/Greek accents, so "memoire" finds
 // "mémoire" and "guc" finds "güç".
+const normalizeCache = new Map<string, string>()
 export function normalize(s: string): string {
-  return s
+  const hit = normalizeCache.get(s)
+  if (hit !== undefined) return hit
+  const out = s
     .toLowerCase()
     .normalize("NFD")
     .replace(/\p{M}+/gu, "") // Latin/Greek accents and Arabic/Indic marks
@@ -586,11 +595,20 @@ export function normalize(s: string): string {
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim()
     .replace(/\s+/g, " ")
+  if (normalizeCache.size > 5000) normalizeCache.clear()
+  normalizeCache.set(s, out)
+  return out
 }
 
+const tokensCache = new Map<string, string[]>()
 export function tokens(s: string): string[] {
+  const hit = tokensCache.get(s)
+  if (hit) return hit.slice()
   const n = normalize(s)
-  return n ? n.split(" ").filter(Boolean) : []
+  const out = n ? n.split(" ").filter(Boolean) : []
+  if (tokensCache.size > 5000) tokensCache.clear()
+  tokensCache.set(s, out)
+  return out.slice()
 }
 
 const bigramCache = new Map<string, Set<string>>()
@@ -811,9 +829,10 @@ function hasConcept(
   lexicon: Lexicon,
   words: Set<string>,
   representative: string,
+  expand: (term: string) => string[] = (term) => expandLexicon(lexicon, term),
 ): boolean {
   for (const w of words)
-    if (expandLexicon(lexicon, w).includes(representative)) return true
+    if (expand(w).includes(representative)) return true
   return false
 }
 
@@ -821,18 +840,19 @@ function antonymMismatch(
   lexicon: Lexicon,
   queryWords: Set<string>,
   hayWords: Set<string>,
+  expand?: (term: string) => string[],
 ): boolean {
   for (const [a, b] of ANTONYM_PAIRS) {
     if (
-      hasConcept(lexicon, queryWords, a) &&
-      !hasConcept(lexicon, hayWords, a) &&
-      hasConcept(lexicon, hayWords, b)
+      hasConcept(lexicon, queryWords, a, expand) &&
+      !hasConcept(lexicon, hayWords, a, expand) &&
+      hasConcept(lexicon, hayWords, b, expand)
     )
       return true
     if (
-      hasConcept(lexicon, queryWords, b) &&
-      !hasConcept(lexicon, hayWords, b) &&
-      hasConcept(lexicon, hayWords, a)
+      hasConcept(lexicon, queryWords, b, expand) &&
+      !hasConcept(lexicon, hayWords, b, expand) &&
+      hasConcept(lexicon, hayWords, a, expand)
     )
       return true
   }
@@ -877,10 +897,47 @@ export type ScoreBreakdown = {
   pinnedBoost: number
 }
 
+/**
+ * Per-query preparation shared across memories: normalization, token and
+ * skeleton expansion, and concept set are computed once per search instead
+ * of once per memory. Internal; search/injection pass the same prep to
+ * every scoreBreakdown call.
+ */
+type QueryPrep = {
+  q: string
+  tokens: string[]
+  tokenSet: Set<string>
+  expansions: Map<string, string[]>
+  skeletons: Map<string, string>
+  qExpansions: string[]
+  qConcepts: ReturnType<typeof conceptSet>
+}
+
+function prepareQuery(query: string, lexicon: Lexicon): QueryPrep {
+  const q = normalize(query)
+  const toks = tokens(q)
+  const expansions = new Map<string, string[]>()
+  const skeletons = new Map<string, string>()
+  for (const t of toks) {
+    if (!expansions.has(t)) expansions.set(t, expandLexicon(lexicon, t))
+    if (!skeletons.has(t)) skeletons.set(t, skeleton(t))
+  }
+  return {
+    q,
+    tokens: toks,
+    tokenSet: new Set(toks),
+    expansions,
+    skeletons,
+    qExpansions: expandLexicon(lexicon, q),
+    qConcepts: conceptSet(query, lexicon),
+  }
+}
+
 export function scoreBreakdown(
   m: Memory,
   query: string,
   lexicon: Lexicon = BASE_LEXICON,
+  prepArg?: QueryPrep,
 ): ScoreBreakdown {
   const b: ScoreBreakdown = {
     total: 0,
@@ -901,7 +958,8 @@ export function scoreBreakdown(
     familiarityBoost: 0,
     pinnedBoost: 0,
   }
-  const q = normalize(query)
+  const prep = prepArg ?? prepareQuery(query, lexicon)
+  const q = prep.q
   if (!q) return b
   const text = normalize(m.text)
   const tagText = m.tags.map(normalize).join(" ")
@@ -920,7 +978,7 @@ export function scoreBreakdown(
     b.phrase = { kind: "exact", points: 8, term: q }
   } else if (q.includes(" ")) {
     // Multi-word terms such as "لپ تاپ" are not searchable token by token.
-    for (const alias of expandLexicon(lexicon, q)) {
+    for (const alias of prep.qExpansions) {
       if (alias !== q && isDistinctiveTerm(alias) && has(alias)) {
         s += 6
         b.phrase = { kind: "alias", points: 6, term: alias }
@@ -930,7 +988,16 @@ export function scoreBreakdown(
   }
 
   const words = new Set(tokens(hay))
-  for (const t of tokens(q)) {
+  const expandCache = new Map<string, string[]>()
+  const expandCached = (term: string) => {
+    let v = expandCache.get(term)
+    if (!v) {
+      v = expandLexicon(lexicon, term)
+      expandCache.set(term, v)
+    }
+    return v
+  }
+  for (const t of prep.tokens) {
     if (has(t)) {
       s += 2
       b.exactTokens.push(t)
@@ -965,7 +1032,7 @@ export function scoreBreakdown(
     // another language. First try curated concept synonyms ("حافظه" -> memory),
     // then fall back to consonant skeletons for loanwords ("پلاگین" == plugin).
     if (best < 0.6) {
-      for (const alias of expandLexicon(lexicon, t)) {
+      for (const alias of prep.expansions.get(t) ?? []) {
         if (alias === t || !isDistinctiveTerm(alias)) continue
         if (has(alias)) {
           best = Math.max(best, 0.9)
@@ -997,7 +1064,7 @@ export function scoreBreakdown(
       }
     }
     if (best < 0.6 && t.length >= 2) {
-      const st = skeleton(t)
+      const st = prep.skeletons.get(t) ?? skeleton(t)
       // Four consonants is the sweet spot: "پلاگین"==plugin and "دیتابیس"==database
       // match, while short pairs like "استیم"==system cannot collide.
       if (st.length >= 4) {
@@ -1024,7 +1091,7 @@ export function scoreBreakdown(
     }
   }
 
-  const qTokens = new Set(tokens(q))
+  const qTokens = prep.tokenSet
   for (const tag of m.tags) {
     const tagTokens = tokens(tag)
     if (tagTokens.length === 0) continue
@@ -1042,7 +1109,7 @@ export function scoreBreakdown(
   // paraphrases over partial exact-token matches and can surface a hit
   // with no lexical match at all. Antonym/note penalties still apply after.
   {
-    const qConcepts = conceptSet(query, lexicon)
+    const qConcepts = prep.qConcepts
     if (qConcepts.size >= 2) {
       const mConcepts = conceptsFromWords(words, lexicon)
       if (mConcepts.size >= 2) {
@@ -1062,7 +1129,7 @@ export function scoreBreakdown(
   }
 
   b.subtotal = s
-  if (s > 0 && antonymMismatch(lexicon, qTokens, words)) {
+  if (s > 0 && antonymMismatch(lexicon, qTokens, words, expandCached)) {
     b.antonymMismatch = true
     b.antonymFactor = ANTONYM_PENALTY
     s *= ANTONYM_PENALTY
@@ -1097,8 +1164,9 @@ export function score(
   m: Memory,
   query: string,
   lexicon: Lexicon = BASE_LEXICON,
+  prepArg?: QueryPrep,
 ): number {
-  return scoreBreakdown(m, query, lexicon).total
+  return scoreBreakdown(m, query, lexicon, prepArg).total
 }
 
 /**
@@ -1192,8 +1260,10 @@ export function searchCandidateIds(
   query: string,
   lexicon: Lexicon = BASE_LEXICON,
   index?: SearchIndex,
+  prepArg?: QueryPrep,
 ): Set<string> {
-  const q = normalize(query)
+  const prep = prepArg ?? (query ? prepareQuery(query, lexicon) : undefined)
+  const q = prep?.q ?? normalize(query)
   if (!q) return new Set()
   const { byToken, byHead, byPrefix, bySkeleton, byConcept } =
     index ?? buildSearchIndex(memories, lexicon)
@@ -1206,20 +1276,20 @@ export function searchCandidateIds(
   const addTerm = (term: string) => {
     for (const tok of tokens(term)) addFrom(byToken, tok)
   }
-  for (const alias of expandLexicon(lexicon, q)) addTerm(alias)
-  for (const qt of tokens(q)) {
+  for (const alias of prep?.qExpansions ?? expandLexicon(lexicon, q)) addTerm(alias)
+  for (const qt of prep?.tokens ?? tokens(q)) {
     addFrom(byToken, qt)
-    for (const alias of expandLexicon(lexicon, qt)) {
+    for (const alias of prep?.expansions.get(qt) ?? expandLexicon(lexicon, qt)) {
       addTerm(alias)
       if (alias.length >= 4) addFrom(byPrefix, alias.slice(0, 4))
     }
     if (qt.length >= 4) addFrom(byHead, qt.slice(0, 2))
     if (qt.length >= 2) {
-      const st = skeleton(qt)
+      const st = prep?.skeletons.get(qt) ?? skeleton(qt)
       if (st.length >= 4) addFrom(bySkeleton, st)
     }
   }
-  for (const c of conceptSet(query, lexicon)) addFrom(byConcept, c)
+  for (const c of prep?.qConcepts ?? conceptSet(query, lexicon)) addFrom(byConcept, c)
   return ids
 }
 
@@ -1319,13 +1389,14 @@ export function searchScored(
     if (!existing || s > existing.s)
       best.set(m.id, { m, s, via: null, anchorStatus, salience })
   }
+  const prep = prepareQuery(query, lexicon)
   const candidates =
     store.memories.length > 300
-      ? searchCandidateIds(store.memories, query, lexicon, opts.index)
+      ? searchCandidateIds(store.memories, query, lexicon, opts.index, prep)
       : null
   for (const m of store.memories) {
     if (candidates && !candidates.has(m.id)) continue
-    const s = score(m, query, lexicon)
+    const s = score(m, query, lexicon, prep)
     if (s > 0 && visible(m)) offer(m, s)
   }
   // Spreading activation along association links (up to two hops, decaying):
@@ -1426,13 +1497,14 @@ export function explainMemory(
   const memory = store.memories.find((m) => m.id === id)
   if (!memory) return undefined
   const lexicon = opts.lexicon ?? BASE_LEXICON
+  const prep = prepareQuery(query, lexicon)
   const scored = searchScored(store, query, opts)
   const idx = scored.findIndex((x) => x.memory.id === id)
   const entry = idx >= 0 ? scored[idx] : undefined
   return {
     memory,
     query,
-    breakdown: scoreBreakdown(memory, query, lexicon),
+    breakdown: scoreBreakdown(memory, query, lexicon, prep),
     hidden: hiddenReason(memory),
     viaLink: entry?.viaLink ?? null,
     anchorStatus: entry?.anchorStatus ?? anchorStatusOf(memory),
@@ -1451,12 +1523,13 @@ export function explainSearch(
   opts: ExplainOpts = {},
 ): MemoryExplanation[] {
   const lexicon = opts.lexicon ?? BASE_LEXICON
+  const prep = prepareQuery(query, lexicon)
   return searchScored(store, query, opts)
     .slice(0, limit)
     .map((x, i) => ({
       memory: x.memory,
       query,
-      breakdown: scoreBreakdown(x.memory, query, lexicon),
+      breakdown: scoreBreakdown(x.memory, query, lexicon, prep),
       hidden: hiddenReason(x.memory),
       viaLink: x.viaLink,
       anchorStatus: x.anchorStatus,
@@ -1833,8 +1906,23 @@ function conceptsFromWords(words: Iterable<string>, lexicon: Lexicon): Set<strin
   return out
 }
 
+// Bounded memoization keyed by lexicon identity: the same store texts are
+// concept-scanned on every save/search in a long-lived plugin server.
+// Callers only read the returned set; a fresh Set is handed out each time so
+// no caller can poison the cache.
+const conceptSetCache = new WeakMap<Lexicon, Map<string, string[]>>()
 function conceptSet(text: string, lexicon: Lexicon): Set<string> {
-  return conceptsFromWords(tokens(text), lexicon)
+  let byText = conceptSetCache.get(lexicon)
+  if (!byText) {
+    byText = new Map()
+    conceptSetCache.set(lexicon, byText)
+  }
+  const hit = byText.get(text)
+  if (hit) return new Set(hit)
+  const out = Array.from(conceptsFromWords(tokens(text), lexicon))
+  if (byText.size > 5000) byText.clear()
+  byText.set(text, out)
+  return new Set(out)
 }
 
 // Suggest retrieval tags from known concepts when the caller supplies none.
@@ -2164,13 +2252,25 @@ export function saveMemory(
   const duplicates: string[] = []
   const lexicon = meta.lexicon ?? BASE_LEXICON
   const candidateConcepts = conceptSet(text, lexicon)
+  const candidateTokens = new Set(tokens(text))
   for (const m of store.memories) {
     if (isNote(m)) continue // never merge plain memories into a note
     if (isHidden(m)) continue // never revive an outdated or expired memory
     // A memory the caller explicitly replaces must not absorb the new text.
     if (supersedeIds.has(m.id)) continue
     if (!samePlace(m)) continue // global and project memories stay separate
-    const sim = similarity(m.text, text)
+    // Performance gate: similarity >= 0.75 requires token Jaccard >= 0.5
+    // (Dice <= 1), i.e. 3*|intersection| >= |A|+|B|. Below that the exact
+    // value cannot affect any decision here (best only matters >= 0.9,
+    // conflicts >= 0.75, duplicates only need sim < 0.9), so skip the
+    // Dice computation and treat sim as 0 for gating purposes.
+    const mTokens = new Set(tokens(m.text))
+    let inter = 0
+    for (const t of mTokens) if (candidateTokens.has(t)) inter++
+    const sim =
+      3 * inter >= mTokens.size + candidateTokens.size
+        ? similarity(m.text, text)
+        : 0
     if (!best || sim > best.sim) best = { m, sim }
     // Smart save-time check: a near-identical active memory that differs by
     // negation or by a replaced value is a likely conflict, not a duplicate.
@@ -2227,7 +2327,11 @@ export function saveMemory(
 
   store.memories.push(candidate)
   supersedeMemories(store, supersedes, candidate.id)
-  if (store.memories.length > COMPACT_AFTER) compactStore(layout, store)
+  if (
+    store.memories.length > COMPACT_AFTER &&
+    store.memories.length % COMPACT_INTERVAL === 0
+  )
+    compactStore(layout, store)
   else writeStore(layout, store)
   promoteCandidatesMatching(layout, store, candidate)
   return { id: candidate.id, merged: false, conflicts, duplicates, temporal }
@@ -3355,30 +3459,99 @@ export function compactStore(
   const samePlace = (a: Memory, b: Memory) =>
     a.scope === b.scope &&
     (a.scope !== "project" || samePath(a.project, b.project))
+  // Performance: the naive kept.find(similarity) is O(n^2) full-text
+  // comparisons. similarity >= 0.85 implies token Jaccard >= 0.7 (Dice <= 1),
+  // i.e. 17*|intersection| >= 7*(|A|+|B|). An inverted token index over kept
+  // entries plus that integer gate prunes almost every pair before the
+  // expensive similarity() call, without changing which entry merges:
+  // candidates are still tried in kept order and the first passing merge
+  // wins (a failed mergeInto keeps both, exactly as before).
+  const tokenIndex = new Map<string, Set<number>>()
+  const tokenSets: Set<string>[] = []
+  const indexKept = (idx: number) => {
+    const k = kept[idx]
+    const set = new Set(tokens(k.text))
+    tokenSets[idx] = set
+    if (isNote(k) || isHidden(k)) return
+    for (const t of set) {
+      let holders = tokenIndex.get(t)
+      if (!holders) {
+        holders = new Set()
+        tokenIndex.set(t, holders)
+      }
+      holders.add(idx)
+    }
+  }
+  const pushKept = (m: Memory) => {
+    kept.push({ ...m })
+    indexKept(kept.length - 1)
+  }
+  const reindexKept = (idx: number) => {
+    // mergeInto may have rewritten the kept text; refresh its index entry.
+    const old = tokenSets[idx]
+    if (old)
+      for (const t of old) {
+        const holders = tokenIndex.get(t)
+        if (holders) {
+          holders.delete(idx)
+          if (holders.size === 0) tokenIndex.delete(t)
+        }
+      }
+    indexKept(idx)
+  }
   for (const m of sorted) {
     // Keep superseded and expired entries untouched: merging them into active
     // ones would silently resurrect outdated or stale context.
     if (isHidden(m)) {
-      kept.push({ ...m })
+      pushKept(m)
       continue
     }
-    const target = isNote(m)
-      ? kept.find((k) => k.source === m.source)
-      : kept.find(
-          (k) =>
-            !isNote(k) &&
-            !isHidden(k) &&
-            samePlace(k, m) &&
-            similarity(k.text, m.text) >= COMPACT_THRESHOLD,
-        )
-    if (target) {
+    if (isNote(m)) {
+      const targetIdx = kept.findIndex((k) => k.source === m.source)
       // Notes are backed by a Markdown file: the newest text wins, never a
       // stitched-together union of two revisions.
-      if (isNote(m) ? mergeInto(target, m, false) : mergeInto(target, m)) {
+      if (
+        targetIdx >= 0 &&
+        mergeInto(kept[targetIdx], m, false)
+      ) {
+        reindexKept(targetIdx)
         continue
       }
+      pushKept(m)
+      continue
     }
-    kept.push({ ...m })
+    const mTokens = new Set(tokens(m.text))
+    let targetIdx = -1
+    if (mTokens.size > 0) {
+      const overlap = new Map<number, number>()
+      for (const t of mTokens) {
+        const holders = tokenIndex.get(t)
+        if (holders)
+          for (const idx of holders)
+            overlap.set(idx, (overlap.get(idx) ?? 0) + 1)
+      }
+      const candidates = Array.from(overlap.entries())
+        .filter(([idx, inter]) => {
+          const a = tokenSets[idx].size
+          return 17 * inter >= 7 * (a + mTokens.size)
+        })
+        .map(([idx]) => idx)
+        .sort((x, y) => x - y)
+      for (const idx of candidates) {
+        const k = kept[idx]
+        if (isNote(k) || isHidden(k)) continue
+        if (!samePlace(k, m)) continue
+        if (similarity(k.text, m.text) >= COMPACT_THRESHOLD) {
+          targetIdx = idx
+          break
+        }
+      }
+    }
+    if (targetIdx >= 0 && mergeInto(kept[targetIdx], m)) {
+      reindexKept(targetIdx)
+      continue
+    }
+    pushKept(m)
   }
   const before = store.memories.length
   store.memories = kept.sort((a, b) => b.updatedAt - a.updatedAt)
@@ -3995,13 +4168,16 @@ export function buildContextBlock(
   const query = opts.query?.trim().slice(0, 4000)
   if (query) {
     const lexicon = opts.lexicon ?? BASE_LEXICON
+    const prep = prepareQuery(query, lexicon)
     const candidateIds =
-      rest.length > 300 ? searchCandidateIds(rest, query, lexicon, opts.index) : null
+      rest.length > 300
+        ? searchCandidateIds(rest, query, lexicon, opts.index, prep)
+        : null
     const anchorCache = new Map<string, AnchorStatus>()
     const scored = rest
       .filter((m) => !candidateIds || candidateIds.has(m.id))
       .map((m) => {
-        const b = scoreBreakdown(m, query, lexicon)
+        const b = scoreBreakdown(m, query, lexicon, prep)
         const st = cachedAnchorStatus(m, anchorCache)
         b.total *= anchorFactor(st) * salienceFactor(m)
         return { m, b }
