@@ -648,7 +648,7 @@ export default Plugin.define({
       add({
         name: "handoff",
         description:
-          "Leave a concise handoff for the next chat or model: a state memory summarizing where work stands, what changed, and the next step. Call it at the end of a work session, before switching chats/models, or when the context is getting long. Stored like any other memory (same shared store for every model), tagged handoff, and replaces the previous handoff for the same scope. Write the summary yourself in the text; this costs no extra model call. Prefer the structured working-state fields (goal/status/decisions/done/pending/blockers/rejected/next/openQuestions) when handing off project state: they render to a compact block that fresh chats resume from, and update it whenever decisions, blockers or tasks change.",
+          "Leave a concise handoff for the next chat or model: a state memory summarizing where work stands, what changed, and the next step. Call it at the end of a work session, before switching chats/models, or when the context is getting long. Stored like any other memory (same shared store for every model), tagged handoff, and replaces the previous handoff for the same scope. Write the summary yourself in the text; this costs no extra model call. Prefer the structured working-state fields (goal/status/decisions/done/pending/blockers/rejected/next/openQuestions/interaction) when handing off project state: they render to a compact block that fresh chats resume from, and update it whenever decisions, blockers or tasks change.",
         input: {
           type: "object",
           properties: {
@@ -659,6 +659,11 @@ export default Plugin.define({
             },
             goal: { type: "string", description: "Working-state goal (optional)." },
             status: { type: "string", description: "Working-state current status (optional)." },
+            interaction: {
+              type: "string",
+              description:
+                "Working-state interaction style for the next chat/model (language, tone, length, humor), e.g. 'Informal Persian, concise and warm; keep technical terms in English' (optional).",
+            },
             decisions: {
               type: "array",
               items: { type: "string" },
@@ -706,6 +711,10 @@ export default Plugin.define({
             goal: typeof input.goal === "string" ? input.goal : undefined,
             status:
               typeof input.status === "string" ? input.status : undefined,
+            interaction:
+              typeof input.interaction === "string"
+                ? input.interaction
+                : undefined,
             decisions: strList(input.decisions),
             done: strList(input.done),
             pending: strList(input.pending),
@@ -723,6 +732,7 @@ export default Plugin.define({
             text,
             workingState.goal ?? "",
             workingState.status ?? "",
+            workingState.interaction ?? "",
             ...(workingState.decisions ?? []),
             ...(workingState.done ?? []),
             ...(workingState.pending ?? []),

@@ -81,6 +81,10 @@ Every memory may carry `epistemic`: `asserted` (default), `intention`,
   search/injection ranking, why-reporting.
 - [x] **Consolidation report:** `consolidateMemories` sweep + per-system
   counts + stale-episodic listing, via `memory_consolidate` tool.
+- [x] **Natural continuity:** interaction style field in working state
+  (rendered early, refreshable via reflection `update_state`) + injection
+  guidance to treat memory as shared history and resume naturally without
+  announcing retrieval or citing ids.
 - [x] **Phase 5 — Identity/procedural conventions:** documented tag
   conventions (`procedure` tag on lessons, identity = pinned global
   preference/fact cluster) + doctor reporting (report-only).

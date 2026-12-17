@@ -243,7 +243,11 @@ For every user-facing change:
   total 3000) in priority order (goal/status/next first) — no schema
   change, old versions read it as a normal memory. Injection guarantees
   its line alongside the handoff on fresh/weak-query chats only; strong
-  queries make it compete on relevance like everything else.
+  queries make it compete on relevance like everything else. The optional
+  `interaction` field carries the next chat's style (language/tone/length)
+  and renders right after status; header/footer guidance frames memory as
+  shared history to continue from naturally — ids stay visible in injected
+  lines for tooling, but the model is told not to cite them unless asked.
 - Do not merge notes into plain memories, and never stitch note revisions.
 - A new hidden/expired state must be excluded in **all** of: search, context,
   merge candidates, compaction and conflict checks.

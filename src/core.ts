@@ -105,6 +105,8 @@ export type Note = { file: string; title: string; text: string }
 export type WorkingStateInput = {
   goal?: string
   status?: string
+  /** Interaction style for the next chat/model (language, tone, length). */
+  interaction?: string
   decisions?: string[]
   done?: string[]
   pending?: string[]
@@ -2259,6 +2261,8 @@ export function renderWorkingState(
   if (goal) sections.push(["Goal", [goal]])
   const status = scalar(input.status)
   if (status) sections.push(["Status", [status]])
+  const interaction = scalar(input.interaction)
+  if (interaction) sections.push(["Interaction", [interaction]])
   const pushList = (label: string, xs?: string[]) => {
     const items = list(xs)
     if (items.length > 0) sections.push([label, items])
@@ -2275,7 +2279,10 @@ export function renderWorkingState(
     "Working state — decided items are established; open questions are unresolved.",
   ]
   for (const [label, items] of sections) {
-    if (items.length === 1 && (label === "Goal" || label === "Status")) {
+    if (
+      items.length === 1 &&
+      (label === "Goal" || label === "Status" || label === "Interaction")
+    ) {
       lines.push(`${label}: ${items[0]}`)
     } else {
       lines.push(`${label}:`)
@@ -2742,6 +2749,7 @@ export type ReflectionAction = {
   // update_state payload (flat working-state fields)
   goal?: string
   status?: string
+  interaction?: string
   decisions?: string[]
   done?: string[]
   pending?: string[]
@@ -2794,6 +2802,8 @@ export function parseReflection(raw: string): ReflectionAction[] {
         fields.goal = o.goal.trim()
       if (typeof o.status === "string" && o.status.trim())
         fields.status = o.status.trim()
+      if (typeof o.interaction === "string" && o.interaction.trim())
+        fields.interaction = o.interaction.trim()
       for (const k of [
         "decisions",
         "done",
@@ -2825,6 +2835,7 @@ export function parseReflection(raw: string): ReflectionAction[] {
       JSON.stringify([
         a.goal,
         a.status,
+        a.interaction,
         a.decisions,
         a.done,
         a.pending,
@@ -2873,7 +2884,7 @@ export function reflectionPrompt(context: string): string {
     "- merge: sourceId and targetId are the same fact in different words; targetId keeps the fuller text.",
     "- supersede: memoryId is replaced by targetId (targetId is the newer, correct fact).",
     "- drop: an active memory that is obsolete or clearly wrong.",
-    "- update_state: propose a refreshed working state (goal/status/decisions/done/pending/blockers/rejected/next/openQuestions) replacing the current working-state memory. Never merge, drop, or supersede a working-state memory directly; update it with this action instead.",
+    "- update_state: propose a refreshed working state (goal/status/interaction/decisions/done/pending/blockers/rejected/next/openQuestions) replacing the current working-state memory. Never merge, drop, or supersede a working-state memory directly; update it with this action instead.",
     "- Prefer few, high-confidence actions. When unsure, omit the action.",
     "- Never propose dropping facts the user explicitly stated as preferences or decisions unless they clearly contradict a newer listed fact.",
     'Return ONLY a JSON array (max 20), e.g. [{"action":"promote","candidateId":"mem_x","reason":"one line"}]. Fields per action: promote/reject need candidateId; merge needs sourceId+targetId; supersede needs memoryId+targetId; drop needs memoryId; update_state needs at least one working-state field (goal/status/decisions/done/pending/blockers/rejected/next/openQuestions) and optionally memoryId of the working state it replaces. reason: one short line.',
@@ -2947,6 +2958,7 @@ export function applyReflection(
             workingState: {
               goal: p.goal,
               status: p.status,
+              interaction: p.interaction,
               decisions: p.decisions,
               done: p.done,
               pending: p.pending,
@@ -3746,9 +3758,9 @@ export function doctorText(
 // ---------- context injection ----------
 
 export const MEMORY_BLOCK_HEADER =
-  "Durable memory about the user, their environment and lessons learned, carried over from past sessions. Use it when relevant; do not recite it unnecessarily. In a working-state entry, decided items are established facts; open questions are unresolved — do not present them as decided."
+  "Durable memory about the user, their environment and lessons learned, carried over from past sessions. Use it when relevant; do not recite it unnecessarily. In a working-state entry, decided items are established facts; open questions are unresolved — do not present them as decided. Treat memory as shared history you already know, not as a database to cite: continue naturally from it, and do not mention searching, records or ids unless the user asks how you know something."
 export const MEMORY_BLOCK_FOOTER =
-  "When you learn a durable fact, preference, decision or lesson, save it with memory_save at that moment: scope=project for project-specific facts, global for general ones; kind=state for temporary work in progress (it expires; inferred when omitted), lesson/decision when appropriate. If unsure whether it is already known, search first. If the user corrects you or newer information replaces an older memory, supersede the old id(s) instead of saving a competing duplicate. Before answering questions about the user, project history or past decisions, use memory_search when the injected list may be truncated. Periodically run memory_doctor and clean up stale or conflicting entries. Keep a structured working state current with memory_handoff (goal, status, decisions with reasons, pending, blockers, rejected approaches, next steps) whenever those change, so a fresh chat resumes from it. At the end of a work session or before switching chats/models, leave a one-paragraph memory_handoff. When memories conflict, trust the most recent one."
+  "When you learn a durable fact, preference, decision or lesson, save it with memory_save at that moment: scope=project for project-specific facts, global for general ones; kind=state for temporary work in progress (it expires; inferred when omitted), lesson/decision when appropriate. If unsure whether it is already known, search first. If the user corrects you or newer information replaces an older memory, supersede the old id(s) instead of saving a competing duplicate. Before answering questions about the user, project history or past decisions, use memory_search when the injected list may be truncated. Periodically run memory_doctor and clean up stale or conflicting entries. Keep a structured working state current with memory_handoff (goal, status, decisions with reasons, pending, blockers, rejected approaches, next steps, interaction style) whenever those change, so a fresh chat resumes from it naturally instead of re-deriving where things stand. Continue naturally from memory as shared history with the user: do not announce that you searched or recalled records, and do not cite ids unless asked. At the end of a work session or before switching chats/models, leave a one-paragraph memory_handoff. When memories conflict, trust the most recent one."
 // Compact guidance for small context budgets / weaker models: the full
 // footer is guidance for strong models; under a tight budget the memory
 // lines themselves matter more than the full instructions.
