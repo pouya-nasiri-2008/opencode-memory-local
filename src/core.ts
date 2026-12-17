@@ -2249,10 +2249,12 @@ export function renderWorkingState(
   input: WorkingStateInput,
 ): string | undefined {
   const scalar = (v?: string) =>
-    typeof v === "string" && v.trim() ? v.trim().slice(0, 300) : undefined
+    typeof v === "string" && v.trim()
+      ? v.replace(/\s+/g, " ").trim().slice(0, 300)
+      : undefined
   const list = (xs?: string[]) =>
     (Array.isArray(xs) ? xs : [])
-      .map((x) => String(x).trim())
+      .map((x) => String(x).replace(/\s+/g, " ").trim())
       .filter((x) => x.length > 0)
       .slice(0, 6)
       .map((s) => (s.length > 120 ? s.slice(0, 120) : s))
@@ -2291,6 +2293,91 @@ export function renderWorkingState(
   }
   const joined = lines.join("\n")
   return joined.length > 3000 ? joined.slice(0, 3000) : joined
+}
+
+type WorkingStateSections = {
+  goal?: string
+  status?: string
+  interaction?: string
+  next: string[]
+  pending: string[]
+  blockers: string[]
+  decided: string[]
+  done: string[]
+  rejected: string[]
+  openQuestions: string[]
+}
+
+function parseWorkingStateText(text: string): WorkingStateSections {
+  const out: WorkingStateSections = {
+    next: [],
+    pending: [],
+    blockers: [],
+    decided: [],
+    done: [],
+    rejected: [],
+    openQuestions: [],
+  }
+  const listKeys: Record<string, keyof typeof out> = {
+    Next: "next",
+    Pending: "pending",
+    Blockers: "blockers",
+    Decided: "decided",
+    Done: "done",
+    Rejected: "rejected",
+    "Open questions": "openQuestions",
+  }
+  let current: string | null = null
+  for (const rawLine of text.split("\n")) {
+    const line = rawLine.trim()
+    if (!line || line.startsWith("Working state —")) continue
+    const scalar = line.match(/^(Goal|Status|Interaction):\s*(.*)$/)
+    if (scalar) {
+      current = scalar[1].toLowerCase()
+      ;(out as any)[current] = scalar[2].trim()
+      continue
+    }
+    const header = line.match(
+      /^(Next|Pending|Blockers|Decided|Done|Rejected|Open questions):$/,
+    )
+    if (header) {
+      current = listKeys[header[1]]
+      continue
+    }
+    if (line.startsWith("- ") && current && current in listKeysKeys(listKeys)) {
+      ;(out as any)[current].push(line.slice(2).trim())
+    }
+  }
+  return out
+}
+
+function listKeysKeys(m: Record<string, keyof WorkingStateSections>): string[] {
+  return Object.values(m) as string[]
+}
+
+/**
+ * Compact narrative continuity brief synthesized deterministically from a
+ * working-state memory's structured sections (no model call): goal, now,
+ * next, blockers, settled decisions and still-open questions in priority
+ * order, capped at 700 chars. Records become context instead of a list.
+ */
+export function synthesizeContinuityBrief(
+  m: Memory,
+): string | undefined {
+  if (!m.tags.includes("working-state")) return undefined
+  const s = parseWorkingStateText(m.text)
+  const lines = ["Continuity brief:"]
+  if (s.goal) lines.push(`Goal: ${s.goal}`)
+  if (s.status) lines.push(`Now: ${s.status}`)
+  const joinItems = (xs: string[], max = 3) => xs.slice(0, max).join("; ")
+  if (s.next.length) lines.push(`Next: ${joinItems(s.next)}`)
+  if (s.blockers.length) lines.push(`Blocked: ${joinItems(s.blockers, 2)}`)
+  if (s.decided.length) lines.push(`Settled: ${joinItems(s.decided, 3)}`)
+  if (s.openQuestions.length)
+    lines.push(`Still open: ${joinItems(s.openQuestions, 3)}`)
+  if (lines.length === 1) return undefined
+  const joined = lines.join("\n") + "\n"
+  return joined.length > 700 ? joined.slice(0, 700) : joined
 }
 
 export function saveHandoff(
@@ -3879,6 +3966,7 @@ export function buildContextBlock(
   }
   let ordered: Memory[]
   const guaranteedIds = new Set<string>()
+  let briefEligible = false
   const query = opts.query?.trim().slice(0, 4000)
   if (query) {
     const lexicon = opts.lexicon ?? BASE_LEXICON
@@ -3933,12 +4021,20 @@ export function buildContextBlock(
       if (latestWorkingState) guaranteedIds.add(latestWorkingState.id)
       if (latestHandoff) guaranteedIds.add(latestHandoff.id)
     }
+    // Continuity brief forces no frame on unrelated strong queries: it
+    // appears on fresh/weak-prospective turns or when the working state
+    // itself is an eligible relevant hit.
+    briefEligible =
+      prospective ||
+      (latestWorkingState !== undefined &&
+        relevant.some((m) => m.id === latestWorkingState.id))
     ordered = weakQuery
       ? [...pinned, ...withContinuityEarly(tail)]
       : [...pinned, ...tail]
   } else {
     if (latestWorkingState) guaranteedIds.add(latestWorkingState.id)
     if (latestHandoff) guaranteedIds.add(latestHandoff.id)
+    briefEligible = latestWorkingState !== undefined
     ordered = [...pinned, ...withContinuityEarly(rest.sort(byRecentProjectFirst))]
   }
 
@@ -3969,6 +4065,18 @@ export function buildContextBlock(
       ),
     )
     candidates = ordered.map((m) => ({ m, line: contextLine(m, cap) }))
+  }
+  if (briefEligible && latestWorkingState) {
+    const brief = synthesizeContinuityBrief(latestWorkingState)
+    if (brief) {
+      guaranteedIds.add(latestWorkingState.id)
+      const entry = { m: latestWorkingState, line: brief }
+      const idx = candidates.findIndex(
+        (c) => c.m.id === latestWorkingState.id,
+      )
+      if (idx >= 0) candidates.splice(idx, 0, entry)
+      else candidates.unshift(entry)
+    }
   }
   const total = candidates.reduce((n, c) => n + c.line.length, 0)
   // When everything does not fit, keep room for a compact index of the rest so

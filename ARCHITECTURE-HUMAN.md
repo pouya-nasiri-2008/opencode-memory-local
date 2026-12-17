@@ -85,6 +85,11 @@ Every memory may carry `epistemic`: `asserted` (default), `intention`,
   (rendered early, refreshable via reflection `update_state`) + injection
   guidance to treat memory as shared history and resume naturally without
   announcing retrieval or citing ids.
+- [x] **Continuity brief:** deterministic narrative synthesis of the
+  working state (goal/now/next/blocked/settled/still-open, capped 700
+  chars, no model call) leading the injected block on fresh, weak
+  prospective, or working-state-relevant turns; unrelated strong queries
+  never force it.
 - [x] **Phase 5 — Identity/procedural conventions:** documented tag
   conventions (`procedure` tag on lessons, identity = pinned global
   preference/fact cluster) + doctor reporting (report-only).

@@ -8,6 +8,12 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Continuity brief synthesis: when a working state exists, fresh and
+  weak/prospective turns now lead the injected context with a compact
+  deterministic narrative brief (goal, now, next, blocked, settled, still
+  open — synthesized from the structured sections, no model call) instead
+  of only the raw record line; unrelated strong queries do not force it.
+  The full record remains in the block below it for audit/tooling.
 - Natural continuity in injection: working state gained an `interaction`
   style field (language/tone/length/humor for the next chat), carried by
   `memory_handoff` and reflection `update_state`; the injection header now
@@ -18,8 +24,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   reports lessons missing the `procedure` tag and identity clusters larger
   than 8 pinned global records — report-only nudges toward the documented
   procedural/identity conventions, no automatic changes.
-- Human-memory architecture foundation (experimental branch, not yet on
-  `main`): epistemic typing (`asserted`/`intention`/`hypothesis`/`uncertain`)
+- Human-memory architecture foundation (phase 4a): epistemic typing
+  (`asserted`/`intention`/`hypothesis`/`uncertain`)
   carried from extraction through staging into injection — hypotheses never
   corroboration-promote and never take injection relevance slots, intentions
   surface only for prospective queries — plus a computed salience factor in
@@ -27,7 +33,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   procedural/identity as derived views over the same store), and a
   deterministic `memory_consolidate` pass (candidate sweep + per-system
   report + stale-episodic listing). See `ARCHITECTURE-HUMAN.md`.
-- 151 tests in total.
+- 152 tests in total.
 
 ## [1.14.0] - 2026-12-15
 
