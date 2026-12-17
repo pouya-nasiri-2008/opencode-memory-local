@@ -1,6 +1,6 @@
 # Handoff
 
-Last updated: 2026-12-15 · Latest release: **v1.14.0** · Branch: `main`
+Last updated: 2026-12-17 · Latest release: **v1.14.0** · Branch: `main`
 
 This is the first document a new maintainer (human or AI agent) should read.
 It records the project state, the decisions that must not be reopened, and how
@@ -17,7 +17,7 @@ calls, telemetry or embeddings in the core behaviour.
 - Repo: https://github.com/pouya-nasiri-2008/opencode-memory-local (public, MIT)
 - Install: `opencode plugin add github:pouya-nasiri-2008/opencode-memory-local`
 - Tests: `bun test` · Typecheck: `bun run typecheck`
-- Current scale: 156 tests in 4 files, all green; CI green; latest release
+- Current scale: 157 tests in 4 files, all green; CI green; latest release
   published as a GitHub release.
 
 ## Settled decisions — do not reopen

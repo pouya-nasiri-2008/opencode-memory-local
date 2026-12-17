@@ -3400,6 +3400,42 @@ describe("maintenance", () => {
     expect(result.after).toBe(1)
   })
 
+  test("compact merges near-duplicates but keeps merely related texts", () => {
+    const l = layout()
+    const base = {
+      tags: [] as string[],
+      pinned: false,
+      scope: "global" as const,
+      kind: "fact" as const,
+      createdAt: 1,
+      updatedAt: 1,
+    }
+    const nightly =
+      "The nightly backup server copies the project database to the external drive every single night"
+    const evening =
+      "The evening backup server copies the project database to the external drive every single night"
+    const unrelated =
+      "The server room door is painted green and the lock was replaced yesterday"
+    // Sanity anchors for the token-index gate in compactStore:
+    // similarity(nightly, evening) ~= 0.91 (>= 0.85 merges),
+    // similarity(nightly, unrelated) ~= 0.21 (must stay separate).
+    expect(similarity(nightly, evening)).toBeGreaterThanOrEqual(0.85)
+    expect(similarity(nightly, unrelated)).toBeLessThan(0.5)
+    writeStore(l, {
+      version: 2,
+      memories: [
+        { ...base, id: "mem_1", text: nightly, updatedAt: 3 },
+        { ...base, id: "mem_2", text: unrelated, updatedAt: 2 },
+        { ...base, id: "mem_3", text: evening, updatedAt: 1 },
+      ],
+    })
+    const result = compactStore(l, readStore(l))
+    expect(result.before).toBe(3)
+    expect(result.after).toBe(2)
+    const texts = readStore(l).memories.map((m) => m.text)
+    expect(texts).toContain(unrelated)
+  })
+
   test("doctor reports problems and a clean store", () => {
     const l = layout()
     const clean = doctorText(l, readStore(l))
