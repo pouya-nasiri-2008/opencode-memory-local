@@ -3784,6 +3784,8 @@ function contextLine(m: Memory, maxText?: number): string {
   const badge = m.kind === "lesson" ? "⚙ " : m.kind === "decision" ? "✔ " : ""
   const pin = m.pinned ? "📌 " : ""
   const proj = m.scope === "project" ? " [project]" : ""
+  const ep = epistemicOf(m)
+  const epMark = ep !== "asserted" ? ` [${ep}]` : ""
   const tags = m.tags.length ? ` [${m.tags.join(", ")}]` : ""
   // Keep injected lines single-line. Long memories can be shortened for the
   // context; the full text stays available through memory_get.
@@ -3791,7 +3793,7 @@ function contextLine(m: Memory, maxText?: number): string {
   if (maxText !== undefined && maxText > 0 && text.length > maxText) {
     text = text.slice(0, maxText).trimEnd() + "…"
   }
-  return `- [${m.id}] ${badge}${pin}${text}${proj}${tags}\n`
+  return `- [${m.id}] ${badge}${pin}${text}${epMark}${proj}${tags}\n`
 }
 
 export function buildContextBlock(

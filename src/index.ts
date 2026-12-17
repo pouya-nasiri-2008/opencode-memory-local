@@ -841,7 +841,18 @@ export default Plugin.define({
           const id = String(input.id ?? "").trim()
           if (id) {
             const exp = explainMemory(store, id, query, opts)
-            if (!exp) return { content: `No memory with id ${id}.` }
+            if (!exp) {
+              const cand = listCandidates(layout).find((m) => m.id === id)
+              if (cand) {
+                const quote = cand.prov?.evidence?.quote
+                  ?.replace(/\s+/g, " ")
+                  .trim()
+                return {
+                  content: `${id} is a staged candidate, not yet an active memory (origin: ${cand.prov?.origin ?? "extracted"}, epistemic: ${cand.epistemic ?? "asserted"}). It is not searched or injected until promoted — use memory_review to inspect or confirm it.${quote ? ` Evidence: "${quote}"` : ""}`,
+                }
+              }
+              return { content: `No memory with id ${id}.` }
+            }
             return { content: formatMemoryExplanation(exp) }
           }
           const limit = clamp(input.limit, 1, 50, 10)
