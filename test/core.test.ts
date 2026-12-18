@@ -11,6 +11,7 @@ import {
   buildLexicon,
   buildSearchIndex,
   classifySystem,
+  closeStoreConnections,
   compactStore,
   confirmCandidate,
   createLayout,
@@ -77,6 +78,7 @@ function layout(): Layout {
 }
 
 afterEach(() => {
+  closeStoreConnections()
   for (const dir of tempDirs.splice(0))
     fs.rmSync(dir, { recursive: true, force: true })
 })

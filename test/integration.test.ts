@@ -4,6 +4,7 @@ import os from "node:os"
 import path from "node:path"
 import {
   buildContextBlock,
+  closeStoreConnections,
   createLayout,
   doctorText,
   ensureLayout,
@@ -26,6 +27,7 @@ function layout(): Layout {
 }
 
 afterEach(() => {
+  closeStoreConnections()
   for (const dir of tempDirs.splice(0))
     fs.rmSync(dir, { recursive: true, force: true })
 })

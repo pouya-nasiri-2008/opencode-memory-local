@@ -450,30 +450,73 @@ INSERT INTO meta (key, value) VALUES ('schema', '1')
   ON CONFLICT(key) DO NOTHING;
 `
 
-function openDbForWrite(layout: Layout): SqlDb {
-  const open = () => {
-    const db = openDb(layout)
-    try {
-      db.exec("PRAGMA journal_mode=DELETE")
-      db.exec("PRAGMA synchronous=FULL")
-      db.exec("PRAGMA busy_timeout=5000")
-      db.exec(SQLITE_SCHEMA)
-      return db
-    } catch (e) {
-      try {
-        db.close()
-      } catch {}
-      throw e
-    }
-  }
+// In-process connection cache: the plugin server is long-lived, and
+// reopening per operation is measurably slow on emulated ARM CI runners.
+// One cached writable connection per db file; its `close()` is a no-op for
+// callers (real close via eviction / closeStoreConnections). Read paths
+// reuse the cached connection when present, else open readonly uncached.
+const dbCache = new Map<string, { db: SqlDb; closeReal: () => void }>()
+
+function evictDbCache(layout: Layout): void {
+  const key = path.resolve(layout.dbFile)
+  const hit = dbCache.get(key)
+  if (!hit) return
+  dbCache.delete(key)
   try {
-    return open()
+    hit.closeReal()
+  } catch {}
+}
+
+/** Close every cached SQLite connection. Production never needs this
+ *  (process exit suffices); tests call it before removing temp dirs. */
+export function closeStoreConnections(): void {
+  for (const hit of dbCache.values())
+    try {
+      hit.closeReal()
+    } catch {}
+  dbCache.clear()
+}
+
+function getDb(layout: Layout, readonly = false): SqlDb {
+  const hit = dbCache.get(path.resolve(layout.dbFile))
+  if (hit) return hit.db
+  if (readonly) return openDb(layout, true)
+  const real = openDb(layout)
+  try {
+    real.exec("PRAGMA journal_mode=DELETE")
+    real.exec("PRAGMA synchronous=FULL")
+    real.exec("PRAGMA busy_timeout=5000")
+    real.exec(SQLITE_SCHEMA)
+  } catch (e) {
+    try {
+      real.close()
+    } catch {}
+    throw e
+  }
+  const wrapped: SqlDb = {
+    exec: real.exec,
+    run: real.run,
+    all: real.all,
+    get: real.get,
+    close: () => {},
+  }
+  dbCache.set(path.resolve(layout.dbFile), {
+    db: wrapped,
+    closeReal: () => real.close(),
+  })
+  return wrapped
+}
+
+function openDbForWrite(layout: Layout): SqlDb {
+  try {
+    return getDb(layout)
   } catch {
     // Corrupt primary (not a database / unreadable): move it aside exactly
     // once, then create a fresh store. The recovered content is whatever
     // writeStore was asked to persist (callers read-recover first).
+    evictDbCache(layout)
     moveCorruptDbAside(layout)
-    return open()
+    return getDb(layout)
   }
 }
 
@@ -483,6 +526,7 @@ function corruptDbTarget(layout: Layout): string {
 }
 
 function moveCorruptDbAside(layout: Layout): void {
+  evictDbCache(layout)
   try {
     if (!fs.existsSync(layout.dbFile)) return
     const target = corruptDbTarget(layout)
@@ -510,7 +554,7 @@ function sqliteTableExists(db: SqlDb, name: string): boolean {
  *  create) — callers then fall back to the legacy JSON store. Throws on a
  *  corrupt/unreadable DB so recovery paths can take over. */
 function readStoreFromDb(layout: Layout): Store | undefined {
-  const db = openDb(layout, true)
+  const db = getDb(layout, true)
   try {
     db.exec("PRAGMA busy_timeout=5000")
     if (!sqliteTableExists(db, "memories")) return undefined
@@ -630,6 +674,9 @@ function markLegacyMigrated(file: string): void {
 function syncStoreToDb(layout: Layout, store: Store): void {
   const db = openDbForWrite(layout)
   try {
+    try {
+      db.exec("ROLLBACK")
+    } catch {}
     db.exec("BEGIN")
     try {
       const existing = new Map(
@@ -2965,7 +3012,7 @@ const emptyCandidates = (): CandidatesData => ({
 /** Candidates from SQLite, or undefined when the DB holds no candidates
  *  table yet. Throws on a corrupt DB (callers report corrupt staging). */
 function readCandidatesFromDb(layout: Layout): CandidatesData | undefined {
-  const db = openDb(layout, true)
+  const db = getDb(layout, true)
   try {
     db.exec("PRAGMA busy_timeout=5000")
     if (!sqliteTableExists(db, "candidates")) return undefined
@@ -3002,6 +3049,9 @@ function readCandidatesFromDb(layout: Layout): CandidatesData | undefined {
 function syncCandidatesToDb(layout: Layout, data: CandidatesData): void {
   const db = openDbForWrite(layout)
   try {
+    try {
+      db.exec("ROLLBACK")
+    } catch {}
     db.exec("BEGIN")
     try {
       db.exec("DELETE FROM candidates")
