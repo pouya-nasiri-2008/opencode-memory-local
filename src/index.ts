@@ -591,6 +591,11 @@ export default Plugin.define({
               description:
                 "Optional ids of associated memories. When this memory matches a future search or message, the linked memories surface with it (association).",
             },
+            confirmFresh: {
+              type: "boolean",
+              description:
+                "Set true only when the user explicitly confirms this fact is still current; it stamps lastConfirmedAt separately from read/access recency.",
+            },
             anchorPath: {
               type: "string",
               description:
@@ -651,6 +656,7 @@ export default Plugin.define({
             ttlDays: stateTtlDays,
             lexicon,
             anchor,
+            confirmFresh: input.confirmFresh === true,
           })
           return {
             content:

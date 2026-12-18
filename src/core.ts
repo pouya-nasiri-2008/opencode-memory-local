@@ -66,6 +66,13 @@ export type Memory = {
   links?: string[]
   /** Last explicit read (memory_get); drives rehearsal-based recency. */
   lastAccessedAt?: number
+  /** Last content edit, distinct from rehearsal reads. Optional for legacy
+   *  records and falls back to updatedAt. */
+  lastEditedAt?: number
+  /** Last explicit confirmation that the fact is still current (save with
+   *  supersedes or memory_review confirmation). Optional for legacy records
+   *  and falls back to updatedAt. */
+  lastConfirmedAt?: number
   /** How many times the memory was explicitly read via memory_get. */
   accessCount?: number
   /** "Not useful" marks from memory_feedback; demotes ranking by a floored
@@ -144,6 +151,8 @@ export type SaveMeta = {
   anchor?: MemoryAnchor
   /** Epistemic status to stamp; defaults to asserted (legacy behavior). */
   epistemic?: import("./human.ts").EpistemicType
+  /** Mark this save as an explicit confirmation of freshness. */
+  confirmFresh?: boolean
 }
 
 export type SyncResult = {
@@ -344,6 +353,16 @@ function coerceMemory(raw: any): Memory | undefined {
       typeof raw.lastAccessedAt === "number" &&
       Number.isFinite(raw.lastAccessedAt)
         ? raw.lastAccessedAt
+        : undefined,
+    lastEditedAt:
+      typeof raw.lastEditedAt === "number" &&
+      Number.isFinite(raw.lastEditedAt)
+        ? raw.lastEditedAt
+        : undefined,
+    lastConfirmedAt:
+      typeof raw.lastConfirmedAt === "number" &&
+      Number.isFinite(raw.lastConfirmedAt)
+        ? raw.lastConfirmedAt
         : undefined,
     accessCount:
       typeof raw.accessCount === "number" && Number.isFinite(raw.accessCount)
@@ -1984,6 +2003,25 @@ export function lastTouchedAt(m: Memory): number {
   return Math.max(m.updatedAt, m.lastAccessedAt ?? 0)
 }
 
+/** Semantic freshness helpers. Legacy records have no explicit markers,
+ *  so they conservatively fall back to updatedAt; reading via memory_get
+ *  never makes lastEditedAt/lastConfirmedAt newer. */
+export function lastEditedAt(m: Memory): number {
+  return m.lastEditedAt ?? m.updatedAt
+}
+export function lastConfirmedAt(m: Memory): number {
+  return m.lastConfirmedAt ?? m.updatedAt
+}
+export type FreshnessStatus = "confirmed" | "edited" | "legacy"
+export function freshnessStatus(m: Memory): FreshnessStatus {
+  if (m.lastConfirmedAt !== undefined) return "confirmed"
+  if (m.lastEditedAt !== undefined) return "edited"
+  return "legacy"
+}
+export function freshnessAgeDays(m: Memory, now = Date.now()): number {
+  return Math.max(0, (now - Math.max(lastEditedAt(m), lastConfirmedAt(m))) / DAY_MS)
+}
+
 function noteSnippet(m: Memory): string {
   const first =
     m.text
@@ -2570,6 +2608,16 @@ export function mergeInto(
   if (accessedAt > 0) base.lastAccessedAt = accessedAt
   base.pinned = base.pinned || incoming.pinned
   base.updatedAt = Math.max(base.updatedAt, incoming.updatedAt)
+  const editedAt = Math.max(
+    lastEditedAt(base),
+    lastEditedAt(incoming),
+  )
+  base.lastEditedAt = editedAt
+  const confirmedAt = Math.max(
+    base.lastConfirmedAt ?? 0,
+    incoming.lastConfirmedAt ?? 0,
+  )
+  if (confirmedAt > 0) base.lastConfirmedAt = confirmedAt
   return true
 }
 
@@ -2641,6 +2689,11 @@ export function saveMemory(
     epistemic: meta.epistemic,
     createdAt: now,
     updatedAt: now,
+    lastEditedAt: now,
+    lastConfirmedAt:
+      meta.confirmFresh || (meta.supersedes && meta.supersedes.length > 0)
+        ? now
+        : undefined,
   }
 
   const samePlace = (m: Memory) =>
@@ -2707,6 +2760,9 @@ export function saveMemory(
       normText.includes("در حال حاضر"))
 
   if (best && best.sim >= MERGE_THRESHOLD && mergeInto(best.m, candidate)) {
+    best.m.lastEditedAt = Math.max(lastEditedAt(best.m), now)
+    if (meta.confirmFresh || (meta.supersedes && meta.supersedes.length > 0))
+      best.m.lastConfirmedAt = now
     if (kind !== "fact") best.m.kind = kind
     // A merged state memory keeps a TTL; a merged durable memory never expires.
     if (best.m.kind === "state") {
@@ -3347,6 +3403,8 @@ export function stageExtractedFacts(
       if (distinct >= 2 && epistemicOf(cand) !== "hypothesis") {
         cand.prov = { ...prov, promoted: "corroboration" }
         cand.updatedAt = now
+        cand.lastEditedAt = now
+        cand.lastConfirmedAt = now
         // Corroborated across different projects: the fact is about the
         // user, not either project — widen to global on promotion.
         if (
@@ -3380,6 +3438,7 @@ export function stageExtractedFacts(
       epistemic: fact.epistemic ?? "asserted",
       createdAt: now,
       updatedAt: now,
+      lastEditedAt: now,
     })
     created++
     acted++
@@ -3404,7 +3463,10 @@ export function confirmCandidate(
     ...(cand.prov ?? { origin: "extracted" as const }),
     promoted: "user",
   }
-  cand.updatedAt = Date.now()
+  const now = Date.now()
+  cand.updatedAt = now
+  cand.lastEditedAt = cand.lastEditedAt ?? now
+  cand.lastConfirmedAt = now
   data.items.splice(idx, 1)
   writeCandidates(layout, data)
   const target = store.memories.find(
@@ -3420,6 +3482,8 @@ export function confirmCandidate(
       ...(target.prov ?? { origin: "user" as const }),
       promoted: "user",
     }
+    target.lastConfirmedAt = cand.lastConfirmedAt ?? Date.now()
+    target.lastEditedAt = Math.max(lastEditedAt(target), target.lastConfirmedAt)
     writeStore(layout, store)
     return target
   }
