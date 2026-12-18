@@ -6,6 +6,18 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Continuity benchmark: fixed 15-scenario synthetic multi-session suite
+  (`test/continuity.test.ts`, `bun run benchmark:continuity`) measuring
+  state recovery, interaction fidelity, commitment accuracy, epistemic
+  fidelity, and irrelevance resistance across English, Persian, Sorani,
+  Kurmanji and mixed-language prompts. Includes fresh/resume, weak and
+  strong prospective queries, project isolation, open vs settled items,
+  rejected approaches, blockers, done/next separation and section-aware
+  truncation; no private data, network, embeddings or model calls.
+  `benchmark:all` runs retrieval and continuity suites together.
+
 ### Changed
 
 - Compatibility pass (owner request): CI now tests Bun latest + 1.3.0
@@ -83,7 +95,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   procedural/identity as derived views over the same store), and a
   deterministic `memory_consolidate` pass (candidate sweep + per-system
   report + stale-episodic listing). See `ARCHITECTURE-HUMAN.md`.
-- 160 tests in total.
+- 161 tests in total.
 
 ## [1.14.0] - 2026-12-15
 
