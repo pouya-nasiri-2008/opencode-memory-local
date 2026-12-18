@@ -6,6 +6,17 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Storage backend is now SQLite (`memories.sqlite` via `bun:sqlite`,
+  `node:sqlite` fallback): memories and staged candidates persist as JSON
+  rows, diff-synced in a transaction per write instead of rewriting a
+  whole JSON file on every save. Existing installs migrate lazily on the
+  first write (the original JSON files are kept as `*.migrated` next to
+  the store); runtimes without SQLite keep the legacy JSON backend.
+  Daily backups, `memory_export` and import format are unchanged plain
+  JSON. Owner decision 2026-12-18.
+
 ### Added
 
 - Performance pass (measured on a synthetic 1000-memory store): per-query
@@ -63,7 +74,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   procedural/identity as derived views over the same store), and a
   deterministic `memory_consolidate` pass (candidate sweep + per-system
   report + stale-episodic listing). See `ARCHITECTURE-HUMAN.md`.
-- 157 tests in total.
+- 159 tests in total.
 
 ## [1.14.0] - 2026-12-15
 

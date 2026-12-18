@@ -1,5 +1,6 @@
 import crypto from "node:crypto"
 import fs from "node:fs"
+import { createRequire } from "node:module"
 import os from "node:os"
 import path from "node:path"
 import {
@@ -88,8 +89,15 @@ export type Store = { version: number; memories: Memory[] }
 
 export type Layout = {
   dataDir: string
+  /** Legacy JSON store path. Read only for pre-SQLite installs; migrated
+   *  to `dbFile` on the first SQLite write (renamed `*.migrated`). */
   storeFile: string
+  /** Legacy JSON candidates path; migrated like `storeFile`. */
   candidatesFile: string
+  /** SQLite store (memories + candidates). Primary backend when the
+   *  runtime offers `bun:sqlite`/`node:sqlite`; JSON files above are the
+   *  fallback backend otherwise. */
+  dbFile: string
   notesDir: string
   backupDir: string
   maxBackups: number
@@ -212,6 +220,7 @@ export function createLayout(
     dataDir,
     storeFile: path.join(dataDir, "memories.json"),
     candidatesFile: path.join(dataDir, "candidates.json"),
+    dbFile: path.join(dataDir, "memories.sqlite"),
     notesDir,
     backupDir: path.join(dataDir, "backups"),
     maxBackups,
@@ -362,7 +371,320 @@ function parseStore(raw: string): Store | undefined {
   }
 }
 
+// ---------- SQLite store backend ----------
+//
+// Primary persistence since the SQLite migration: one `memories.sqlite`
+// file holds memories and candidates in tables of JSON rows (array order
+// preserved via `ord`), written transactionally with a diff sync — only
+// changed rows are upserted/deleted per write, unlike the old whole-file
+// JSON rewrite per save. `bun:sqlite` is preferred (the OpenCode plugin
+// host and CI both run Bun); `node:sqlite` is the fallback; runtimes with
+// neither keep the legacy JSON backend below, unchanged. Daily backups and
+// `memory_export` remain human-readable JSON snapshots either way.
+
+type SqliteKind = "bun" | "node"
+let sqliteCtor: any
+let sqliteKind: SqliteKind | undefined
+let sqliteProbed = false
+
+function probeSqlite(): boolean {
+  if (sqliteProbed) return sqliteCtor != null
+  sqliteProbed = true
+  const req = createRequire(import.meta.url)
+  try {
+    sqliteCtor = req("bun:sqlite").Database
+    sqliteKind = "bun"
+    return true
+  } catch {}
+  try {
+    sqliteCtor = req("node:sqlite").DatabaseSync
+    sqliteKind = "node"
+    return true
+  } catch {}
+  return false
+}
+
+type SqlDb = {
+  exec: (sql: string) => void
+  run: (sql: string, params?: unknown[]) => void
+  all: <T = any>(sql: string, params?: unknown[]) => T[]
+  get: <T = any>(sql: string, params?: unknown[]) => T | undefined
+  close: () => void
+}
+
+function openDb(layout: Layout, readonly = false): SqlDb {
+  const raw =
+    sqliteKind === "bun"
+      ? new sqliteCtor(layout.dbFile, readonly ? { readonly: true } : { create: true })
+      : new sqliteCtor(layout.dbFile, readonly ? { readOnly: true } : {})
+  // Prepared statements are finalized explicitly: under Bun an unfinalized
+  // statement keeps the database file locked on Windows until GC, which
+  // breaks file copies/backups and temp-dir cleanup in tests.
+  const withStmt = <T,>(sql: string, fn: (stmt: any) => T): T => {
+    const stmt = raw.prepare(sql)
+    try {
+      return fn(stmt)
+    } finally {
+      try {
+        stmt.finalize?.()
+      } catch {}
+    }
+  }
+  return {
+    exec: (sql) => raw.exec(sql),
+    run: (sql, params = []) => {
+      withStmt(sql, (stmt) => stmt.run(...params))
+    },
+    all: (sql, params = []) => withStmt(sql, (stmt) => stmt.all(...params)),
+    get: (sql, params = []) => withStmt(sql, (stmt) => stmt.get(...params)),
+    close: () => raw.close(),
+  }
+}
+
+const SQLITE_SCHEMA = `
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS memories (id TEXT PRIMARY KEY, ord INTEGER NOT NULL, data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS candidates (id TEXT PRIMARY KEY, ord INTEGER NOT NULL, data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS rejected (ord INTEGER PRIMARY KEY, text TEXT NOT NULL, at INTEGER NOT NULL);
+INSERT INTO meta (key, value) VALUES ('schema', '1')
+  ON CONFLICT(key) DO NOTHING;
+`
+
+function openDbForWrite(layout: Layout): SqlDb {
+  const open = () => {
+    const db = openDb(layout)
+    try {
+      db.exec("PRAGMA journal_mode=DELETE")
+      db.exec("PRAGMA synchronous=FULL")
+      db.exec("PRAGMA busy_timeout=5000")
+      db.exec(SQLITE_SCHEMA)
+      return db
+    } catch (e) {
+      try {
+        db.close()
+      } catch {}
+      throw e
+    }
+  }
+  try {
+    return open()
+  } catch {
+    // Corrupt primary (not a database / unreadable): move it aside exactly
+    // once, then create a fresh store. The recovered content is whatever
+    // writeStore was asked to persist (callers read-recover first).
+    moveCorruptDbAside(layout)
+    return open()
+  }
+}
+
+function corruptDbTarget(layout: Layout): string {
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-")
+  return path.join(layout.dataDir, `memories.corrupt-${stamp}-${process.pid}.sqlite`)
+}
+
+function moveCorruptDbAside(layout: Layout): void {
+  try {
+    if (!fs.existsSync(layout.dbFile)) return
+    const target = corruptDbTarget(layout)
+    fs.renameSync(layout.dbFile, target)
+    for (const suffix of ["-journal", "-wal", "-shm"])
+      try {
+        fs.rmSync(`${layout.dbFile}${suffix}`, { force: true })
+      } catch {}
+  } catch {
+    // Best-effort: the subsequent open will surface any real error.
+  }
+}
+
+function sqliteTableExists(db: SqlDb, name: string): boolean {
+  return Boolean(
+    db.get<{ name: string }>(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+      [name],
+    ),
+  )
+}
+
+/** All memories from the SQLite store, or undefined when the DB file
+ *  exists but holds no memories table yet (e.g. an interrupted first
+ *  create) — callers then fall back to the legacy JSON store. Throws on a
+ *  corrupt/unreadable DB so recovery paths can take over. */
+function readStoreFromDb(layout: Layout): Store | undefined {
+  const db = openDb(layout, true)
+  try {
+    db.exec("PRAGMA busy_timeout=5000")
+    if (!sqliteTableExists(db, "memories")) return undefined
+    const rows = db.all<{ data: string }>(
+      "SELECT data FROM memories ORDER BY ord ASC, id ASC",
+    )
+    const memories = rows
+      .map((r) => {
+        try {
+          return coerceMemory(JSON.parse(r.data))
+        } catch {
+          return undefined
+        }
+      })
+      .filter((m: Memory | undefined): m is Memory => Boolean(m))
+    return { version: 2, memories }
+  } finally {
+    db.close()
+  }
+}
+
+function recoverStoreFromBackupsOrLegacy(layout: Layout): Store | undefined {
+  try {
+    const files = fs
+      .readdirSync(layout.backupDir)
+      .filter((f) => /^memories-\d{4}-\d{2}-\d{2}\.json$/.test(f))
+      .sort()
+      .reverse()
+    for (const file of files) {
+      try {
+        const parsed = parseStore(
+          fs.readFileSync(path.join(layout.backupDir, file), "utf8"),
+        )
+        if (parsed) return parsed
+      } catch {}
+    }
+  } catch {}
+  try {
+    if (fs.existsSync(layout.storeFile))
+      return parseStore(fs.readFileSync(layout.storeFile, "utf8"))
+  } catch {}
+  return undefined
+}
+
+/** Daily JSON snapshot of the currently persisted store (pre-write state),
+ *  same slot/pruning semantics as the old file-copy backups. */
+function backupStoreSnapshot(layout: Layout): void {
+  if (layout.maxBackups <= 0) return
+  try {
+    let current: Store | undefined
+    if (probeSqlite() && fs.existsSync(layout.dbFile)) {
+      try {
+        current = readStoreFromDb(layout)
+      } catch {
+        current = undefined
+      }
+      // A DB with no memories table yet: snapshot the legacy JSON instead.
+      if (!current && fs.existsSync(layout.storeFile))
+        current = parseStore(fs.readFileSync(layout.storeFile, "utf8"))
+    } else if (fs.existsSync(layout.storeFile)) {
+      current = parseStore(fs.readFileSync(layout.storeFile, "utf8"))
+    }
+    if (!current) return
+    fs.mkdirSync(layout.backupDir, { recursive: true })
+    const day = new Date().toISOString().slice(0, 10)
+    const target = path.join(layout.backupDir, `memories-${day}.json`)
+    if (!fs.existsSync(target))
+      fs.writeFileSync(target, JSON.stringify(current, null, 2), "utf8")
+    const files = fs
+      .readdirSync(layout.backupDir)
+      .filter((f) => /^memories-\d{4}-\d{2}-\d{2}\.json$/.test(f))
+      .sort()
+    for (const old of files.slice(
+      0,
+      Math.max(0, files.length - layout.maxBackups),
+    ))
+      fs.unlinkSync(path.join(layout.backupDir, old))
+  } catch {
+    // Backups are best-effort and must never block a save.
+  }
+}
+
+/** Quarantine an unreadable primary before a write replaces it. SQLite
+ *  mode moves the corrupt DB aside; legacy mode copies the corrupt JSON
+ *  next to the store (reads stay non-mutating either way). */
+function quarantineCorruptForWrite(layout: Layout): void {
+  if (probeSqlite() && fs.existsSync(layout.dbFile)) {
+    try {
+      readStoreFromDb(layout)
+      return // healthy
+    } catch {
+      moveCorruptDbAside(layout)
+      return
+    }
+  }
+  quarantineCorruptStore(layout)
+}
+
+function markLegacyMigrated(file: string): void {
+  try {
+    if (!fs.existsSync(file)) return
+    const target = `${file}.migrated`
+    try {
+      fs.rmSync(target, { force: true })
+    } catch {}
+    fs.renameSync(file, target)
+  } catch {
+    // Best-effort: the DB is primary once written; a leftover legacy file
+    // is ignored by reads whenever the DB exists.
+  }
+}
+
+/** Transactional diff-sync of the in-memory store into SQLite: rows are
+ *  upserted only when their serialized form or position changed, rows
+ *  absent from `store` are deleted. Duplicate ids (pathological
+ *  hand-edited stores only) collapse to one row, last write wins. */
+function syncStoreToDb(layout: Layout, store: Store): void {
+  const db = openDbForWrite(layout)
+  try {
+    db.exec("BEGIN")
+    try {
+      const existing = new Map(
+        db
+          .all<{ id: string; ord: number; data: string }>(
+            "SELECT id, ord, data FROM memories",
+          )
+          .map((r) => [r.id, r] as const),
+      )
+      const wanted = new Set(store.memories.map((m) => m.id))
+      for (const id of existing.keys())
+        if (!wanted.has(id)) db.run("DELETE FROM memories WHERE id = ?", [id])
+      store.memories.forEach((m, ord) => {
+        const data = JSON.stringify(m)
+        const prev = existing.get(m.id)
+        if (!prev || prev.data !== data || prev.ord !== ord)
+          db.run(
+            "INSERT INTO memories (id, ord, data) VALUES (?, ?, ?) " +
+              "ON CONFLICT(id) DO UPDATE SET ord = excluded.ord, data = excluded.data",
+            [m.id, ord, data],
+          )
+      })
+      db.exec("COMMIT")
+    } catch (e) {
+      try {
+        db.exec("ROLLBACK")
+      } catch {}
+      throw e
+    }
+  } finally {
+    db.close()
+  }
+}
+
 export function readStore(layout: Layout): Store {
+  if (probeSqlite()) {
+    let dbExists = false
+    try {
+      dbExists = fs.existsSync(layout.dbFile)
+    } catch {}
+    if (dbExists) {
+      try {
+        const fromDb = readStoreFromDb(layout)
+        if (fromDb) return fromDb
+        // DB file without our tables (interrupted first create): legacy.
+      } catch {
+        // Corrupt primary: recover newest daily backup, then legacy JSON.
+        return recoverStoreFromBackupsOrLegacy(layout) ?? { version: 2, memories: [] }
+      }
+    }
+  }
+  return readStoreLegacy(layout)
+}
+
+function readStoreLegacy(layout: Layout): Store {
   let exists = false
   try {
     exists = fs.existsSync(layout.storeFile)
@@ -553,7 +875,7 @@ export function withStoreLock<T>(
   }
 }
 
-export function writeStore(layout: Layout, store: Store): void {
+function writeStoreJson(layout: Layout, store: Store): void {
   withStoreLock(layout, () => {
     fs.mkdirSync(layout.dataDir, { recursive: true })
     quarantineCorruptStore(layout)
@@ -568,6 +890,23 @@ export function writeStore(layout: Layout, store: Store): void {
     }
     // rename is atomic on the same filesystem: readers see old or new, never half.
     fs.renameSync(tmp, layout.storeFile)
+  })
+}
+
+export function writeStore(layout: Layout, store: Store): void {
+  if (!probeSqlite()) {
+    writeStoreJson(layout, store)
+    return
+  }
+  withStoreLock(layout, () => {
+    fs.mkdirSync(layout.dataDir, { recursive: true })
+    quarantineCorruptForWrite(layout)
+    backupStoreSnapshot(layout)
+    syncStoreToDb(layout, store)
+    // First successful SQLite write completes a pre-SQLite install's
+    // migration: the JSON original stays next to the store as
+    // `memories.json.migrated` (audit/manual recovery), no longer read.
+    markLegacyMigrated(layout.storeFile)
   })
 }
 
@@ -2623,10 +2962,97 @@ const emptyCandidates = (): CandidatesData => ({
   rejected: [],
 })
 
+/** Candidates from SQLite, or undefined when the DB holds no candidates
+ *  table yet. Throws on a corrupt DB (callers report corrupt staging). */
+function readCandidatesFromDb(layout: Layout): CandidatesData | undefined {
+  const db = openDb(layout, true)
+  try {
+    db.exec("PRAGMA busy_timeout=5000")
+    if (!sqliteTableExists(db, "candidates")) return undefined
+    const items = db
+      .all<{ data: string }>("SELECT data FROM candidates ORDER BY ord ASC, id ASC")
+      .map((r) => {
+        try {
+          return coerceMemory(JSON.parse(r.data))
+        } catch {
+          return undefined
+        }
+      })
+      .filter((m: Memory | undefined): m is Memory => Boolean(m))
+    const rejected = sqliteTableExists(db, "rejected")
+      ? db
+          .all<{ text: string; at: number }>(
+            "SELECT text, at FROM rejected ORDER BY ord ASC",
+          )
+          .filter(
+            (r) =>
+              typeof r.text === "string" &&
+              typeof r.at === "number" &&
+              Number.isFinite(r.at),
+          )
+          .map((r) => ({ text: r.text, at: r.at }))
+          .slice(-REJECTED_CAP)
+      : []
+    return { v: 1, items, rejected }
+  } finally {
+    db.close()
+  }
+}
+
+function syncCandidatesToDb(layout: Layout, data: CandidatesData): void {
+  const db = openDbForWrite(layout)
+  try {
+    db.exec("BEGIN")
+    try {
+      db.exec("DELETE FROM candidates")
+      data.items.forEach((m, ord) => {
+        db.run("INSERT INTO candidates (id, ord, data) VALUES (?, ?, ?)", [
+          m.id,
+          ord,
+          JSON.stringify(m),
+        ])
+      })
+      db.exec("DELETE FROM rejected")
+      data.rejected.slice(-REJECTED_CAP).forEach((r, ord) => {
+        db.run("INSERT INTO rejected (ord, text, at) VALUES (?, ?, ?)", [
+          ord,
+          r.text,
+          r.at,
+        ])
+      })
+      db.exec("COMMIT")
+    } catch (e) {
+      try {
+        db.exec("ROLLBACK")
+      } catch {}
+      throw e
+    }
+  } finally {
+    db.close()
+  }
+}
+
 export function readCandidatesDetailed(layout: Layout): {
   data: CandidatesData
   corrupt: boolean
 } {
+  // SQLite is primary once the DB file exists; the legacy candidates.json
+  // is read only for pre-migration installs (no DB yet) — preserving the
+  // corrupt-staging signal doctor relies on.
+  if (probeSqlite()) {
+    let dbExists = false
+    try {
+      dbExists = fs.existsSync(layout.dbFile)
+    } catch {}
+    if (dbExists) {
+      try {
+        const fromDb = readCandidatesFromDb(layout)
+        if (fromDb) return { data: fromDb, corrupt: false }
+      } catch {
+        return { data: emptyCandidates(), corrupt: true }
+      }
+    }
+  }
   let raw: string
   try {
     raw = fs.readFileSync(layout.candidatesFile, "utf8")
@@ -2660,6 +3086,19 @@ export function readCandidates(layout: Layout): CandidatesData {
 }
 
 export function writeCandidates(layout: Layout, data: CandidatesData): void {
+  if (probeSqlite()) {
+    withStoreLock(layout, () => {
+      fs.mkdirSync(layout.dataDir, { recursive: true })
+      const clean: CandidatesData = {
+        v: 1,
+        items: data.items,
+        rejected: data.rejected.slice(-REJECTED_CAP),
+      }
+      syncCandidatesToDb(layout, clean)
+      markLegacyMigrated(layout.candidatesFile)
+    })
+    return
+  }
   withStoreLock(layout, () => {
     fs.mkdirSync(layout.dataDir, { recursive: true })
     const clean: CandidatesData = {

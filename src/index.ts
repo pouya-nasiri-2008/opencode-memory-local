@@ -261,7 +261,12 @@ export default Plugin.define({
     let cachedIndex: { key: string; index: SearchIndex } | undefined
     const getSearchIndex = (store: Store): SearchIndex | undefined => {
       try {
-        const st = fs.statSync(layout.storeFile)
+        // SQLite is the primary store file; fall back to the legacy JSON
+        // path for pre-migration installs / JSON-fallback runtimes.
+        const file = fs.existsSync(layout.dbFile)
+          ? layout.dbFile
+          : layout.storeFile
+        const st = fs.statSync(file)
         const key = `${st.mtimeMs}:${st.size}:${store.memories.length}`
         if (!cachedIndex || cachedIndex.key !== key)
           cachedIndex = { key, index: buildSearchIndex(store.memories, lexicon) }

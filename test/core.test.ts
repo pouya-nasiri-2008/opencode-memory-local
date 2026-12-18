@@ -216,7 +216,7 @@ describe("storage", () => {
     })
     // Second write snapshots the first one into backups/.
     writeStore(l, { version: 2, memories: [] })
-    fs.writeFileSync(l.storeFile, "{ not json", "utf8")
+    fs.writeFileSync(l.dbFile, "{ not json", "utf8")
     expect(readStore(l).memories[0]?.text).toBe("survivor")
   })
 
@@ -224,7 +224,7 @@ describe("storage", () => {
     const l = layout()
     saveMemory(l, readStore(l), "First fact survives", [], false)
     saveMemory(l, readStore(l), "Second fact", [], false)
-    fs.writeFileSync(l.storeFile, "garbage{{{", "utf8")
+    fs.writeFileSync(l.dbFile, "garbage{{{", "utf8")
 
     const recovered = readStore(l)
     expect(recovered.memories.length).toBeGreaterThanOrEqual(1)
@@ -256,6 +256,112 @@ describe("storage", () => {
       .readdirSync(l.dataDir)
       .filter((f) => f.startsWith("memories.corrupt-"))
     expect(corrupt).toHaveLength(0)
+  })
+
+  test("migrates a legacy JSON store into SQLite on first write", () => {
+    const l = layout()
+    // Pre-SQLite install shape: only memories.json on disk.
+    fs.mkdirSync(l.dataDir, { recursive: true })
+    fs.writeFileSync(
+      l.storeFile,
+      JSON.stringify({
+        version: 2,
+        memories: [
+          {
+            id: "mem_legacy1",
+            text: "Legacy fact one",
+            tags: ["legacy"],
+            pinned: true,
+            scope: "global",
+            kind: "fact",
+            createdAt: 1,
+            updatedAt: 2,
+          },
+          {
+            id: "mem_legacy2",
+            text: "Legacy fact two",
+            tags: [],
+            pinned: false,
+            scope: "global",
+            kind: "preference",
+            createdAt: 3,
+            updatedAt: 4,
+          },
+        ],
+      }),
+      "utf8",
+    )
+    // Reads work from the legacy file before any migration write.
+    const before = readStore(l)
+    expect(before.memories.map((m) => m.id)).toEqual([
+      "mem_legacy1",
+      "mem_legacy2",
+    ])
+    expect(fs.existsSync(l.dbFile)).toBe(false)
+
+    writeStore(l, before)
+    expect(fs.existsSync(l.dbFile)).toBe(true)
+    // The JSON original is kept aside for audit/manual recovery.
+    expect(fs.existsSync(`${l.storeFile}.migrated`)).toBe(true)
+    const after = readStore(l)
+    expect(after.memories.map((m) => m.id)).toEqual([
+      "mem_legacy1",
+      "mem_legacy2",
+    ])
+    expect(after.memories[0].pinned).toBe(true)
+
+    // Incremental writes: an appended memory and a deletion both land.
+    const store = readStore(l)
+    store.memories.push({
+      id: "mem_new1",
+      text: "Post-migration fact",
+      tags: [],
+      pinned: false,
+      scope: "global",
+      kind: "fact",
+      createdAt: 5,
+      updatedAt: 5,
+    })
+    store.memories = store.memories.filter((m) => m.id !== "mem_legacy2")
+    writeStore(l, store)
+    expect(readStore(l).memories.map((m) => m.id)).toEqual([
+      "mem_legacy1",
+      "mem_new1",
+    ])
+  })
+
+  test("migrates legacy candidates.json into SQLite on write", () => {
+    const l = layout()
+    fs.mkdirSync(l.dataDir, { recursive: true })
+    fs.writeFileSync(
+      l.candidatesFile,
+      JSON.stringify({
+        v: 1,
+        items: [
+          {
+            id: "mem_cand1",
+            text: "Staged legacy candidate",
+            tags: [],
+            pinned: false,
+            scope: "global",
+            kind: "fact",
+            createdAt: 10,
+            updatedAt: 10,
+          },
+        ],
+        rejected: [{ text: "Rejected legacy fact", at: 11 }],
+      }),
+      "utf8",
+    )
+    const before = readCandidates(l)
+    expect(before.items.map((m) => m.id)).toEqual(["mem_cand1"])
+    expect(before.rejected).toEqual([{ text: "Rejected legacy fact", at: 11 }])
+
+    writeCandidates(l, before)
+    expect(fs.existsSync(`${l.candidatesFile}.migrated`)).toBe(true)
+    const after = readCandidates(l)
+    expect(after.items.map((m) => m.id)).toEqual(["mem_cand1"])
+    expect(after.rejected).toEqual([{ text: "Rejected legacy fact", at: 11 }])
   })
 })
 
