@@ -17,6 +17,7 @@ import {
   createLayout,
   doctorText,
   eligibleForInjection,
+  expandHome,
   explainMemory,
   feedbackMemory,
   explainSearch,
@@ -88,6 +89,21 @@ describe("text", () => {
     expect(normalize("مي‌خوام")).toBe(normalize("میخوام"))
     expect(normalize("كتاب")).toBe(normalize("کتاب"))
     expect(normalize("أحمد")).toBe(normalize("احمد"))
+  })
+
+  test("expandHome expands env vars in all spellings and leaves unknown ones", () => {
+    process.env.MEMORY_SMOKE_DIR = "/tmp/smoke"
+    try {
+      expect(expandHome("$MEMORY_SMOKE_DIR/sub")).toBe("/tmp/smoke/sub")
+      expect(expandHome("${MEMORY_SMOKE_DIR}/sub")).toBe("/tmp/smoke/sub")
+      expect(expandHome("%MEMORY_SMOKE_DIR%/sub")).toContain("/tmp/smoke")
+      expect(expandHome("$MEMORY_SMOKE_MISSING_VAR_XYZ/sub")).toBe(
+        "$MEMORY_SMOKE_MISSING_VAR_XYZ/sub",
+      )
+      expect(expandHome("~")).toBe(os.homedir())
+    } finally {
+      delete process.env.MEMORY_SMOKE_DIR
+    }
   })
 
   test("similarity catches paraphrases and rejects unrelated text", () => {

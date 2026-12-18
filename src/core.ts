@@ -197,12 +197,28 @@ export function defaultDataDir(): string {
   )
 }
 
+/**
+ * Expand a user-supplied path: `~`, `$VAR`/`${VAR}` and `%VAR%` from the
+ * environment (unknown variables are left untouched). Config values in
+ * the wild use all three spellings, especially `%APPDATA%`-style Windows
+ * paths copied into opencode.json.
+ */
 export function expandHome(input: string): string {
-  const p = input.trim()
-  if (p === "~") return os.homedir()
-  if (p.startsWith("~/") || p.startsWith("~\\"))
-    return path.join(os.homedir(), p.slice(2))
-  return p
+  const withEnv = input
+    .trim()
+    .replace(/%([A-Za-z_][A-Za-z0-9_]*)%/g, (m, name: string) =>
+      process.env[name] !== undefined ? process.env[name] : m,
+    )
+    .replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (m, name: string) =>
+      process.env[name] !== undefined ? process.env[name] : m,
+    )
+    .replace(/\$([A-Za-z_][A-Za-z0-9_]*)/g, (m, name: string) =>
+      process.env[name] !== undefined ? process.env[name] : m,
+    )
+  if (withEnv === "~") return os.homedir()
+  if (withEnv.startsWith("~/") || withEnv.startsWith("~\\"))
+    return path.join(os.homedir(), withEnv.slice(2))
+  return withEnv
 }
 
 export function createLayout(
