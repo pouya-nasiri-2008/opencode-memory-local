@@ -1,6 +1,6 @@
 # Handoff
 
-Last updated: 2026-12-17 · Latest release: **v1.14.0** · Branch: `main`
+Last updated: 2026-12-18 · Latest release: **v1.14.0** · Branch: `main`
 
 This is the first document a new maintainer (human or AI agent) should read.
 It records the project state, the decisions that must not be reopened, and how
@@ -17,7 +17,7 @@ calls, telemetry or embeddings in the core behaviour.
 - Repo: https://github.com/pouya-nasiri-2008/opencode-memory-local (public, MIT)
 - Install: `opencode plugin add github:pouya-nasiri-2008/opencode-memory-local`
 - Tests: `bun test` · Typecheck: `bun run typecheck`
-- Current scale: 157 tests in 4 files, all green; CI green; latest release
+- Current scale: 159 tests in 4 files, all green; CI green; latest release
   published as a GitHub release.
 
 ## Settled decisions — do not reopen
@@ -56,6 +56,15 @@ suggestions.
 7. **OpenCode V2** is the target. The package ships TypeScript source on
    purpose; do not add a build step.
 8. **Runtime dependency budget:** only `@opencode/plugin`, plus Node built-ins.
+9. **SQLite primary store (owner decision 2026-12-18, reversing the JSON
+   store):** `memories.sqlite` (`bun:sqlite`, `node:sqlite` fallback) holds
+   memories + candidates as JSON rows, diff-synced transactionally per
+   write. Runtimes with neither keep the legacy JSON backend unchanged.
+   Pre-SQLite installs migrate lazily on first write (JSON originals kept
+   as `*.migrated`); daily backups and exports stay human-readable JSON.
+   The in-memory `Store` model and every caller above the storage layer
+   are unchanged — do not leak SQL into `index.ts`. FTS5 is available in
+   the same file if search ever needs it; ranking stays in `core.ts`.
 
 ## Working with the owner
 
@@ -91,7 +100,9 @@ Data model (`Memory`): `id`, `text`, `tags`, `pinned`, `scope`
 
 Storage layout (defaults, all overridable):
 
-- `$XDG_DATA_HOME/opencode/memory/memories.json` (atomic writes + daily backups)
+- `$XDG_DATA_HOME/opencode/memory/memories.sqlite` (primary store; legacy
+  `memories.json`/`candidates.json` migrate on first write, kept as
+  `*.migrated`; daily JSON backups in `backups/`)
 - `$XDG_DATA_HOME/opencode/memory/notes/*.md` (indexed into memory)
 - `$XDG_DATA_HOME/opencode/memory/exports/` (JSON snapshots)
 - `lexicon.json` next to `memories.json` extends the vocabulary.

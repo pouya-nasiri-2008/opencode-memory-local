@@ -6,7 +6,7 @@
 
 ## Central idea
 
-The storage/retrieval substrate stays deterministic and local (JSON store,
+The storage/retrieval substrate stays deterministic and local (SQLite store,
 Markdown notes, lexical scoring). What becomes human-like is the **lifecycle**:
 how memories are trusted, consolidated, forgotten selectively, and made
 available as a continuity surface. Behavior is human-inspired; accountability
@@ -14,9 +14,11 @@ stays mechanical (provenance, evidence, undo).
 
 ## Layers
 
-1. **Storage core** — `memories.json` (active memories), notes (file-authoritative
-   Markdown), `candidates.json` (staging + tombstones). One store, no new files
-   for cognitive categories.
+1. **Storage core** — `memories.sqlite` (active memories + staging +
+   tombstones, transactional; legacy `memories.json`/`candidates.json`
+   fallback for runtimes without `bun:sqlite`/`node:sqlite`), notes
+   (file-authoritative Markdown). One store file, no per-category files —
+   cognitive systems below are derived views over the same rows.
 2. **Trust/lifecycle** — ingestion gate, candidate staging, corroboration,
    expiry sweeps, supersede chains, tombstones. Anything extracted is staged
    first; nothing unvetted is searchable or injectable.

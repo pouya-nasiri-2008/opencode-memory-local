@@ -44,6 +44,10 @@ afterEach(() => {
 const sha = (p: string) =>
   crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex")
 
+// Primary store file for a layout: SQLite once migrated, legacy JSON before.
+const primaryFile = (l: Layout) =>
+  fs.existsSync(l.dbFile) ? l.dbFile : l.storeFile
+
 describe("real-world scenario (seeded weeks of daily use)", () => {
   test("search, injection, merging, doctor, expiry, notes and portability hold together", () => {
     // ---------- seed a "live" store, then work only on a copy ----------
@@ -106,10 +110,13 @@ describe("real-world scenario (seeded weeks of daily use)", () => {
     ]
     for (const text of filler) seed(text, ["misc"])
 
-    const liveHashBefore = sha(live.storeFile)
+    const liveHashBefore = sha(primaryFile(live))
     const work = layout()
     ensureLayout(work)
-    fs.copyFileSync(live.storeFile, work.storeFile)
+    fs.copyFileSync(
+      primaryFile(live),
+      fs.existsSync(live.dbFile) ? work.dbFile : work.storeFile,
+    )
     const store = () => readStore(work)
     const ids = (q: string, n = 10) => searchMemories(store(), q, n).map((m) => m.id)
 
@@ -228,6 +235,6 @@ describe("real-world scenario (seeded weeks of daily use)", () => {
     expect(importMemories(readStore(dest), "not json").invalid).toBe(1)
 
     // ---------- the original "live" file was never touched ----------
-    expect(sha(live.storeFile)).toBe(liveHashBefore)
+    expect(sha(primaryFile(live))).toBe(liveHashBefore)
   })
 })

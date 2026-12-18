@@ -8,7 +8,7 @@ Plain files on your computer. No cloud. No telemetry. Model-free retrieval — n
 
 [![CI](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml/badge.svg)](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pouya-nasiri-2008/opencode-memory-local?color=success)](https://github.com/pouya-nasiri-2008/opencode-memory-local/releases)
-[![Tests](https://img.shields.io/badge/tests-157%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
+[![Tests](https://img.shields.io/badge/tests-159%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 [English](README.md) · [کوردیی سۆرانی](README.ckb.md) · [Kurdî](README.kmr.md) · [Հայերեն](README.hy.md) · [Ελληνικά](README.el.md)
@@ -35,7 +35,7 @@ AI:   Saved. ✔
 AI:   (already knows: Docker deploys, short answers)
 ```
 
-Everything is stored **on your machine** in two simple things: one JSON file and a folder of `.md` files.
+Everything is stored **on your machine** in two simple things: one SQLite file (`memories.sqlite`, transactional writes — your JSON exports and daily backups stay plain JSON) and a folder of `.md` files.
 
 > 💡 The plugin is the tool. Your memories are yours — they never leave your computer and are never uploaded to GitHub.
 
@@ -324,7 +324,7 @@ list of words that mean the same thing; at least two words are required.
 
 - **100% local.** Nothing is uploaded anywhere. No account, no cloud, no analytics.
 - **One narrow exception:** auto-extraction is on by default — when a session goes idle, your configured model gets your last message and pulls out durable facts (secret-guarded, deduped across restarts, at most one call per 30s). Set `"autoExtract": false` to turn it off. Search, ranking and injection never call a model.
-- **Safe writes.** Temp file + `fsync` + `rename`, plus daily backups and automatic recovery if the file is damaged.
+- **Safe writes.** SQLite transactions (full-sync + diff per write), plus daily JSON backups and automatic recovery if the file is damaged.
 - **Secret guard.** It refuses to save things that look like passwords, API keys, JWTs or `user:pass@host` links. This is a heuristic — still don't paste real secrets.
 - **Backups are plain JSON.** Delete them if you remove sensitive memories.
 
@@ -340,7 +340,7 @@ list of words that mean the same thing; at least two words are required.
 
 **How do I back up or move memories?** Copy the whole `memory/` folder, or run `/memory export ~/backups/memory.json` and import it on the other machine. Notes are plain Markdown files, so copy `notes/` too.
 
-**How do I start fresh?** Delete `memories.json` and `notes/`, then restart OpenCode.
+**How do I start fresh?** Delete `memories.sqlite` (and any legacy `memories.json`) plus `notes/`, then restart OpenCode.
 
 ## 🧑‍💻 Development
 
