@@ -255,6 +255,9 @@ function layoutRoot(): string {
 
 describe("continuity benchmark", () => {
   test("15 synthetic multi-session scenarios meet continuity floors", () => {
+    // SQLite open/close and emulated-ARM CI overhead can make 15 isolated
+    // layouts exceed Bun's default 5s on windows-11-arm.
+    // The suite remains deterministic; only the runner timeout is widened.
     const totals = {
       stateRecovery: 0,
       interactionFidelity: 0,
@@ -312,5 +315,5 @@ describe("continuity benchmark", () => {
 
     expect(SCENARIOS).toHaveLength(15)
     expect(totals.stateRecovery).toBe(15)
-  })
+  }, 15_000)
 })
