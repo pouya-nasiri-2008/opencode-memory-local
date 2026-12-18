@@ -56,6 +56,8 @@
   "scripts": {
     "test": "bun test",
     "benchmark": "bun test test/benchmark.test.ts",
+    "benchmark:continuity": "bun test test/continuity.test.ts",
+    "benchmark:all": "bun test test/benchmark.test.ts test/continuity.test.ts",
     "typecheck": "bun ./node_modules/typescript/bin/tsc --noEmit",
     "prepublishOnly": "bun test && bun run typecheck"
   }
