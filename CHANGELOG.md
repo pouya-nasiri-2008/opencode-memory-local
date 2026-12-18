@@ -8,6 +8,14 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Freshness markers: memories now distinguish `lastEditedAt` and
+  `lastConfirmedAt` from `lastAccessedAt`/rehearsal recency and `updatedAt`.
+  Legacy records fall back conservatively to `updatedAt`. `memory_save`
+  accepts `confirmFresh:true` only for explicit re-confirmation; supersede
+  saves also mark confirmation; candidate corroboration/explicit review
+  promote as confirmed. Reading via `memory_get`/touch never changes edit
+  or confirmation freshness.
+
 - Continuity benchmark: fixed 15-scenario synthetic multi-session suite
   (`test/continuity.test.ts`, `bun run benchmark:continuity`) measuring
   state recovery, interaction fidelity, commitment accuracy, epistemic

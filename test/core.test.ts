@@ -26,8 +26,12 @@ import {
   formatList,
   formatMemory,
   formatMemoryExplanation,
+  freshnessStatus,
   hashExtractText,
   isExpired,
+  lastConfirmedAt,
+  lastEditedAt,
+  lastTouchedAt,
   listCandidates,
   looksSecret,
   maintainMemories,
@@ -131,6 +135,49 @@ describe("storage", () => {
     expect(reloaded.memories[0].id).toBe(saved.id)
     expect(reloaded.memories[0].pinned).toBe(true)
     expect(reloaded.memories[0].kind).toBe("fact")
+  })
+
+  test("freshness markers distinguish edit and explicit confirmation from reads", () => {
+    const l = layout()
+    const old = Date.now() - 30 * 86_400_000
+    const first = saveMemory(l, readStore(l), "Server backup is nightly", ["ops"], false)
+    const store = readStore(l)
+    const mem = store.memories.find((m) => m.id === first.id)!
+    mem.updatedAt = old
+    mem.lastEditedAt = old
+    mem.lastConfirmedAt = old
+    writeStore(l, store)
+
+    const touched = touchMemory(l, readStore(l), first.id)!
+    expect(touched.lastEditedAt).toBe(old)
+    expect(touched.lastConfirmedAt).toBe(old)
+    expect(lastTouchedAt(touched)).toBeGreaterThan(old)
+
+    const saved = saveMemory(
+      l,
+      readStore(l),
+      "Server backup is nightly",
+      ["ops"],
+      false,
+      { confirmFresh: true },
+    )
+    const confirmed = readStore(l).memories.find((m) => m.id === saved.id)!
+    expect(lastConfirmedAt(confirmed)).toBeGreaterThan(old)
+    expect(freshnessStatus(confirmed)).toBe("confirmed")
+
+    const legacy: any = {
+      id: "mem_legacy",
+      text: "Legacy fact",
+      tags: [],
+      pinned: false,
+      scope: "global",
+      kind: "fact",
+      createdAt: old,
+      updatedAt: old,
+    }
+    expect(lastEditedAt(legacy)).toBe(old)
+    expect(lastConfirmedAt(legacy)).toBe(old)
+    expect(freshnessStatus(legacy)).toBe("legacy")
   })
 
   test("merges near-duplicates instead of duplicating", () => {
@@ -1371,6 +1418,8 @@ describe("associative links and access reinforcement", () => {
     expect(touched.accessCount).toBe(3)
     expect(touched.lastAccessedAt).toBeGreaterThan(old)
     expect(touched.updatedAt).toBe(old) // reading does not edit the fact
+    expect(touched.lastEditedAt ?? touched.updatedAt).toBe(old)
+    expect(touched.lastConfirmedAt).toBeUndefined()
     expect(readStore(l).memories[0].accessCount).toBe(3)
 
     const result = doctorText(l, readStore(l))
