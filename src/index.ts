@@ -1,7 +1,6 @@
 import { Plugin } from "@opencode/plugin"
 import crypto from "node:crypto"
 import fs from "node:fs"
-import os from "node:os"
 import path from "node:path"
 import {
   DEFAULT_MAX_CHARS,
@@ -24,6 +23,7 @@ import {
   explainMemory,
   explainSearch,
   feedbackMemory,
+  expandHome,
   extractionPrompt,
   exportToFile,
   formatExplanationList,
@@ -138,7 +138,8 @@ function clamp(value: unknown, min: number, max: number, fallback: number): numb
 
 function resolveDir(input: unknown, base: string): string | undefined {
   if (typeof input !== "string" || !input.trim()) return undefined
-  const expanded = input.trim().replace(/^~(?=$|[\\/])/, os.homedir())
+  // expandHome handles ~ plus $VAR/${VAR}/%VAR% spellings (see core).
+  const expanded = expandHome(input)
   return path.isAbsolute(expanded) ? expanded : path.resolve(base, expanded)
 }
 
@@ -155,13 +156,26 @@ function normalizeModel(raw: any): ModelRef | undefined {
   return undefined
 }
 
+// Message shapes vary across OpenCode versions and surfaces: model-request
+// hook messages carry {role, content:[parts]}, session.context returns
+// stored messages ({type:"user", text} unions, possibly wrapped). Accept
+// every shape seen in the wild instead of one exact schema.
 function messageText(message: any): string | undefined {
   if (typeof message?.text === "string") return message.text
-  const parts = message?.parts ?? message?.content
+  if (typeof message?.content === "string") return message.content
+  const info = message?.info
+  if (typeof info?.text === "string") return info.text
+  const parts = message?.parts ?? message?.content ?? info?.parts
   if (Array.isArray(parts)) {
-    const texts = parts
-      .filter((p: any) => p?.type === "text" && typeof p.text === "string")
-      .map((p: any) => p.text as string)
+    const texts: string[] = []
+    for (const p of parts) {
+      if (typeof p === "string") texts.push(p)
+      else if (p?.type === "text" && typeof p.text === "string") texts.push(p.text)
+      else if (p?.type === "text" && typeof p.content === "string")
+        texts.push(p.content)
+      else if (p?.type === undefined && typeof p?.text === "string")
+        texts.push(p.text)
+    }
     if (texts.length > 0) return texts.join("\n")
   }
   if (typeof message?.message?.text === "string") return message.message.text
@@ -169,7 +183,13 @@ function messageText(message: any): string | undefined {
 }
 
 function isUserMessage(message: any): boolean {
-  const role = message?.role ?? message?.type ?? message?.message?.role
+  const role =
+    message?.role ??
+    message?.type ??
+    message?.info?.role ??
+    message?.info?.type ??
+    message?.message?.role ??
+    message?.message?.type
   return role === "user"
 }
 
@@ -1391,7 +1411,12 @@ export default Plugin.define({
 
     // ---------- context injection ----------
 
-    const hookReg = await ctx.session.hook("context", (event: any) => {
+    // Injection hook is optional across OpenCode versions: if a host lacks
+    // session.hook, tools/commands still work and only auto-injection is
+    // skipped, instead of the whole plugin failing to load.
+    const hookReg =
+      typeof (ctx.session as any)?.hook === "function"
+        ? await ctx.session.hook("context", (event: any) => {
       try {
         const now = Date.now()
         if (now - lastNotesSync > NOTES_SYNC_INTERVAL_MS) {
@@ -1423,12 +1448,13 @@ export default Plugin.define({
       } catch {
         // Never break a model call because memory failed.
       }
-    })
+        })
+        : undefined
 
     // ---------- background extraction (autoExtract, on by default) ----------
 
     const abort = new AbortController()
-    if (autoExtract) {
+    if (autoExtract && typeof (ctx.event as any)?.subscribe === "function") {
       void (async () => {
         try {
           for await (const event of ctx.event.subscribe({

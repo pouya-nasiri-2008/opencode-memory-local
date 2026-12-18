@@ -8,7 +8,7 @@ Plain files on your computer. No cloud. No telemetry. Model-free retrieval — n
 
 [![CI](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml/badge.svg)](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pouya-nasiri-2008/opencode-memory-local?color=success)](https://github.com/pouya-nasiri-2008/opencode-memory-local/releases)
-[![Tests](https://img.shields.io/badge/tests-159%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
+[![Tests](https://img.shields.io/badge/tests-160%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 [English](README.md) · [کوردیی سۆرانی](README.ckb.md) · [Kurdî](README.kmr.md) · [Հայերեն](README.hy.md) · [Ελληνικά](README.el.md)
@@ -40,6 +40,11 @@ Everything is stored **on your machine** in two simple things: one SQLite file (
 > 💡 The plugin is the tool. Your memories are yours — they never leave your computer and are never uploaded to GitHub.
 
 ## 🚀 Install
+
+**Compatibility:** OpenCode V2 (server plugin API). Runs on the OpenCode
+host (Bun ≥ 1.3) on Windows/macOS/Linux including ARM64; the deterministic
+core also runs under Node ≥ 22.18 (SQLite via `node:sqlite` where
+available, legacy JSON store otherwise — see `scripts/node-smoke.mjs`).
 
 ### The easy way (GitHub)
 

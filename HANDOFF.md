@@ -17,7 +17,7 @@ calls, telemetry or embeddings in the core behaviour.
 - Repo: https://github.com/pouya-nasiri-2008/opencode-memory-local (public, MIT)
 - Install: `opencode plugin add github:pouya-nasiri-2008/opencode-memory-local`
 - Tests: `bun test` · Typecheck: `bun run typecheck`
-- Current scale: 159 tests in 4 files, all green; CI green; latest release
+- Current scale: 160 tests in 4 files, all green; CI green; latest release
   published as a GitHub release.
 
 ## Settled decisions — do not reopen
@@ -65,6 +65,16 @@ suggestions.
    The in-memory `Store` model and every caller above the storage layer
    are unchanged — do not leak SQL into `index.ts`. FTS5 is available in
    the same file if search ever needs it; ranking stays in `core.ts`.
+10. **Compatibility matrix (owner request 2026-12-18):** OpenCode V2 server
+   plugin API only (no V1 API resurrection). Supported: Bun ≥1.3 as the
+   plugin host (CI tests latest + 1.3.0 on 4 OSes) and Node ≥22.18 for the
+   deterministic core (`node:sqlite` where available, legacy JSON
+   otherwise — CI smoke via `scripts/node-smoke.mjs`). Optional host APIs
+   (`session.hook`, `event.subscribe`) are feature-detected: missing hooks
+   degrade to tools-only instead of failing plugin load. Message-shape
+   parsing accepts both model-request hook messages and stored
+   `session.context` messages. Package exposes `.` and `./server` exports
+   plus `main` for older loaders.
 
 ## Working with the owner
 
