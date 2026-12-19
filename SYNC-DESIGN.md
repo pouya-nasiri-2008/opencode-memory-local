@@ -1,9 +1,10 @@
 # Optional cloud sync — design
 
-Status: **P2a pure core implemented** (2026-12-19; `src/sync.ts`,
-`test/sync.test.ts`). Providers, commands, OAuth and network code are not
-implemented yet. Local storage stays the default and source of truth; cloud
-sync is an explicit opt-in layer.
+Status: **P2a core + P2b providers implemented** (2026-12-19; `src/sync.ts`,
+`src/sync-provider.ts`, `test/sync.test.ts`, `test/sync-provider.test.ts`).
+Commands, token/key file state and auto-sync hooks are not implemented yet
+(P2c). Local storage stays the default and source of truth; cloud sync is an
+explicit opt-in layer.
 
 Owner decision (2026-12-19): the standard cloud mode uses **only the user's
 Google account** — no plugin account, no separate recovery key. Data is
@@ -218,11 +219,16 @@ does not enable auto-extraction or vice versa.
    validation and the three-way merge/conflict logic; `test/sync.test.ts`
    covers roundtrip, wrong key, tamper, merge matrix and determinism. Kept for
    the optional private mode and reusable merge logic.
-2. **P2b — providers:** `SyncProvider` interface; plain snapshot
-   serialize/validate; local folder provider (Dropbox/OneDrive/Drive desktop
-   folder, no OAuth) and Google Drive `appDataFolder` provider using device
-   flow + Drive v3; mocked-fetch tests for OAuth polling, ETag/412 retry, 401
-   refresh, missing file and scope. Standard mode uses no key.
+2. **P2b — providers (done 2026-12-19):** `src/sync-provider.ts` has the
+   `SyncProvider` interface (`read`/`write` with etag/`ifMatch`),
+   `FolderSyncProvider` (content-hash etags, atomic rename) and
+   `GoogleDriveSyncProvider` (device-flow helpers, proactive + reactive token
+   refresh, appDataFolder list/metadata/media/create/upload, ETag pre-check
+   and server-412 mapping to `SyncConflictError`). Plain snapshot
+   serialize/validate lives in `src/sync.ts`. `test/sync-provider.test.ts`
+   covers folder roundtrip/conflicts and a fake Google for scope, polling,
+   slow_down, denied, timeout, 401-refresh retry, missing file and 412.
+   Standard mode uses no key.
 3. **P2c — standard commands/state:** `/memory cloud login|status|sync|push|pull|auto|logout|purge`,
    token/base/state/conflict files, config/env client credentials, doctor
    checks; no key or setup step.

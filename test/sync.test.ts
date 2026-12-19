@@ -3,13 +3,18 @@ import crypto from "node:crypto"
 import {
   SyncCryptoError,
   SyncKeyError,
+  SyncSnapshotError,
+  SYNC_PLAIN_FILE_NAME,
+  SYNC_PLAIN_FORMAT,
   decryptSyncSnapshot,
   encryptSyncSnapshot,
   formatRecoveryKey,
   generateRecoveryKey,
   keyIdOf,
   mergeSnapshots,
+  parsePlainSnapshot,
   parseRecoveryKey,
+  serializePlainSnapshot,
   type SyncEnvelope,
 } from "../src/sync.ts"
 import type { Memory, Store } from "../src/core.ts"
@@ -465,5 +470,67 @@ describe("three-way sync merge", () => {
       "m3",
       "m4",
     ])
+  })
+})
+
+describe("plain (standard, no-key) sync snapshots", () => {
+  test("serialize/parse round-trips the store with the format marker", () => {
+    const snapshot = store(
+      mem("m1", {
+        text: "plain snapshot survives a round trip",
+        tags: ["a", "b"],
+        kind: "decision",
+        pinned: true,
+      }),
+      mem("note_network", {
+        source: "notes/network.md",
+        text: "# Net\n- NAS",
+      }),
+    )
+    const raw = serializePlainSnapshot(snapshot)
+    const parsed = JSON.parse(raw)
+    expect(parsed.format).toBe(SYNC_PLAIN_FORMAT)
+    expect(parsed.version).toBe(2)
+    expect(Array.isArray(parsed.memories)).toBe(true)
+    expect(parsePlainSnapshot(raw)).toEqual(snapshot)
+    expect(SYNC_PLAIN_FILE_NAME).toBe("opencode-memory-sync.json")
+  })
+
+  test("rejects foreign formats, bad JSON and corrupt records", () => {
+    expect(() => parsePlainSnapshot("not json")).toThrow(SyncSnapshotError)
+    expect(() =>
+      parsePlainSnapshot(
+        JSON.stringify({ format: "something-else", version: 2, memories: [] }),
+      ),
+    ).toThrow(SyncSnapshotError)
+    expect(() =>
+      parsePlainSnapshot(
+        JSON.stringify({ format: SYNC_PLAIN_FORMAT, version: 1, memories: [] }),
+      ),
+    ).toThrow(SyncSnapshotError)
+    expect(() =>
+      parsePlainSnapshot(
+        JSON.stringify({
+          format: SYNC_PLAIN_FORMAT,
+          version: 2,
+          memories: [mem("dup"), mem("dup", { text: "second" })],
+        }),
+      ),
+    ).toThrow(SyncSnapshotError)
+    // An encrypted envelope is not a plain snapshot and must not parse as one.
+    const key = crypto.randomBytes(32)
+    expect(() =>
+      parsePlainSnapshot(encryptSyncSnapshot(store(mem("m1")), key)),
+    ).toThrow(SyncSnapshotError)
+  })
+
+  test("plain and encrypted forms carry identical validated records", () => {
+    const snapshot = store(
+      mem("m1", { text: "same record, two envelopes" }),
+    )
+    const key = crypto.randomBytes(32)
+    expect(parsePlainSnapshot(serializePlainSnapshot(snapshot))).toEqual(
+      decryptSyncSnapshot(encryptSyncSnapshot(snapshot, key), key),
+    )
   })
 })

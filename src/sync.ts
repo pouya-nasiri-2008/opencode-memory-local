@@ -248,10 +248,10 @@ export function decryptSyncSnapshot(raw: string, key: Buffer): Store {
       "Corrupt sync snapshot: could not decompress encrypted data.",
     )
   }
-  return validateSnapshot(snapshot)
+  return validateSyncSnapshot(snapshot)
 }
 
-function validateSnapshot(raw: any): Store {
+export function validateSyncSnapshot(raw: any): Store {
   if (
     !raw ||
     typeof raw !== "object" ||
@@ -287,6 +287,58 @@ function validateSnapshot(raw: any): Store {
     memories.push(mem)
   }
   return { version: 2, memories }
+}
+
+// ---------- standard (plain, no-key) snapshot ----------
+//
+// Standard cloud mode (owner decision 2026-12-19): the snapshot is plain JSON
+// protected by Google-account access, TLS and Drive encryption — explicitly
+// NOT end-to-end encrypted. The encrypted envelope above remains the optional
+// private mode. Both forms carry the same validated memory records.
+
+export const SYNC_PLAIN_FORMAT = "opencode-memory-sync"
+export const SYNC_PLAIN_FILE_NAME = "opencode-memory-sync.json"
+export const SYNC_ENCRYPTED_FILE_NAME = "opencode-memory-sync.enc"
+
+export class SyncSnapshotError extends SyncCryptoError {
+  constructor(message: string) {
+    super(message)
+    this.name = "SyncSnapshotError"
+  }
+}
+
+/** Serialize a store as the standard plain sync snapshot. */
+export function serializePlainSnapshot(store: Store): string {
+  return JSON.stringify({
+    format: SYNC_PLAIN_FORMAT,
+    version: 2,
+    memories: store.memories,
+  })
+}
+
+/** Parse and validate a standard plain sync snapshot. */
+export function parsePlainSnapshot(raw: string): Store {
+  let parsed: any
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    throw new SyncSnapshotError("Sync snapshot is not valid JSON.")
+  }
+  if (
+    !parsed ||
+    typeof parsed !== "object" ||
+    parsed.format !== SYNC_PLAIN_FORMAT ||
+    parsed.version !== 2 ||
+    !Array.isArray(parsed.memories)
+  )
+    throw new SyncSnapshotError("Unsupported sync snapshot format.")
+  try {
+    return validateSyncSnapshot({ version: 2, memories: parsed.memories })
+  } catch (err) {
+    if (err instanceof SyncCryptoError)
+      throw new SyncSnapshotError(err.message)
+    throw err
+  }
 }
 
 function cloneMemory(m: Memory): Memory {
