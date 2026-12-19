@@ -2107,6 +2107,22 @@ export function formatList(
   return list.map((m) => formatMemory(m, query, lexicon)).join("\n")
 }
 
+/** Friendly first-run text shown by `/memory` on a brand-new, empty store. */
+export function firstRunHint(notesDir: string): string {
+  return [
+    "No memories yet — this is a fresh start.",
+    "",
+    "To save your first memory, just tell the assistant in chat, for example:",
+    '  "Remember that I deploy with Docker and prefer short answers."',
+    "It will be remembered across future chats.",
+    "",
+    `You can also add Markdown notes by hand in ${notesDir} (one .md file per note), then run /memory sync.`,
+    "",
+    "Useful next steps: /memory stats · /memory doctor · /memory cloud status (optional multi-device sync; off by default).",
+    'Note: automatic extraction is on by default and may stage facts from your messages for review; set "autoExtract": false in the plugin options to save memories only when you ask.',
+  ].join("\n")
+}
+
 const MATCH_KIND_LABEL: Record<ScoreMatchKind, string> = {
   fuzzy: "typo/inflection",
   lexicon: "lexicon synonym",

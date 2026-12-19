@@ -8,7 +8,7 @@ Alîkarê te êdî tiştên girîng ji bîr nake: navê te, karê te, biryarên 
 
 [![CI](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml/badge.svg)](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pouya-nasiri-2008/opencode-memory-local?color=success)](https://github.com/pouya-nasiri-2008/opencode-memory-local/releases)
-[![Tests](https://img.shields.io/badge/tests-221%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
+[![Tests](https://img.shields.io/badge/tests-222%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 [English](README.md) · [کوردیی سۆرانی](README.ckb.md) · [Kurdî](README.kmr.md) · [Հայերեն](README.hy.md) · [Ελληνικά](README.el.md)
@@ -58,7 +58,7 @@ Pêvekê li mîhenga OpenCode zêde bike:
 ```jsonc title="~/.config/opencode/opencode.jsonc"
 {
   "$schema": "https://opencode.ai/config.json",
-  "plugins": ["opencode-memory-local"]
+  "plugins": ["github:pouya-nasiri-2008/opencode-memory-local#main"]
 }
 ```
 
@@ -68,7 +68,7 @@ Bi mîhengan (ev mînak `autoExtract`ê vedigire):
 {
   "plugins": [
     {
-      "package": "opencode-memory-local",
+      "package": "github:pouya-nasiri-2008/opencode-memory-local#main",
       "options": {
         "maxChars": 3000,
         "autoExtract": false
@@ -81,6 +81,14 @@ Bi mîhengan (ev mînak `autoExtract`ê vedigire):
 OpenCode pêvekan bi xwe nû dike. `/reload` her tiştî ji nû ve bar dike.
 
 **Pêwîstî:** tenê OpenCode **V2**, li ser Linux, macOS an Windows.
+
+### Rakirin (Uninstall)
+
+```sh
+opencode plugin remove github:pouya-nasiri-2008/opencode-memory-local#main
+```
+
+Paşê OpenCode ji nû ve veke. Bîranînên te di pela daneyê de dimînin heta tu bi xwe jê bibî.
 
 ## Zû dest pê bike
 

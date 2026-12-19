@@ -16,6 +16,14 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Public onboarding pass: `/memory` on an empty store now shows a friendly
+  first-run hint (how to save the first memory, where notes live, useful
+  next commands, the auto-extraction note) instead of a bare "No memories
+  found." README install snippets now use the working GitHub spec (the
+  previous bare npm name does not exist), plus uninstall instructions, a
+  Windows notes-folder note and an uninstall FAQ entry; applied to English,
+  Sorani, Kurmanji, Armenian and Greek READMEs.
+
 - Cloud sync complete (opt-in, off by default): `/memory cloud`
   `login|login wait|logout|status|sync|push|pull|auto on|off|purge` plus
   `private setup|join <key>|off` wired into the plugin (`src/index.ts` +

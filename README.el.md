@@ -8,7 +8,7 @@ SQLite και Markdown στον υπολογιστή σου. Χωρίς cloud sy
 
 [![CI](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml/badge.svg)](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pouya-nasiri-2008/opencode-memory-local?color=success)](https://github.com/pouya-nasiri-2008/opencode-memory-local/releases)
-[![Tests](https://img.shields.io/badge/tests-221%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
+[![Tests](https://img.shields.io/badge/tests-222%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 [English](README.md) · [کوردیی سۆرانی](README.ckb.md) · [Kurdî](README.kmr.md) · [Հայերեն](README.hy.md) · [Ελληνικά](README.el.md)
@@ -54,7 +54,7 @@ opencode plugin add github:pouya-nasiri-2008/opencode-memory-local
 ```jsonc title="~/.config/opencode/opencode.jsonc"
 {
   "$schema": "https://opencode.ai/config.json",
-  "plugins": ["opencode-memory-local"]
+  "plugins": ["github:pouya-nasiri-2008/opencode-memory-local#main"]
 }
 ```
 
@@ -64,7 +64,7 @@ opencode plugin add github:pouya-nasiri-2008/opencode-memory-local
 {
   "plugins": [
     {
-      "package": "opencode-memory-local",
+      "package": "github:pouya-nasiri-2008/opencode-memory-local#main",
       "options": {
         "maxChars": 3000,
         "autoExtract": false
@@ -77,6 +77,14 @@ opencode plugin add github:pouya-nasiri-2008/opencode-memory-local
 Το OpenCode επαναφορτώνει τα plugins μόνο του. Το `/reload` κάνει πλήρη επαναφόρτωση.
 
 **Απαιτήσεις:** OpenCode **V2** σε Linux, macOS ή Windows. Αυτό είναι όλο.
+
+### Απεγκατάσταση
+
+```sh
+opencode plugin remove github:pouya-nasiri-2008/opencode-memory-local#main
+```
+
+Μετά επανεκκίνησε το OpenCode. Οι μνήμες σου παραμένουν στον φάκελο δεδομένων μέχρι να τον διαγράψεις ο ίδιος.
 
 ## ⚡ Γρήγορη εκκίνηση
 

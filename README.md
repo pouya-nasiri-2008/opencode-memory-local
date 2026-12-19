@@ -8,7 +8,7 @@ SQLite and Markdown on your computer. Optional cloud sync is off by default and 
 
 [![CI](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml/badge.svg)](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pouya-nasiri-2008/opencode-memory-local?color=success)](https://github.com/pouya-nasiri-2008/opencode-memory-local/releases)
-[![Tests](https://img.shields.io/badge/tests-221%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
+[![Tests](https://img.shields.io/badge/tests-222%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 [English](README.md) · [کوردیی سۆرانی](README.ckb.md) · [Kurdî](README.kmr.md) · [Հայերեն](README.hy.md) · [Ελληνικά](README.el.md)
@@ -60,7 +60,7 @@ Add the plugin to your OpenCode config:
 ```jsonc title="~/.config/opencode/opencode.jsonc"
 {
   "$schema": "https://opencode.ai/config.json",
-  "plugins": ["opencode-memory-local"]
+  "plugins": ["github:pouya-nasiri-2008/opencode-memory-local#main"]
 }
 ```
 
@@ -70,7 +70,7 @@ With options:
 {
   "plugins": [
     {
-      "package": "opencode-memory-local",
+      "package": "github:pouya-nasiri-2008/opencode-memory-local#main",
       "options": {
         "maxChars": 3000,
         "stateTtlDays": 14,
@@ -85,6 +85,14 @@ With options:
 OpenCode reloads plugins on its own. `/reload` forces a full reload.
 
 **Requirements:** OpenCode **V2** on Linux, macOS or Windows. That's it.
+
+### Uninstall
+
+```sh
+opencode plugin remove github:pouya-nasiri-2008/opencode-memory-local#main
+```
+
+Then restart OpenCode. Your memories stay in the data folder (see [Where is my data?](#-where-is-my-data)) until you delete it yourself.
 
 ## ⚡ Quick start
 
@@ -101,7 +109,7 @@ printf '# My network\n- NAS at 192.168.1.20\n- VPN uses WireGuard\n' \
   > ~/.local/share/opencode/memory/notes/network.md
 ```
 
-Then run `/memory sync` (the plugin also syncs on startup).
+Then run `/memory sync` (the plugin also syncs on startup). On Windows, create that folder in Explorer instead: `%LOCALAPPDATA%\opencode\memory\notes`.
 
 ### Choose how extraction works
 
@@ -407,6 +415,8 @@ list of words that mean the same thing; at least two words are required.
 **How do I back up or move memories?** Copy the whole `memory/` folder, or run `/memory export ~/backups/memory.json` and import it on the other machine. Notes are plain Markdown files, so copy `notes/` too.
 
 **How do I start fresh?** Delete `memories.sqlite` (and any legacy `memories.json`) plus `notes/`, then restart OpenCode.
+
+**How do I uninstall?** Run `opencode plugin remove github:pouya-nasiri-2008/opencode-memory-local#main`, restart OpenCode, and delete the data folder (see [Where is my data?](#-where-is-my-data)) if you also want your memories gone.
 
 ## 🧑‍💻 Development
 

@@ -8,7 +8,7 @@
 
 [![CI](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml/badge.svg)](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pouya-nasiri-2008/opencode-memory-local?color=success)](https://github.com/pouya-nasiri-2008/opencode-memory-local/releases)
-[![Tests](https://img.shields.io/badge/tests-221%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
+[![Tests](https://img.shields.io/badge/tests-222%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 [English](README.md) · [کوردیی سۆرانی](README.ckb.md) · [Kurdî](README.kmr.md) · [Հայերեն](README.hy.md) · [Ελληνικά](README.el.md)
@@ -58,7 +58,7 @@ opencode plugin add github:pouya-nasiri-2008/opencode-memory-local
 ```jsonc title="~/.config/opencode/opencode.jsonc"
 {
   "$schema": "https://opencode.ai/config.json",
-  "plugins": ["opencode-memory-local"]
+  "plugins": ["github:pouya-nasiri-2008/opencode-memory-local#main"]
 }
 ```
 
@@ -68,7 +68,7 @@ opencode plugin add github:pouya-nasiri-2008/opencode-memory-local
 {
   "plugins": [
     {
-      "package": "opencode-memory-local",
+      "package": "github:pouya-nasiri-2008/opencode-memory-local#main",
       "options": {
         "maxChars": 3000,
         "autoExtract": false
@@ -81,6 +81,14 @@ opencode plugin add github:pouya-nasiri-2008/opencode-memory-local
 OpenCode خۆی پلاگینەکان نوێ دەکاتەوە. `/reload` هەموو شتێک لە نوێوە بار دەکات.
 
 **پێویستییەکان:** تەنها OpenCode **V2**، لەسەر Linux، macOS یان Windows.
+
+### لابردن (Uninstall)
+
+```sh
+opencode plugin remove github:pouya-nasiri-2008/opencode-memory-local#main
+```
+
+پاشان OpenCode دووبارە دەستپێبکەرەوە. بیرەوەرییەکانت لە فۆڵدەری داتادا دەمێننەوە هەتا خۆت نیسڕیتەوە.
 
 ## خێرا دەست پێبکە
 

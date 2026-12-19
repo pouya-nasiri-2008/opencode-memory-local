@@ -23,6 +23,7 @@ import {
   explainSearch,
   forgetMemories,
   formatExplanationList,
+  firstRunHint,
   formatList,
   formatMemory,
   formatMemoryExplanation,
@@ -932,6 +933,16 @@ describe("search and formatting", () => {
     const stats = statsText(readStore(l))
     expect(stats).toContain("memories: 2")
     expect(stats).toContain("pinned: 1")
+  })
+
+  test("first-run hint guides a brand-new user from an empty store", () => {
+    const hint = firstRunHint("/data/notes")
+    expect(hint).toContain("No memories yet")
+    expect(hint).toContain("Remember that I deploy with Docker")
+    expect(hint).toContain("/data/notes")
+    expect(hint).toContain("/memory sync")
+    expect(hint).toContain("/memory cloud status")
+    expect(hint).toContain("autoExtract")
   })
 })
 
