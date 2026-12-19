@@ -8,7 +8,7 @@ SQLite and Markdown on your computer. Optional cloud sync is off by default and 
 
 [![CI](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml/badge.svg)](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pouya-nasiri-2008/opencode-memory-local?color=success)](https://github.com/pouya-nasiri-2008/opencode-memory-local/releases)
-[![Tests](https://img.shields.io/badge/tests-222%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
+[![Tests](https://img.shields.io/badge/tests-226%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 [English](README.md) · [کوردیی سۆرانی](README.ckb.md) · [Kurdî](README.kmr.md) · [Հայերեն](README.hy.md) · [Ελληνικά](README.el.md)
@@ -235,21 +235,27 @@ Off by default. Local storage stays the source of truth; cloud is an explicit
 opt-in layer for using the same memories on several machines. Two transports —
 pick one:
 
-- **Sync folder (no sign-in):** set the plugin option `"syncFolder"` to a
-  folder kept in sync by Google Drive desktop, OneDrive, Dropbox, etc. The
-  plugin stores one snapshot file there and merges safely (it never syncs the
-  live SQLite file).
-- **Google sign-in:** create an OAuth client in Google Cloud Console (enable
-  the Drive API; client type **TVs and Limited Input devices**), then set
-  `"googleClientId"` / `"googleClientSecret"` (or the env vars
-  `OPENCODE_MEMORY_GOOGLE_CLIENT_ID` / `OPENCODE_MEMORY_GOOGLE_CLIENT_SECRET`)
-  and run `/memory cloud login`. Sign-in happens in your browser; the plugin
-  only gets access to its own hidden Drive folder (`drive.appdata`) — not
-  Gmail, not your other files, and there is no plugin account to create.
+- **Sync folder (no sign-in, zero setup):** run `/memory cloud folder` —
+  it detects Google Drive / OneDrive / Dropbox folders on this machine; run
+  `/memory cloud folder <path>` to use one (or any folder kept in sync by
+  Drive desktop, OneDrive, Dropbox, etc.). You can also set the plugin
+  option `"syncFolder"` instead. The plugin stores one snapshot file there
+  and merges safely (it never syncs the live SQLite file).
+- **Google sign-in:** a one-time OAuth client from your own Google Cloud
+  project is required: open [Google Cloud Console](https://console.cloud.google.com),
+  enable the **Drive API**, configure the OAuth consent screen (publish it
+  so sign-in tokens do not expire after a week), then create an OAuth client
+  of type **TVs and Limited Input devices**. Set `"googleClientId"` /
+  `"googleClientSecret"` (or the `OPENCODE_MEMORY_GOOGLE_CLIENT_ID` /
+  `OPENCODE_MEMORY_GOOGLE_CLIENT_SECRET` env vars) and run
+  `/memory cloud login`. Sign-in happens in your browser; the plugin only
+  gets access to its own hidden Drive folder (`drive.appdata`) — not Gmail,
+  not your other files, and there is no plugin account to create.
 
 | Command | What it does |
 | --- | --- |
 | `/memory cloud login` | Sign in with your Google account (browser approval) |
+| `/memory cloud folder [path\|off]` | Zero-setup: detect/pick a cloud folder from chat (no sign-in) |
 | `/memory cloud status` | Provider, mode, auto-sync, last sync, conflicts |
 | `/memory cloud sync` | Pull, three-way merge, push |
 | `/memory cloud push` / `pull` | One-way upload / download + merge |
@@ -295,6 +301,7 @@ local memories, and every applied merge first writes a rolling backup
 /memory cloud status    cloud provider/mode/auto/last-sync/conflicts
 /memory cloud sync      pull + merge + push (see cloud sync above)
 /memory cloud login     sign in with Google in your browser
+/memory cloud folder    zero-setup cloud folder (detected suggestions)
 /memory cloud private setup   end-to-end encrypted mode (recovery key shown once)
 ```
 
@@ -316,7 +323,7 @@ All options are optional. Note: `autoExtract` is on by default; if you do not wa
 | `autoExtract` | `true` | When a session goes idle, send the last user message to the configured model for extraction (deduped and rate-limited). Results are staged as candidates for `memory_review`, never activated directly. Set `false` for no extra extraction calls. |
 | `extractModel` | current model | Model used by `memory_extract` / `autoExtract`. |
 | `aliases` | — | Extra synonym groups for any language, e.g. `[["colleague", "همکار", "колега"]]`. |
-| `syncFolder` | — | Folder for snapshot sync (no sign-in needed). Takes precedence over Google sign-in. See [cloud sync](#optional-cloud-sync-multi-device). |
+| `syncFolder` | — | Folder for snapshot sync (no sign-in needed). Takes precedence over Google sign-in; or set it from chat with `/memory cloud folder <path>`. See [cloud sync](#optional-cloud-sync-multi-device). |
 | `googleClientId` / `googleClientSecret` | env vars | Google OAuth client for `/memory cloud login` (client type "TVs and Limited Input devices"), or `OPENCODE_MEMORY_GOOGLE_CLIENT_ID` / `OPENCODE_MEMORY_GOOGLE_CLIENT_SECRET`. |
 
 ## 📍 Where is my data?

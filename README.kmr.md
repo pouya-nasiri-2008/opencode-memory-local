@@ -8,7 +8,7 @@ Alîkarê te êdî tiştên girîng ji bîr nake: navê te, karê te, biryarên 
 
 [![CI](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml/badge.svg)](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pouya-nasiri-2008/opencode-memory-local?color=success)](https://github.com/pouya-nasiri-2008/opencode-memory-local/releases)
-[![Tests](https://img.shields.io/badge/tests-222%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
+[![Tests](https://img.shields.io/badge/tests-226%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 [English](README.md) · [کوردیی سۆرانی](README.ckb.md) · [Kurdî](README.kmr.md) · [Հայերեն](README.hy.md) · [Ελληνικά](README.el.md)
@@ -171,7 +171,7 @@ Bi xwerû girtî ye; tomarkirina lokal her tim çavkaniya rastîn e. Du rê hene
 - **Pela senkronîzekirî (bêyî têketinê):** vebijarka `"syncFolder"` deyne bo pelek ku bi Google Drive desktop, OneDrive an Dropbox tê senkronîze kirin.
 - **Têketina bi Google:** di Google Cloud Console de OAuth clientek çêke (Drive API çalak bike; cure **TVs and Limited Input devices**), paşê `"googleClientId"` / `"googleClientSecret"` deyne (an env `OPENCODE_MEMORY_GOOGLE_CLIENT_ID` / `OPENCODE_MEMORY_GOOGLE_CLIENT_SECRET`) û `/memory cloud login` binivîse. Destûr tenê bi pela veşartî ya pêvekê re sînorkirî ye (`drive.appdata`) — na Gmail, ne pelên te yên din, û hesabekî nû yê pêvekê tune ye.
 
-Ferman: `/memory cloud login|status|sync|push|pull|auto on|off|logout|purge|private setup|private join <key>|private off`.
+Ferman: `/memory cloud login|folder|status|sync|push|pull|auto on|off|logout|purge|private setup|private join <key>|private off`.
 
 **Nepenîtî bi rastî:** moda normal snapshotek JSON a sade ye di pela Drive a te ya taybet de; bi hesabê Google, TLS û şîfrekirina Drive tê parastin — Google ji aliyê teknîkî ve dikare bixwîne. Ji bo şîfrekirina serî-bi-serî (E2EE) moda taybet bikar bîne: `/memory cloud private setup` mifteyeke vegerandinê çêdike (tenê carekê tê nîşandan — biparêze), amûrên din bi `/memory cloud private join <key>` tevlî dibin. Di moda taybet de Google tenê ciphertext dibîne, lê windakirina miftê tê wateya windakirina kopiya ewrî.
 
