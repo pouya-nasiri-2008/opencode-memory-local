@@ -1,7 +1,9 @@
 # Optional encrypted cloud sync — design
 
-Status: **design only, not implemented** (2026-12-19). Local storage stays the
-default and source of truth; cloud sync is an explicit opt-in layer.
+Status: **P2a pure core implemented** (2026-12-19; `src/sync.ts`,
+`test/sync.test.ts`). Providers, commands, OAuth and network code are not
+implemented yet. Local storage stays the default and source of truth; cloud
+sync is an explicit opt-in layer.
 
 ## What "sign in with Google" would mean
 
@@ -164,9 +166,10 @@ does not enable auto-extraction or vice versa.
 
 ## Phased implementation
 
-1. **P2a — pure core (no network):** envelope encrypt/decrypt, recovery key
-   encoding, snapshot serde, three-way merge, note materialization, conflict
-   file; unit tests for roundtrip, wrong key, tamper, merge matrix.
+1. **P2a — pure core (no network) — done 2026-12-19:** `src/sync.ts` has
+   recovery-key encoding/checksum, AES-256-GCM + gzip snapshot envelopes,
+   validation and the three-way merge/conflict logic; `test/sync.test.ts`
+   covers roundtrip, wrong key, tamper, merge matrix and determinism.
 2. **P2b — providers:** `SyncProvider` interface; local folder provider
    (Dropbox/OneDrive/Drive desktop folder, no OAuth) and Google Drive
    `appDataFolder` provider using device flow + Drive v3; mocked-fetch tests

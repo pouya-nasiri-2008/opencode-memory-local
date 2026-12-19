@@ -16,6 +16,13 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Sync P2a pure core (`src/sync.ts`, no network/OAuth/commands yet): random
+  256-bit recovery keys with Base32 checksum, gzip + AES-256-GCM authenticated
+  snapshot envelopes with key fingerprint, strict snapshot validation, and
+  deterministic three-way merge that ignores per-device rehearsal fields,
+  propagates one-sided deletions, preserves edits against concurrent deletion
+  and returns conflict variants. 25 new tests (187 total).
+
 - User coverage map (`USER-COVERAGE.md`) records who the plugin serves,
   known gaps (privacy/offline boundary, multilingual quality, portability,
   teams, large corpora), principles for optional features, and a
