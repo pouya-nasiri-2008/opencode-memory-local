@@ -26,6 +26,7 @@ import {
   expandHome,
   extractionPrompt,
   exportToFile,
+  firstRunHint,
   formatExplanationList,
   formatList,
   formatMemory,
@@ -1736,7 +1737,9 @@ export default Plugin.define({
               case "":
               case "list": {
                 out =
-                  formatList(sortedMemories(store.memories)) +
+                  (store.memories.length === 0
+                    ? firstRunHint(layout.notesDir)
+                    : formatList(sortedMemories(store.memories))) +
                   "\n\n" +
                   statsText(store, layout)
                 break
