@@ -35,6 +35,13 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Cloud sync design revised by owner decision: the standard mode uses only the
+  user's Google account via the hidden Drive `appDataFolder` with no recovery
+  key or extra registration. It is protected by Google-account access, TLS and
+  Drive encryption, and is explicitly not E2EE (same trust level as Drive or
+  ChatGPT cloud history). The P2a key-based E2EE envelope remains an optional
+  private mode. No runtime, network or OAuth code added yet.
+
 - Corrected English, Sorani, Kurmanji, Armenian and Greek README claims that
   the store was JSON, auto-extraction defaulted off, npm publishing was
   imminent, or all processing was fully local. They now document SQLite,
