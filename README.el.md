@@ -4,11 +4,11 @@
 
 **Τοπική (local-first) μακροπρόθεσμη μνήμη για το OpenCode — ο βοηθός σου επιτέλους σε θυμάται.**
 
-Όλα σε απλά αρχεία στον υπολογιστή σου. Χωρίς cloud, χωρίς telemetry, χωρίς επιπλέον κλήσεις μοντέλου.
+SQLite και Markdown στον υπολογιστή σου. Χωρίς cloud sync ή telemetry. Η αναζήτηση και η κατάταξη είναι τοπικές· η εξαίρεση της αυτόματης εξαγωγής προς το επιλεγμένο μοντέλο εξηγείται παρακάτω.
 
 [![CI](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml/badge.svg)](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pouya-nasiri-2008/opencode-memory-local?color=success)](https://github.com/pouya-nasiri-2008/opencode-memory-local/releases)
-[![Tests](https://img.shields.io/badge/tests-21%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
+[![Tests](https://img.shields.io/badge/tests-162%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 [English](README.md) · [کوردیی سۆرانی](README.ckb.md) · [Kurdî](README.kmr.md) · [Հայերեն](README.hy.md) · [Ελληνικά](README.el.md)
@@ -35,9 +35,9 @@ AI:   Αποθηκεύτηκε. ✔
 AI:   (ξέρει ήδη: Docker, σύντομες απαντήσεις)
 ```
 
-Όλα αποθηκεύονται **στη συσκευή σου** σε δύο απλά πράγματα: ένα αρχείο JSON και έναν φάκελο αρχείων `.md`.
+Οι ενεργές μνήμες αποθηκεύονται σε αρχείο SQLite (`memories.sqlite`) και οι σημειώσεις σε αρχεία Markdown. Τα backup και export είναι απλό JSON.
 
-> 💡 Το plugin είναι μόνο το «εργαλείο». Οι μνήμες είναι δικές σου — δεν φεύγουν ποτέ από τον υπολογιστή σου και δεν ανεβαίνουν στο GitHub.
+> 💡 Οι αποθηκευμένες μνήμες μένουν σε αυτή τη συσκευή. Αν είναι ενεργό το auto-extraction, το τελευταίο μήνυμα χρήστη στέλνεται στο μοντέλο που έχεις ρυθμίσει· τίποτα δεν ανεβαίνει στο GitHub.
 
 ## 🚀 Εγκατάσταση
 
@@ -46,14 +46,6 @@ AI:   (ξέρει ήδη: Docker, σύντομες απαντήσεις)
 ```sh
 opencode plugin add github:pouya-nasiri-2008/opencode-memory-local
 ```
-
-### Από το npm
-
-```sh
-opencode plugin add opencode-memory-local
-```
-
-> 📦 Η δημοσίευση στο npm έρχεται. Η εγκατάσταση από GitHub δουλεύει ήδη.
 
 ### Χειροκίνητα
 
@@ -66,7 +58,7 @@ opencode plugin add opencode-memory-local
 }
 ```
 
-Με επιλογές:
+Με επιλογές (αυτό το παράδειγμα απενεργοποιεί το auto-extraction):
 
 ```jsonc
 {
@@ -153,17 +145,17 @@ printf '# Το δίκτυό μου\n- NAS στο 192.168.1.20\n- VPN με WireGu
 
 ## ⚙️ Ρυθμίσεις
 
-Όλες οι επιλογές είναι προαιρετικές και οι προεπιλογές είναι ασφαλείς.
+Όλες οι επιλογές είναι προαιρετικές. Σημείωση: το `autoExtract` είναι ενεργό από προεπιλογή· βάλε `false` αν δεν θέλεις τις πρόσθετες κλήσεις μοντέλου.
 
 | Επιλογή | Προεπιλογή | Σημασία |
 | --- | --- | --- |
-| `dataDir` | φάκελος δεδομένων OpenCode + `/memory` | Πού ζουν `memories.json` και `backups/` |
+| `dataDir` | φάκελος δεδομένων OpenCode + `/memory` | Πού ζουν το `memories.sqlite`, τυχόν παλιά migration JSON και τα `backups/` |
 | `notesDir` | `<dataDir>/notes` | Φάκελος σημειώσεων Markdown |
 | `maxChars` | `3000` | Όριο μεγέθους της λίστας που προστίθεται |
 | `noteIndexChars` | `600` | Όριο του ευρετηρίου τίτλων σημειώσεων |
 | `backups` | `7` | Ημερήσια backups προς διατήρηση |
 | `inject` | `true` | `false` = τα εργαλεία μένουν, αλλά δεν προστίθεται τίποτα |
-| `autoExtract` | `false` | Αυτόματη εξαγωγή μετά από κάθε γύρο (επιπλέον κλήση) |
+| `autoExtract` | `true` | Όταν η συνεδρία γίνει idle, στέλνει το τελευταίο μήνυμα χρήστη στο επιλεγμένο μοντέλο για εξαγωγή· τα αποτελέσματα μπαίνουν σε candidates και δεν ενεργοποιούνται απευθείας. `false` για απενεργοποίηση. |
 | `extractModel` | τρέχον μοντέλο | Μοντέλο για `memory_extract` / `autoExtract` |
 
 ## 📍 Πού είναι τα δεδομένα μου;
@@ -178,9 +170,9 @@ printf '# Το δίκτυό μου\n- NAS στο 192.168.1.20\n- VPN με WireGu
 
 ```text
 memory/
-├── memories.json   ← όλες οι μνήμες
+├── memories.sqlite ← ενεργές μνήμες και candidates
 ├── notes/          ← οι σημειώσεις σου σε Markdown
-└── backups/        ← ένα backup την ημέρα
+└── backups/        ← καθημερινά JSON snapshots
 ```
 
 ## 🗒 Σημειώσεις = το προσωπικό σου wiki
@@ -192,15 +184,15 @@ memory/
 
 ## 🔒 Απόρρητο και ασφάλεια
 
-- **100% τοπικά.** Τίποτα δεν ανεβαίνει. Ούτε λογαριασμός, ούτε cloud, ούτε analytics.
-- **Χωρίς επιπλέον κλήσεις μοντέλου** από προεπιλογή (`autoExtract` είναι κλειστό).
-- **Ασφαλής εγγραφή.** Προσωρινό αρχείο + `fsync` + `rename`, ημερήσια backup και αυτόματη ανάκτηση.
+- **Τοπική αποθήκευση· χωρίς cloud sync ή telemetry.** SQLite, σημειώσεις και backups μένουν στη συσκευή σου.
+- **Το auto-extraction είναι ενεργό από προεπιλογή.** Όταν η συνεδρία γίνει idle, το τελευταίο μήνυμα χρήστη στέλνεται στο επιλεγμένο μοντέλο· υπάρχουν secret guard, dedupe και rate limit. Βάλε `autoExtract: false` για να το απενεργοποιήσεις. Η αναζήτηση και η κατάταξη παραμένουν τοπικές και δεν καλούν μοντέλο.
+- **Ασφαλής εγγραφή.** SQLite transactions, καθημερινά JSON backups και αυτόματη ανάκτηση.
 - **Φρουρός μυστικών.** Δεν αποθηκεύει πράγματα που μοιάζουν με κωδικούς, κλειδιά API, JWT ή συνδέσμους `user:pass@host`.
 - **Τα backups είναι απλό JSON.** Αν διαγράψεις ευαίσθητη μνήμη, διέγραψε και τα backups.
 
 ## ❓ Συχνές ερωτήσεις
 
-**Δουλεύει χωρίς internet;** Ναι. Όλα είναι τοπικά.
+**Δουλεύει χωρίς internet;** Η αποθήκευση, η αναζήτηση και το context ναι. Το auto-extraction χρειάζεται το επιλεγμένο μοντέλο· βάλε `autoExtract: false` για να αποφύγεις τις πρόσθετες κλήσεις.
 
 **Καθυστερεί τις συζητήσεις;** Όχι. Προσθέτει ένα μικρό κείμενο και κανένα επιπλέον αίτημα.
 
@@ -210,7 +202,7 @@ memory/
 
 **Πώς κάνω backup ή μεταφορά;** Αντίγραψε ολόκληρο τον φάκελο `memory/`.
 
-**Πώς ξεκινάω από την αρχή;** Διέγραψε `memories.json` και `notes/`, μετά επανεκκίνησε το OpenCode.
+**Πώς ξεκινάω από την αρχή;** Διέγραψε `memories.sqlite` (και τυχόν παλιό `memories.json`) και `notes/`, μετά επανεκκίνησε το OpenCode.
 
 ## 🧑‍💻 Ανάπτυξη
 

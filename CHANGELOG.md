@@ -8,6 +8,24 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- User coverage map (`USER-COVERAGE.md`) records who the plugin serves,
+  known gaps (privacy/offline boundary, multilingual quality, portability,
+  teams, large corpora), principles for optional features, and a
+  needs-driven sequence instead of claiming universal fit.
+- First-run extraction choice: the English README now states up front that
+  `autoExtract` is on by default, sends the last user message to the
+  configured model, and stages results; it shows the opt-out while preserving
+  manual tools and local retrieval.
+
+### Changed
+
+- Corrected English, Sorani, Kurmanji, Armenian and Greek README claims that
+  the store was JSON, auto-extraction defaulted off, npm publishing was
+  imminent, or all processing was fully local. They now document SQLite,
+  GitHub-only installation, the model-call boundary, offline behavior,
+  migration/backup format and current test count. This avoids misleading
+  privacy and data-removal decisions.
+
 - Freshness markers: memories now distinguish `lastEditedAt` and
   `lastConfirmedAt` from `lastAccessedAt`/rehearsal recency and `updatedAt`.
   Legacy records fall back conservatively to `updatedAt`. `memory_save`

@@ -1,0 +1,37 @@
+# User coverage and product boundaries
+
+Last reviewed: 2026-12-19. This is a practical coverage map, not a promise that every user's workflow is supported. The project is specifically an **OpenCode V2 server plugin**.
+
+## User groups
+
+| User need / profile | Current support | Known limit | Priority / next step |
+|---|---|---|---|
+| Personal, single-device memory | **Strong** — SQLite store, local notes, backups, import/export | Memory quality still depends on what gets saved/extracted and what retrieval matches | Keep this as the simple default |
+| Privacy-conscious / offline use | **Partial** — storage, search, ranking and injection are local; no cloud sync or telemetry | `autoExtract` is on by default and sends the last user message to the configured model for extraction; disable with `autoExtract: false` for no extra extraction calls | Make the network boundary prominent in every locale; preserve a no-extra-model-calls setup |
+| OpenCode newcomers | **Partial** — install flow, `/memory` command, automatic idle extraction | Many tools/options and staging/review concepts can be hard to discover | Add a short first-run guide and clear defaults, not more mandatory configuration |
+| Power users | **Strong** — scoped memories, kinds, pins, anchors, TTL, links, feedback, review/reflection, import/export, configurable budgets | No first-class UI for browsing/editing every field | Keep CLI/tools complete; improve discoverability |
+| Multiple projects | **Strong** — project/global scopes and project-aware context assembly | Global facts can still be over-broad if saved with the wrong scope | Explain scope choice and test isolation |
+| Multilingual users | **Partial/strong for curated languages** — lexical bridges for English, Persian, Sorani, Kurmanji, Armenian, Greek and others; custom aliases | Coverage is uneven; this is lexical matching, not translation; translated READMEs now reflect the current storage/privacy defaults, but full feature parity still needs work | Gather opt-in misses before expanding lexicon; keep translations aligned with releases |
+| Multi-device users | **Basic portability** — JSON export/import and manual folder copy | No automatic sync; copying a live SQLite DB through a cloud drive is unsafe under concurrent writes | Design optional encrypted sync as a separate layer; do not make cloud required |
+| Teams / shared memory | **Not supported as a team product** | No accounts, permissions, shared workspace service, or multi-user conflict policy | Keep out of scope until there is a concrete team use case |
+| Very large corpora / semantic recall | **Good for personal stores** — SQLite + deterministic lexical index and bounded caching | No vector/semantic backend; quality/latency at very large corpus sizes is not yet a product guarantee | Benchmark realistic sizes before adding an optional retrieval backend |
+| Strictly local model processing | **Available by opt-out** — disable `autoExtract`; manual save and local retrieval remain | Default auto-extraction calls the user's configured model | Explain this clearly; do not describe the default as fully offline |
+
+## Principles for broad coverage
+
+1. **One safe local core, optional edges.** Cloud sync, model-assisted extraction and future integrations must be explicit, independently disableable layers. Search and context assembly must keep working offline.
+2. **No surprise data movement.** State exactly what leaves the device, when, and to which configured model/service. Never claim “100% local” while auto-extraction is enabled.
+3. **Progressive complexity.** A newcomer should be able to install and use `/memory`; power features remain opt-in/discoverable rather than burdening everyone.
+4. **No false universality.** Language bridges, benchmarks and platform support must be described at the level actually tested.
+5. **Compatibility is measured.** Keep Bun/OS and Node-core CI; test real OpenCode plugin API behavior separately from pure core tests.
+
+## Near-term sequence
+
+- **P0 — Trustworthy documentation (done 2026-12-19):** aligned English, Sorani, Kurmanji, Armenian and Greek READMEs on SQLite storage, default auto-extraction, GitHub-only installation and the model-call/privacy boundary; added an English first-run choice.
+- **P1 — First-run clarity:** continue with a concise guide to candidate review/corroboration, project vs global scope, and the basic `/memory` workflow in every locale.
+- **P2 — Multi-device design:** evaluate opt-in end-to-end-encrypted sync without syncing a live SQLite file; define key recovery and conflict behavior before implementation.
+- **P3 — Dogfood evidence:** collect only user-authorized, synthetic/minimal failure examples; measure retrieval/continuity before changing ranking or adding cognitive metadata.
+
+## Explicit non-goals for “all users”
+
+This plugin will not become a generic memory service for every coding agent, a team cloud database by default, or a semantic-search system that silently uploads prompts. “Broadly useful within OpenCode” is the realistic goal; conflicting needs are handled through clear opt-in modes, not one universal behavior.

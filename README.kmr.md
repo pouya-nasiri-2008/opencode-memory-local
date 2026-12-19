@@ -8,7 +8,7 @@ Alîkarê te êdî tiştên girîng ji bîr nake: navê te, karê te, biryarên 
 
 [![CI](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml/badge.svg)](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pouya-nasiri-2008/opencode-memory-local?color=success)](https://github.com/pouya-nasiri-2008/opencode-memory-local/releases)
-[![Tests](https://img.shields.io/badge/tests-21%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
+[![Tests](https://img.shields.io/badge/tests-162%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 [English](README.md) · [کوردیی سۆرانی](README.ckb.md) · [Kurdî](README.kmr.md) · [Հայերեն](README.hy.md) · [Ελληνικά](README.el.md)
@@ -17,7 +17,7 @@ Alîkarê te êdî tiştên girîng ji bîr nake: navê te, karê te, biryarên 
 
 ---
 
-> **Bi kurtî:** ev pêvekek e ji bo OpenCode ku tiştên girîng tîne bîra te û di her sohbeta nû de wan vedigerîne. Hemû agahdarî li ser kompûtera te dimînin — ne ewr, ne şopandin.
+> **Bi kurtî:** ev pêvekek e ji bo OpenCode ku tiştên girîng tîne bîra te û di her sohbeta nû de wan vedigerîne. Bîranîn di SQLite de û nîşe di Markdown de li ser amûra te dimînin; cloud-sync tune ye.
 
 ## Ev ji bo çi ye?
 
@@ -39,9 +39,9 @@ AI:  Tomar bû ✔
 AI:  (berê dizane: Docker, bersivên kurt)
 ```
 
-Her tişt li ser amûra te ye û tenê di du tiştan de tê parastin: pelek JSON û pelên `.md`.
+Bîranînên çalak di pelê SQLite (`memories.sqlite`) de ne, nîşe pelên Markdown in; backup û export jî JSON in.
 
-> 💡 Pêvek tenê amûr e. Bîranînên te yên te ne — tu carî ji kompûtera te dernakevin û li GitHub nayên barkirin.
+> 💡 Bîranînên tomarkirî li ser vê amûrê dimînin. Heke auto-extraction vekirî be, peyama dawî diçe cem modela te ya mîhengkirî; tu tiştî li GitHub nayê barkirin.
 
 ## Tu çawa saz dikî?
 
@@ -50,14 +50,6 @@ Her tişt li ser amûra te ye û tenê di du tiştan de tê parastin: pelek JSON
 ```sh
 opencode plugin add github:pouya-nasiri-2008/opencode-memory-local
 ```
-
-### Ji npm
-
-```sh
-opencode plugin add opencode-memory-local
-```
-
-> 📦 Weşana npm li rê ye. Niha sazkirina ji GitHub dixebite.
 
 ### Bi destan
 
@@ -70,7 +62,7 @@ Pêvekê li mîhenga OpenCode zêde bike:
 }
 ```
 
-Bi mîhengan:
+Bi mîhengan (ev mînak `autoExtract`ê vedigire):
 
 ```jsonc
 {
@@ -157,17 +149,17 @@ Pêvek navek taybet bi navê `memory` tomar dike. Model wan wek `memory_*` dibî
 
 ## Mîheng
 
-Hemû mîheng bijarte ne û xwerû ewle ne.
+Hemû mîheng bijarte ne. Têbînî: `autoExtract` bi xwerû vekirî ye; `false` bike heke tu bangên zêde yên modelê naxwazî.
 
 | Mîheng | Xwerû | Wate |
 | --- | --- | --- |
-| `dataDir` | pela daneya OpenCode + `/memory` | Cihê `memories.json` û `backups/` |
+| `dataDir` | pela daneya OpenCode + `/memory` | Cihê `memories.sqlite`, pelên JSON ên kevn ên koçkirinê, û `backups/` |
 | `notesDir` | `<dataDir>/notes` | Peldanka nîşeyan |
 | `maxChars` | `3000` | Mezinahiya lîsteya zêdekirî |
 | `noteIndexChars` | `600` | Mezinahiya lîsteya sernavên nîşeyan |
 | `backups` | `7` | Hejmara backupên rojane |
 | `inject` | `true` | `false` = amûr dimînin lê tiştek nayê zêdekirin |
-| `autoExtract` | `false` | Piştî her dorê bi xweber derdixe (bangeke zêde) |
+| `autoExtract` | `true` | Dema danişîn idle dibe, peyama dawî ji bo modela mîhengkirî dişîne; tiştên hatine derxistin wek kandidayan tên parastin, rasterast çalak nabin. `false` bike da ku bigirî. |
 | `extractModel` | modela niha | Model ji bo `memory_extract` / `autoExtract` |
 
 ## Daneyên min li ku ne?
@@ -182,9 +174,9 @@ Di hundir de:
 
 ```text
 memory/
-├── memories.json   ← hemû bîranîn
-├── notes/          ← nîşeyên te
-└── backups/        ← rojane yek backup
+├── memories.sqlite ← bîranînên çalak û kandidayan
+├── notes/          ← nîşeyên te (Markdown)
+└── backups/        ← snapshotên JSON ên rojane
 ```
 
 ## Nîşe = wîkiya te
@@ -196,15 +188,15 @@ memory/
 
 ## Nepenîtî û ewlehî
 
-- **Her tişt li ser amûra te ye.** Tiştek nayê barkirin: ne hesab, ne ewr, ne statîstîk.
-- **Tu banga zêde ya modelê tune** bi xwerû (`autoExtract` girtî ye).
-- **Nivîsîn ewle ye.** Peleke demkî + `fsync` + `rename`, bi backupên rojane û sererastkirina xweber.
+- **Tomarkirin li ser amûrê ye; cloud-sync û telemetry tune ne.** SQLite, nîşe û backup li ser amûra te dimînin.
+- **Auto-extraction bi xwerû vekirî ye.** Dema danişîn idle dibe, peyama dawî diçe cem modela mîhengkirî; secret-guard, dedupe û sînorên bangê hene. `autoExtract: false` bike da ku bigirî. Lêgerîn û ranking her dem lokal in û model nabînin.
+- **Nivîsîn ewle ye.** SQLite transaction, backupên JSON ên rojane û sererastkirina xweber.
 - **Parêzvanê nehniyan.** Tiştên mîna şîfre, kilîda API, JWT an lînka `user:pass@host` nayê tomarkirin.
 - **Backup JSON ên sade ne.** Heke bîranîneke hesas jê birî, backupan jî jê bibe.
 
 ## Pirsên gelemperî
 
-**Bê înternet dixebite?** Erê, her tişt li ser amûra te ye.
+**Bê înternet dixebite?** Tomarkirin, lêgerîn û context dixebitin; auto-extraction pêdivî bi modela mîhengkirî heye. `autoExtract: false` bike da ku bangên zêde tune bin.
 
 **OpenCode hêdî dike?** Na, tenê nivîseke biçûk zêde dike.
 
@@ -214,7 +206,7 @@ memory/
 
 **Ez çawa backup bigirim an biguhêzim?** Hemû peldanka `memory/` kopî bike.
 
-**Ez çawa ji sifrê dest pê bikim?** `memories.json` û `notes/` jê bibe, paşê OpenCode ji nû ve veke.
+**Ez çawa ji sifrê dest pê bikim?** `memories.sqlite` (û her `memories.json`a kevn) û `notes/` jê bibe, paşê OpenCode ji nû ve veke.
 
 ## Ji bo pêşvebiran
 

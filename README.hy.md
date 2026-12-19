@@ -4,11 +4,11 @@
 
 **Տեղային (local-first) երկարաժամկետ հիշողություն OpenCode-ի համար — քո օգնականը վերջապես հիշում է քեզ։**
 
-Ամեն ինչ պարզ ֆայլերում՝ քո համակարգչում։ Առանց ամպի, առանց հսկողության, առանց լրացուցիչ մոդելային կանչերի։
+SQLite հիշողություններ և Markdown նշումներ՝ քո համակարգչում։ Ամպային համաժամեցում և telemetry չկա։ Որոնումն ու դասակարգումը տեղային են. ավտոմատ extraction-ի ցանցային բացառությունը բացատրված է ստորև։
 
 [![CI](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml/badge.svg)](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pouya-nasiri-2008/opencode-memory-local?color=success)](https://github.com/pouya-nasiri-2008/opencode-memory-local/releases)
-[![Tests](https://img.shields.io/badge/tests-21%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
+[![Tests](https://img.shields.io/badge/tests-162%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 [English](README.md) · [کوردیی سۆرانی](README.ckb.md) · [Kurdî](README.kmr.md) · [Հայերեն](README.hy.md) · [Ελληνικά](README.el.md)
@@ -35,9 +35,9 @@ AI:   Պահվեց։ ✔
 AI:   (արդեն գիտի՝ Docker, կարճ պատասխաններ)
 ```
 
-Ամեն ինչ պահվում է **քո սարքում**՝ երկու պարզ բանում՝ JSON ֆայլ և `.md` ֆայլերի պանակ։
+Ակտիվ հիշողությունները պահվում են SQLite ֆայլում (`memories.sqlite`), իսկ նշումները՝ Markdown ֆայլերում։ Backup-ներն ու export-ները պարզ JSON են։
 
-> 💡 Plugin-ը միայն «գործիք» է։ Հիշողությունները քոնն են — երբեք չեն լքի քո համակարգիչը և չեն վերբեռնվի GitHub։
+> 💡 Պահված հիշողությունները մնում են այս սարքում։ Եթե auto-extraction-ը միացված է, վերջին user հաղորդագրությունն ուղարկվում է քո կարգավորված մոդելին․ ոչինչ չի վերբեռնվում GitHub։
 
 ## 🚀 Տեղադրում
 
@@ -46,14 +46,6 @@ AI:   (արդեն գիտի՝ Docker, կարճ պատասխաններ)
 ```sh
 opencode plugin add github:pouya-nasiri-2008/opencode-memory-local
 ```
-
-### npm-ից
-
-```sh
-opencode plugin add opencode-memory-local
-```
-
-> 📦 npm-ով հրապարակումը ճանապարհին է։ GitHub-ից տեղադրումն արդեն աշխատում է։
 
 ### Ձեռքով
 
@@ -66,7 +58,7 @@ opencode plugin add opencode-memory-local
 }
 ```
 
-Կարգավորումներով՝
+Կարգավորումներով (այս օրինակում ավտոմատ extraction-ն անջատված է)՝
 
 ```jsonc
 {
@@ -153,17 +145,17 @@ Plugin-ը գրանցում է `memory` namespace։ Մոդելները տեսնո
 
 ## ⚙️ Կարգավորում
 
-Բոլոր տարբերակները ըստ ցանկության են, լռելյայնները՝ ապահով։
+Բոլոր տարբերակները կամընտիր են։ Նշում․ `autoExtract`-ը լռելյայն միացված է․ մոդելի լրացուցիչ կանչերը չուզելու դեպքում դիր `false`։
 
 | Տարբերակ | Լռելյայն | Իմաստ |
 | --- | --- | --- |
-| `dataDir` | OpenCode-ի տվյալների պանակ + `/memory` | Որտեղ են `memories.json` և `backups/` |
+| `dataDir` | OpenCode-ի տվյալների պանակ + `/memory` | Որտեղ են `memories.sqlite`, հին migration ֆայլերը և `backups/` |
 | `notesDir` | `<dataDir>/notes` | Markdown նշումների պանակ |
 | `maxChars` | `3000` | Ավելացվող ցանկի չափի սահման |
 | `noteIndexChars` | `600` | Նշումների վերնագրերի ինդեքսի սահման |
 | `backups` | `7` | Օրական backup-ների քանակ |
 | `inject` | `true` | `false` = գործիքները մնում են, բայց չի ավելացվում |
-| `autoExtract` | `false` | Ամեն հերթից հետո ավտոմատ հանում (լրացուցիչ կանչ) |
+| `autoExtract` | `true` | Երբ սեսիան idle է դառնում, վերջին user հաղորդագրությունն ուղարկում է ընտրված մոդելին extraction-ի համար․ արդյունքը candidate է, ոչ թե անմիջապես ակտիվ հիշողություն։ `false`՝ անջատելու համար։ |
 | `extractModel` | ընթացիկ մոդել | Մոդել `memory_extract` / `autoExtract`-ի համար |
 
 ## 📍 Որտե՞ղ են տվյալներս։
@@ -178,9 +170,9 @@ Plugin-ը գրանցում է `memory` namespace։ Մոդելները տեսնո
 
 ```text
 memory/
-├── memories.json   ← բոլոր հիշողությունները
+├── memories.sqlite ← ակտիվ հիշողություններ և candidates
 ├── notes/          ← քո Markdown նշումները
-└── backups/        ← օրական մեկ backup
+└── backups/        ← օրական JSON snapshots
 ```
 
 ## 🗒 Նշումներ = քո անձնական վիքին
@@ -192,15 +184,15 @@ memory/
 
 ## 🔒 Գաղտնիություն և անվտանգություն
 
-- **100% տեղային։** Ոչինչ չի վերբեռնվում։ Ոչ հաշիվ, ոչ ամպ, ոչ վերլուծություն։
-- **Առանց լրացուցիչ մոդելային կանչերի** լռելյայն (`autoExtract`-ը անջատված է)։
-- **Ապահով գրառում։** Ժամանակավոր ֆայլ + `fsync` + `rename`, օրական backup և ավտոմատ վերականգնում։
+- **Պահեստավորումը տեղային է․ cloud sync և telemetry չկան։** SQLite-ը, նշումներն ու backups-ը մնում են քո սարքում։
+- **Auto-extraction-ը լռելյայն միացված է։** Երբ սեսիան idle է, վերջին user հաղորդագրությունն ուղարկվում է կարգավորված մոդելին․ secret guard, dedupe և rate limit կան։ Սահմանիր `autoExtract: false`, եթե չես ուզում այդ լրացուցիչ կանչը։ Որոնումն ու ranking-ը տեղային են և մոդել չեն կանչում։
+- **Ապահով գրառում։** SQLite transactions, օրական JSON backup և ավտոմատ վերականգնում։
 - **Գաղտնիքների պաշտպան։** Չի պահում գաղտնաբառերի, API բանալիների, JWT-ների և `user:pass@host` հղումների նման բաներ։
 - **Backup-ները սովորական JSON են։** Եթե զգայուն հիշողություն ջնջեցիր, backup-ներն էլ ջնջիր։
 
 ## ❓ Հաճախ տրվող հարցեր
 
-**Աշխատում է առանց ինտերնետի՞։** Այո։ Ամեն ինչ տեղային է։
+**Աշխատում է առանց ինտերնետի՞։** Պահեստավորումը, որոնումն ու injection-ը՝ այո։ Auto-extraction-ին պետք է ընտրված մոդելը․ `autoExtract: false`՝ լրացուցիչ կանչերը փակելու համար։
 
 **Դանդաղեցնում է զրույցնե՞րը։** Ոչ։ Ավելացնում է մի փոքր տեքստ և ոչ մի լրացուցիչ հարցում։
 
@@ -210,7 +202,7 @@ memory/
 
 **Ինչպե՞ս backup անել կամ տեղափոխել։** Պատճենիր ամբողջ `memory/` պանակը։
 
-**Ինչպե՞ս սկսել զրոյից։** Ջնջիր `memories.json`-ը և `notes/`-ը, ապա վերագործարկիր OpenCode-ը։
+**Ինչպե՞ս սկսել զրոյից։** Ջնջիր `memories.sqlite`-ը (և եթե կա՝ հին `memories.json`-ը) ու `notes/`-ը, ապա վերագործարկիր OpenCode-ը։
 
 ## 🧑‍💻 Մշակում
 

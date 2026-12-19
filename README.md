@@ -4,7 +4,7 @@
 
 **Local-first long-term memory for OpenCode — your assistant finally remembers you.**
 
-Plain files on your computer. No cloud. No telemetry. Model-free retrieval — no extra model calls to search or rank.
+SQLite and Markdown on your computer. No cloud storage or telemetry. Search and ranking stay local and make no extra model calls; optional auto-extraction sends the last user message to your configured model (see Privacy & safety).
 
 [![CI](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml/badge.svg)](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pouya-nasiri-2008/opencode-memory-local?color=success)](https://github.com/pouya-nasiri-2008/opencode-memory-local/releases)
@@ -37,7 +37,7 @@ AI:   (already knows: Docker deploys, short answers)
 
 Everything is stored **on your machine** in two simple things: one SQLite file (`memories.sqlite`, transactional writes — your JSON exports and daily backups stay plain JSON) and a folder of `.md` files.
 
-> 💡 The plugin is the tool. Your memories are yours — they never leave your computer and are never uploaded to GitHub.
+> 💡 The plugin is the tool. Your stored memories stay on this device. If auto-extraction is enabled, the last user message is sent to your configured model provider; nothing is uploaded to GitHub.
 
 ## 🚀 Install
 
@@ -45,6 +45,7 @@ Everything is stored **on your machine** in two simple things: one SQLite file (
 host (Bun ≥ 1.3) on Windows/macOS/Linux including ARM64; the deterministic
 core also runs under Node ≥ 22.18 (SQLite via `node:sqlite` where
 available, legacy JSON store otherwise — see `scripts/node-smoke.mjs`).
+See [User coverage](USER-COVERAGE.md) for supported user profiles and known limits.
 
 ### The easy way (GitHub)
 
@@ -101,6 +102,14 @@ printf '# My network\n- NAS at 192.168.1.20\n- VPN uses WireGuard\n' \
 ```
 
 Then run `/memory sync` (the plugin also syncs on startup).
+
+### Choose how extraction works
+
+`autoExtract` is **on by default**. When a session goes idle, the last user
+message is sent to your configured model for extraction; any result is staged
+for review/corroboration, not activated immediately. If you want no extra model
+calls, set `"autoExtract": false` — manual memory tools and local search still
+work. See [Privacy & safety](#-privacy--safety) for details.
 
 ## 🗂 What can be remembered?
 
@@ -210,7 +219,7 @@ the counts without writing anything. Existing ids are never
 overwritten; a fact that already exists under a different id is merged instead
 of duplicated, so importing the same file twice is safe. Notes are ordinary
 Markdown files, not part of the JSON snapshot — copy `notes/` next to
-`memories.json` when moving to a new machine, then run `/memory sync`.
+`memories.sqlite` when moving to a new machine, then run `/memory sync`.
 
 ## 💬 The `/memory` command
 
@@ -236,11 +245,11 @@ Markdown files, not part of the JSON snapshot — copy `notes/` next to
 
 ## ⚙️ Configuration
 
-All options are optional. Defaults are safe.
+All options are optional. Note: `autoExtract` is on by default; if you do not want extra model calls, set it to `false`.
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `dataDir` | OpenCode data dir + `/memory` | Where `memories.json` and `backups/` live. `~` works. |
+| `dataDir` | OpenCode data dir + `/memory` | Where `memories.sqlite`, legacy migration files, and `backups/` live. `~` and environment variables work. |
 | `notesDir` | `<dataDir>/notes` | Your Markdown notes folder. |
 | `maxChars` | `3000` | Size budget for the injected memory list. |
 | `maxMemoryChars` | auto | Max characters per memory in the injected list. `0` disables the cap; when unset, long entries are shortened only if the budget is tight. |
@@ -249,7 +258,7 @@ All options are optional. Defaults are safe.
 | `episodeGraceDays` | `30` | Days after expiry before startup maintenance deletes an expired state/handoff. `0` keeps expired episodes on disk. |
 | `backups` | `7` | Daily backups to keep. `0` disables backups. |
 | `inject` | `true` | Set `false` to keep the tools but stop injecting memories. |
-| `autoExtract` | `true` | Automatically extract durable facts when a session goes idle (one extra model call, deduped and rate-limited; extracted facts are staged as candidates for `memory_review`, never saved directly; set `false` to disable). |
+| `autoExtract` | `true` | When a session goes idle, send the last user message to the configured model for extraction (deduped and rate-limited). Results are staged as candidates for `memory_review`, never activated directly. Set `false` for no extra extraction calls. |
 | `extractModel` | current model | Model used by `memory_extract` / `autoExtract`. |
 | `aliases` | — | Extra synonym groups for any language, e.g. `[["colleague", "همکار", "колега"]]`. |
 
@@ -265,10 +274,12 @@ Inside you will find:
 
 ```text
 memory/
-├── memories.json   ← all memories
+├── memories.sqlite ← memories + staged candidates (SQLite)
+├── memories.json.migrated      ← kept after legacy migration, if present
+├── candidates.json.migrated    ← kept after legacy migration, if present
 ├── lexicon.json    ← optional custom synonyms (any language)
 ├── notes/          ← your Markdown notes
-└── backups/        ← one backup per day
+└── backups/        ← daily JSON snapshots
 ```
 
 ## 🗒 Notes = your personal wiki
@@ -313,7 +324,7 @@ You can add your own synonyms without touching the code (see below).
 
 ### Add your own language
 
-Either put a `lexicon.json` next to `memories.json`:
+Either put a `lexicon.json` next to `memories.sqlite`:
 
 ```json
 [
@@ -327,15 +338,15 @@ list of words that mean the same thing; at least two words are required.
 
 ## 🔒 Privacy & safety
 
-- **100% local.** Nothing is uploaded anywhere. No account, no cloud, no analytics.
-- **One narrow exception:** auto-extraction is on by default — when a session goes idle, your configured model gets your last message and pulls out durable facts (secret-guarded, deduped across restarts, at most one call per 30s). Set `"autoExtract": false` to turn it off. Search, ranking and injection never call a model.
+- **Local storage, no cloud sync or telemetry.** Active memories and notes stay on your machine; backups and exports are local files unless you choose to move them.
+- **Auto-extraction is the network boundary:** it is on by default. When a session goes idle, the configured model provider receives the last user message for extraction (secret-guarded, deduped across restarts, rate-limited to at most one call per 30s). Set `"autoExtract": false` for no extra extraction calls. Search, ranking and injection remain local and model-free.
 - **Safe writes.** SQLite transactions (full-sync + diff per write), plus daily JSON backups and automatic recovery if the file is damaged.
 - **Secret guard.** It refuses to save things that look like passwords, API keys, JWTs or `user:pass@host` links. This is a heuristic — still don't paste real secrets.
 - **Backups are plain JSON.** Delete them if you remove sensitive memories.
 
 ## ❓ FAQ
 
-**Does it work offline?** Yes. Everything is local; only your normal model calls go online.
+**Does it work offline?** Storage, search and injection do. Auto-extraction needs your configured model; disable it with `"autoExtract": false` to avoid those additional calls.
 
 **Will it slow down my chats?** No. It adds a small text block, uses no embeddings, and the only extra request is the occasional idle auto-extract call (disable with `"autoExtract": false`).
 

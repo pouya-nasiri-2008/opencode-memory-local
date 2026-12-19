@@ -8,7 +8,7 @@
 
 [![CI](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml/badge.svg)](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pouya-nasiri-2008/opencode-memory-local?color=success)](https://github.com/pouya-nasiri-2008/opencode-memory-local/releases)
-[![Tests](https://img.shields.io/badge/tests-21%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
+[![Tests](https://img.shields.io/badge/tests-162%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 [English](README.md) · [کوردیی سۆرانی](README.ckb.md) · [Kurdî](README.kmr.md) · [Հայերեն](README.hy.md) · [Ελληνικά](README.el.md)
@@ -17,7 +17,7 @@
 
 ---
 
-> **بە کورتی:** ئەمە پلاگینێکە بۆ OpenCode کە شتە گرنگەکانت لەبیر دەگرێت و لە هەر دانیشتنێکی نوێدا بۆت دەگەڕێنێتەوە. هەموو زانیارییەکان لەسەر کۆمپیوتەری خۆت دەمێنن — نە هەور، نە شوێنپێهەڵگرتن.
+> **بە کورتی:** ئەمە پلاگینێکە بۆ OpenCode کە شتە گرنگەکانت لەبیر دەگرێت و لە هەر دانیشتنێکی نوێدا بۆت دەگەڕێنێتەوە. بیرەوەرییەکان لە SQLite و تێبینییەکانت لە Markdown لەسەر ئامێری خۆت دەمێنن؛ هیچ هاوکاتکردنێکی هەوری نییە.
 
 ## ئەمە بۆ چییە؟
 
@@ -39,9 +39,9 @@ AI:  پاشەکەوت کرا ✔
 AI:  (پێشتر دەزانێت: Docker، وەڵامی کورت)
 ```
 
-هەموو شتێک لەسەر ئامێری خۆتە و تەنها لە دوو شتدا هەڵدەگیرێت: فایلێکی JSON و فایلێکی `.md`.
+زانیارییە چالاکەکانت لە فایلێکی SQLite (`memories.sqlite`) هەڵدەگیرێن و تێبینییەکانت فایلە Markdown ـن؛ پاشەکەوت و export ـەکان JSON ـی سادەن.
 
-> 💡 پلاگین تەنها ئامرازە. بیرەوەرییەکان هی خۆتن — هەرگیز لە کۆمپیوتەرەکەت دەرناچن و بۆ GitHub ناپێڕدرێن.
+> 💡 بیرەوەرییە هەڵگیراوەکان لەسەر ئەم ئامێرە دەمێنن. ئەگەر auto-extraction چالاک بێت، پەیامی کۆتایی بۆ مۆدێلی ڕێکخراوت دەنێردرێت؛ هیچ شتێک بۆ GitHub upload ناکرێت.
 
 ## چۆن دایدەمەزرێنم؟
 
@@ -50,14 +50,6 @@ AI:  (پێشتر دەزانێت: Docker، وەڵامی کورت)
 ```sh
 opencode plugin add github:pouya-nasiri-2008/opencode-memory-local
 ```
-
-### لە npm
-
-```sh
-opencode plugin add opencode-memory-local
-```
-
-> 📦 بڵاوکردنەوە لە npm لە ڕێگادایە. ئێستا دامەزراندن لە GitHub کار دەکات.
 
 ### بە دەستی
 
@@ -70,7 +62,7 @@ opencode plugin add opencode-memory-local
 }
 ```
 
-لەگەڵ ڕێکخستن:
+لەگەڵ ڕێکخستن (ئەم نموونەیە دەرهێنانی خۆکار ناچالاک دەکات):
 
 ```jsonc
 {
@@ -157,17 +149,17 @@ printf '# تۆڕی من\n- NAS لە 192.168.1.20\n- VPN بە WireGuard\n' \
 
 ## ڕێکخستن
 
-هەموو ڕێکخستنەکان ئارەزوومەندانەن و بنەڕەتەکان پارێزراون.
+هەموو ڕێکخستنەکان ئارەزوومەندانەن. ئاگاداربە: `autoExtract` بە بنەڕەت چالاکە؛ بۆ نەکردنی بانگی زیادەی مۆدێل `false`ی بکە.
 
 | ڕێکخستن | بنەڕەت | مانا |
 | --- | --- | --- |
-| `dataDir` | فایلی داتای OpenCode + `/memory` | شوێنی `memories.json` و `backups/` |
+| `dataDir` | فایلی داتای OpenCode + `/memory` | شوێنی `memories.sqlite`، فایلی گواستنەوەی JSON ـی کۆن و `backups/` |
 | `notesDir` | `<dataDir>/notes` | فایلی تێبینییەکان |
 | `maxChars` | `3000` | ئەندازەی لیستی زیادکراو |
 | `noteIndexChars` | `600` | ئەندازەی لیستی ناونیشانی تێبینییەکان |
 | `backups` | `7` | ژمارەی پاشەکەوتی ڕۆژانە |
 | `inject` | `true` | `false` = ئامرازەکان دەمێنن بەڵام هیچ زیاد ناکرێت |
-| `autoExtract` | `false` | دوای هەر نۆرەیەک خۆکارانە دەردەهێنێت (پەیوەندییەکی زیادە) |
+| `autoExtract` | `true` | دوای idleبوونی شێشن، پەیامی کۆتایی بۆ مۆدێلی ڕێکخراو دەنێرێت بۆ دەرهێنان؛ کاندیدا پاشەکەوت دەکرێت، ڕاستەوخۆ چالاک نابێت. `false` بکە بۆ ناچالاککردن. |
 | `extractModel` | مۆدێلی ئێستا | مۆدێل بۆ `memory_extract` / `autoExtract` |
 
 ## داتاکانم لە کوێن؟
@@ -182,9 +174,9 @@ printf '# تۆڕی من\n- NAS لە 192.168.1.20\n- VPN بە WireGuard\n' \
 
 ```text
 memory/
-├── memories.json   ← هەموو بیرەوەرییەکان
-├── notes/          ← تێبینییەکانت
-└── backups/        ← ڕۆژانە یەک پاشەکەوت
+├── memories.sqlite ← بیرەوەرییە چالاکەکان و کاندیداکان
+├── notes/          ← تێبینییەکانت (Markdown)
+└── backups/        ← وێنەی JSON ـی ڕۆژانە
 ```
 
 ## تێبینییەکان = ویکیی خۆت
@@ -196,15 +188,15 @@ memory/
 
 ## تایبەتی و ئاسایش
 
-- **هەموو شتێک لەسەر ئامێری خۆتە.** هیچ شتێک ناپێڕدرێت: نە هەژمار، نە هەور، نە ئامار.
-- **هیچ پەیوەندییەکی زیادە بە مۆدێل نییە** بە بنەڕەت (`autoExtract` داخراوە).
-- **نووسین پارێزراوە.** فایلێکی کاتی + `fsync` + `rename`، لەگەڵ پاشەکەوتی ڕۆژانە و چاککردنەوەی خۆکار.
+- **هەڵگرتنەوە لوکالە؛ syncی هەوری و telemetry نییە.** SQLite، تێبینی و backup ـەکان لەسەر ئامێری خۆتن.
+- **دەرهێنانی خۆکار بە بنەڕەت چالاکە.** کاتێک شێشن idle دەبێت، پەیامی کۆتایی بۆ مۆدێلی ڕێکخراوت دەنێردرێت؛ secret guard، dedupe و سنووری بانگ هەیە. `autoExtract: false` بکە بۆ داخستنی. گەڕان و ranking لوکالن و بانگی مۆدێل ناکەن.
+- **نووسین پارێزراوە.** SQLite transaction، پاشەکەوتی JSON ـی ڕۆژانە و چاککردنەوەی خۆکار.
 - **پارێزەری نهێنی.** ئەو شتانەی لە وشەی نهێنی، کلیلی API، JWT یان لینکی `user:pass@host` دەچن پاشەکەوت ناکرێن.
 - **پاشەکەوتییەکان JSON ی سادەن.** ئەگەر بیرەوەرییەکی هەستیارت سڕیەوە، پاشەکەوتییەکانیش بسڕەوە.
 
 ## پرسیارە باوەکان
 
-**بێ ئینتەرنێت کار دەکات؟** بەڵێ، هەموو شتێک لەسەر ئامێرەکەتە.
+**بێ ئینتەرنێت کار دەکات؟** هەڵگرتنەوە، گەڕان و context بەڵێ؛ دەرهێنانی خۆکار پێویستی بە مۆدێلی ڕێکخراوە. `autoExtract: false` بکە ئەگەر ناتەوێت بانگی زیادە بکرێت.
 
 **OpenCode خاو دەکات؟** نەخێر، تەنها دەقێکی بچووک زیاد دەکات.
 
@@ -214,7 +206,7 @@ memory/
 
 **چۆن پاشەکەوت بکەم یان بیگوازمەوە؟** هەموو فایلی `memory/` کۆپی بکە.
 
-**چۆن لە سەرەتاوە دەست پێبکەم؟** `memories.json` و `notes/` بسڕەوە و OpenCode لە نوێوە بکەرەوە.
+**چۆن لە سەرەتاوە دەست پێبکەم؟** `memories.sqlite` (و هەر `memories.json` ـێکی کۆن) و `notes/` بسڕەوە و OpenCode لە نوێوە بکەرەوە.
 
 ## بۆ گەشەپێدەران
 
