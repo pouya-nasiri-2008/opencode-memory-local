@@ -85,6 +85,8 @@ OpenCode-ը ինքն է վերաբեռնում plugin-ները։ `/reload`-ը ս
 3. Օգնականը պահում է։ Հաջորդ զրույցում արդեն գիտի։
 4. Գրիր `/memory`՝ պահվածը տեսնելու համար։
 
+**Auto-extraction:** լռելյայն միացված է․ երբ սեսիան idle է, վերջին user հաղորդագրությունն ուղարկվում է կարգավորված մոդելին։ Արդյունքները candidates են և մինչև հաստատվելը ակտիվ չեն դառնում։ Ստուգիր `/memory review list`-ով, հետո ընտրիր `confirm` կամ `reject`։ Լրացուցիչ կանչերը փակելու համար դիր `autoExtract: false`։
+
 Կարող ես նշումներ ավելացնել նաև ձեռքով՝
 
 ```sh
@@ -123,7 +125,8 @@ Plugin-ը գրանցում է `memory` namespace։ Մոդելները տեսնո
 | `memory_doctor` | Տեղային ստուգում՝ կրկնօրինակներ, բացակայող ֆայլեր |
 | `memory_stats` | Քանակ, չափ, պիտակներ |
 | `memory_compact` | Միավորում է մոտ հիշողությունները |
-| `memory_extract` | Մոդելով փաստեր հանում (tokens, ըստ ցանկության) |
+| `memory_extract` | Մոդելով փաստեր է հանում և դնում candidates (tokens) |
+| `memory_review` | Ցույց է տալիս candidates-ը՝ հաստատել կամ մերժել |
 
 ## 💬 `/memory` հրամանը
 
@@ -141,6 +144,9 @@ Plugin-ը գրանցում է `memory` namespace։ Մոդելները տեսնո
 /memory compact         միավորել մոտերը
 /memory sync            նշումների նոր ինդեքս
 /memory extract         վերջին հաղորդագրից հանել (tokens)
+/memory review list     տեսնել extraction candidates-ը
+/memory review confirm <ID>   հաստատել candidate-ը
+/memory review reject <ID>    մերժել candidate-ը
 ```
 
 ## ⚙️ Կարգավորում

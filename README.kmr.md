@@ -89,6 +89,8 @@ OpenCode pêvekan bi xwe nû dike. `/reload` her tiştî ji nû ve bar dike.
 3. Alîkar tomar dike û di sohbeta bê de berê dizane.
 4. `/memory` binivîse da ku her tiştê tomarkirî bibînî.
 
+**Auto-extraction:** bi xwerû vekirî ye; dema danişîn idle dibe peyama dawî diçe cem modela te ya mîhengkirî. Encaman wek candidates tên parastin û heta piştrastkirinê çalak nabin. `/memory review list` bike, paşê `confirm` an `reject`; ji bo bangên zêde, `autoExtract: false` mîheng bike.
+
 Tu dikarî bi destan jî nîşe zêde bikî:
 
 ```sh
@@ -127,7 +129,8 @@ Pêvek navek taybet bi navê `memory` tomar dike. Model wan wek `memory_*` dibî
 | `memory_doctor` | Kontrola tenduristiyê: dubare, pelên winda |
 | `memory_stats` | Hejmar, mezinahî û tag |
 | `memory_compact` | Bîranînên nêzî hev yek dike |
-| `memory_extract` | Bi modelê rastiyan derdixe (tokens, bijarte) |
+| `memory_extract` | Bi modelê rastiyan derdixe û wek candidate datîne (token) |
+| `memory_review` | Candidates dibîne, piştrast dike an red dike |
 
 ## Fermana `/memory`
 
@@ -145,6 +148,9 @@ Pêvek navek taybet bi navê `memory` tomar dike. Model wan wek `memory_*` dibî
 /memory compact         yên nêzî hev yek bike
 /memory sync            nîşeyan nû bike
 /memory extract         ji peyama dawî derxe (tokens)
+/memory review list     candidates bibîne
+/memory review confirm <id>   candidate çalak bike
+/memory review reject <id>    candidate red bike
 ```
 
 ## Mîheng

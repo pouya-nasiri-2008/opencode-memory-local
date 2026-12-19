@@ -28,7 +28,7 @@ Last reviewed: 2026-12-19. This is a practical coverage map, not a promise that 
 ## Near-term sequence
 
 - **P0 — Trustworthy documentation (done 2026-12-19):** aligned English, Sorani, Kurmanji, Armenian and Greek READMEs on SQLite storage, default auto-extraction, GitHub-only installation and the model-call/privacy boundary; added an English first-run choice.
-- **P1 — First-run clarity:** continue with a concise guide to candidate review/corroboration, project vs global scope, and the basic `/memory` workflow in every locale.
+- **P1 — First-run clarity (done 2026-12-19):** translated quick starts now explain that auto-extraction stages candidates, how to review/confirm/reject them, and how to opt out. Next: improve candidate-review and project/global scope help in the full command/tool reference.
 - **P2 — Multi-device design:** evaluate opt-in end-to-end-encrypted sync without syncing a live SQLite file; define key recovery and conflict behavior before implementation.
 - **P3 — Dogfood evidence:** collect only user-authorized, synthetic/minimal failure examples; measure retrieval/continuity before changing ranking or adding cognitive metadata.
 

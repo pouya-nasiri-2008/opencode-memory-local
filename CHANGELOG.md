@@ -12,10 +12,11 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   known gaps (privacy/offline boundary, multilingual quality, portability,
   teams, large corpora), principles for optional features, and a
   needs-driven sequence instead of claiming universal fit.
-- First-run extraction choice: the English README now states up front that
-  `autoExtract` is on by default, sends the last user message to the
-  configured model, and stages results; it shows the opt-out while preserving
-  manual tools and local retrieval.
+- First-run extraction choice: READMEs now state that `autoExtract` is on
+  by default, sends the last user message to the configured model, and stages
+  results; they show the opt-out while preserving manual tools and local
+  retrieval. Sorani, Kurmanji, Armenian and Greek quick starts also explain
+  how to list/confirm/reject staged candidates.
 
 ### Changed
 

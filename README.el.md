@@ -85,6 +85,8 @@ opencode plugin add github:pouya-nasiri-2008/opencode-memory-local
 3. Ο βοηθός το αποθηκεύει. Στην επόμενη συζήτηση το ξέρει ήδη.
 4. Γράψε `/memory` για να δεις τι έχει αποθηκευτεί.
 
+**Auto-extraction:** είναι ενεργό από προεπιλογή· όταν η συνεδρία γίνει idle, το τελευταίο μήνυμα χρήστη στέλνεται στο μοντέλο που έχεις ρυθμίσει. Τα αποτελέσματα μπαίνουν σε candidates και δεν ενεργοποιούνται πριν τα επιβεβαιώσεις. Δες `/memory review list` και μετά επίλεξε `confirm` ή `reject`. Για να κλείσεις τις πρόσθετες κλήσεις, βάλε `autoExtract: false`.
+
 Μπορείς να προσθέσεις σημειώσεις και χειροκίνητα:
 
 ```sh
@@ -123,7 +125,8 @@ printf '# Το δίκτυό μου\n- NAS στο 192.168.1.20\n- VPN με WireGu
 | `memory_doctor` | Τοπικοί έλεγχοι υγείας |
 | `memory_stats` | Πλήθος, μέγεθος, ετικέτες |
 | `memory_compact` | Συγχωνεύει κοντινές μνήμες |
-| `memory_extract` | Εξάγει γεγονότα με μοντέλο (tokens, προαιρετικό) |
+| `memory_extract` | Εξάγει γεγονότα με μοντέλο και τα βάζει σε candidates (tokens) |
+| `memory_review` | Δείχνει candidates για επιβεβαίωση ή απόρριψη |
 
 ## 💬 Η εντολή `/memory`
 
@@ -141,6 +144,9 @@ printf '# Το δίκτυό μου\n- NAS στο 192.168.1.20\n- VPN με WireGu
 /memory compact         συγχώνευση κοντινών
 /memory sync            νέα ευρετηρίαση σημειώσεων
 /memory extract         εξαγωγή από το τελευταίο μήνυμα (tokens)
+/memory review list     προβολή candidates
+/memory review confirm <ID>   επιβεβαίωση candidate
+/memory review reject <ID>    απόρριψη candidate
 ```
 
 ## ⚙️ Ρυθμίσεις
