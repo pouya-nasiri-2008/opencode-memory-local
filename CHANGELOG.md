@@ -16,6 +16,16 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Sync P2b providers (`src/sync-provider.ts`, no commands/hooks yet): plain
+  no-key snapshot serialize/validate in `src/sync.ts`; `SyncProvider`
+  interface (`read`/`write` with etag/`ifMatch`); `FolderSyncProvider`
+  (content-hash etags, atomic writes, conditional-write conflicts) and
+  `GoogleDriveSyncProvider` (Google OAuth device flow with `drive.appdata`
+  scope only, proactive/reactive token refresh, appDataFolder
+  create/upload/read, ETag pre-check and 412 mapping to `SyncConflictError`).
+  19 new tests (206 total) run fully offline against a fake Google and temp
+  folders.
+
 - Sync P2a pure core (`src/sync.ts`, no network/OAuth/commands yet): random
   256-bit recovery keys with Base32 checksum, gzip + AES-256-GCM authenticated
   snapshot envelopes with key fingerprint, strict snapshot validation, and
