@@ -29,7 +29,7 @@ Last reviewed: 2026-12-19. This is a practical coverage map, not a promise that 
 
 - **P0 — Trustworthy documentation (done 2026-12-19):** aligned English, Sorani, Kurmanji, Armenian and Greek READMEs on SQLite storage, default auto-extraction, GitHub-only installation and the model-call/privacy boundary; added an English first-run choice.
 - **P1 — First-run clarity (done 2026-12-19):** translated quick starts now explain that auto-extraction stages candidates, how to review/confirm/reject them, and how to opt out. Next: improve candidate-review and project/global scope help in the full command/tool reference.
-- **P2 — Multi-device sync design (done 2026-12-19):** [`SYNC-DESIGN.md`](SYNC-DESIGN.md) specifies opt-in end-to-end-encrypted snapshot sync; Google Drive hidden `appDataFolder` via OAuth device flow (no Gmail/Drive-wide access), recovery key, three-way merge/conflict retention, safety rules and a folder-provider fallback. Next: implement P2a pure crypto/merge core on a branch + PR before any network code.
+- **P2 — Multi-device sync (in progress):** [`SYNC-DESIGN.md`](SYNC-DESIGN.md) specifies opt-in end-to-end-encrypted snapshot sync; Google Drive hidden `appDataFolder` via OAuth device flow (no Gmail/Drive-wide access), recovery key, three-way merge/conflict retention, safety rules and a folder-provider fallback. P2a pure crypto/merge core is implemented (`src/sync.ts`, 25 tests); next: P2b provider layer (folder provider and Google Drive adapter) on a branch + PR, then commands/hooks.
 - **P3 — Dogfood evidence:** collect only user-authorized, synthetic/minimal failure examples; measure retrieval/continuity before changing ranking or adding cognitive metadata.
 
 ## Explicit non-goals for “all users”

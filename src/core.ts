@@ -322,7 +322,7 @@ function coerceEpistemic(raw: any): import("./human.ts").EpistemicType | undefin
     : undefined
 }
 
-function coerceMemory(raw: any): Memory | undefined {
+export function coerceMemory(raw: any): Memory | undefined {
   if (!raw || typeof raw.text !== "string") return undefined
   const now = Date.now()
   const createdAt = Number(raw.createdAt)
