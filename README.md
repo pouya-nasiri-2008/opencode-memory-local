@@ -4,11 +4,11 @@
 
 **Local-first long-term memory for OpenCode — your assistant finally remembers you.**
 
-SQLite and Markdown on your computer. No cloud storage or telemetry. Search and ranking stay local and make no extra model calls; optional auto-extraction sends the last user message to your configured model (see Privacy & safety).
+SQLite and Markdown on your computer. Optional cloud sync is off by default and never required; no telemetry. Search and ranking stay local and make no extra model calls; optional auto-extraction sends the last user message to your configured model (see Privacy & safety).
 
 [![CI](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml/badge.svg)](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pouya-nasiri-2008/opencode-memory-local?color=success)](https://github.com/pouya-nasiri-2008/opencode-memory-local/releases)
-[![Tests](https://img.shields.io/badge/tests-206%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
+[![Tests](https://img.shields.io/badge/tests-221%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 [English](README.md) · [کوردیی سۆرانی](README.ckb.md) · [Kurdî](README.kmr.md) · [Հայերեն](README.hy.md) · [Ελληνικά](README.el.md)
@@ -221,6 +221,49 @@ of duplicated, so importing the same file twice is safe. Notes are ordinary
 Markdown files, not part of the JSON snapshot — copy `notes/` next to
 `memories.sqlite` when moving to a new machine, then run `/memory sync`.
 
+### Optional cloud sync (multi-device)
+
+Off by default. Local storage stays the source of truth; cloud is an explicit
+opt-in layer for using the same memories on several machines. Two transports —
+pick one:
+
+- **Sync folder (no sign-in):** set the plugin option `"syncFolder"` to a
+  folder kept in sync by Google Drive desktop, OneDrive, Dropbox, etc. The
+  plugin stores one snapshot file there and merges safely (it never syncs the
+  live SQLite file).
+- **Google sign-in:** create an OAuth client in Google Cloud Console (enable
+  the Drive API; client type **TVs and Limited Input devices**), then set
+  `"googleClientId"` / `"googleClientSecret"` (or the env vars
+  `OPENCODE_MEMORY_GOOGLE_CLIENT_ID` / `OPENCODE_MEMORY_GOOGLE_CLIENT_SECRET`)
+  and run `/memory cloud login`. Sign-in happens in your browser; the plugin
+  only gets access to its own hidden Drive folder (`drive.appdata`) — not
+  Gmail, not your other files, and there is no plugin account to create.
+
+| Command | What it does |
+| --- | --- |
+| `/memory cloud login` | Sign in with your Google account (browser approval) |
+| `/memory cloud status` | Provider, mode, auto-sync, last sync, conflicts |
+| `/memory cloud sync` | Pull, three-way merge, push |
+| `/memory cloud push` / `pull` | One-way upload / download + merge |
+| `/memory cloud auto on\|off` | Auto-sync on startup and after changes (off by default) |
+| `/memory cloud logout` | Remove + revoke this device's sign-in |
+| `/memory cloud purge` | Delete the remote snapshot and reset sync state |
+
+**Privacy, honestly:** standard mode stores a plain JSON snapshot inside your
+own Drive folder. It is protected by your Google account, TLS and Drive
+encryption — Google can technically read it, the same trust level as a file in
+Drive. For end-to-end encryption use **private mode**:
+`/memory cloud private setup` generates a recovery key (shown once — keep it
+safe); other devices join with `/memory cloud private join <key>`. In private
+mode Google only ever sees ciphertext, but losing the key means losing access
+to the cloud copy.
+
+Conflicting edits on two devices merge without data loss: the newer version
+wins and the loser is kept in `sync/conflicts.json` on the device that ran the
+sync. A missing or corrupt remote snapshot stops sync instead of deleting
+local memories, and every applied merge first writes a rolling backup
+(`sync/pre-sync-backup.json`). Full design: [`SYNC-DESIGN.md`](SYNC-DESIGN.md).
+
 ## 💬 The `/memory` command
 
 `/memory` costs **no model tokens** — it just prints a message.
@@ -241,6 +284,10 @@ Markdown files, not part of the JSON snapshot — copy `notes/` next to
 /memory import <file>   merge memories from JSON (--dry-run previews)
 /memory handoff <text>  leave a summary for the next chat/model
 /memory extract         extract facts from the latest message (uses tokens)
+/memory cloud status    cloud provider/mode/auto/last-sync/conflicts
+/memory cloud sync      pull + merge + push (see cloud sync above)
+/memory cloud login     sign in with Google in your browser
+/memory cloud private setup   end-to-end encrypted mode (recovery key shown once)
 ```
 
 ## ⚙️ Configuration
@@ -261,6 +308,8 @@ All options are optional. Note: `autoExtract` is on by default; if you do not wa
 | `autoExtract` | `true` | When a session goes idle, send the last user message to the configured model for extraction (deduped and rate-limited). Results are staged as candidates for `memory_review`, never activated directly. Set `false` for no extra extraction calls. |
 | `extractModel` | current model | Model used by `memory_extract` / `autoExtract`. |
 | `aliases` | — | Extra synonym groups for any language, e.g. `[["colleague", "همکار", "колега"]]`. |
+| `syncFolder` | — | Folder for snapshot sync (no sign-in needed). Takes precedence over Google sign-in. See [cloud sync](#optional-cloud-sync-multi-device). |
+| `googleClientId` / `googleClientSecret` | env vars | Google OAuth client for `/memory cloud login` (client type "TVs and Limited Input devices"), or `OPENCODE_MEMORY_GOOGLE_CLIENT_ID` / `OPENCODE_MEMORY_GOOGLE_CLIENT_SECRET`. |
 
 ## 📍 Where is my data?
 
@@ -279,7 +328,8 @@ memory/
 ├── candidates.json.migrated    ← kept after legacy migration, if present
 ├── lexicon.json    ← optional custom synonyms (any language)
 ├── notes/          ← your Markdown notes
-└── backups/        ← daily JSON snapshots
+├── backups/        ← daily JSON snapshots
+└── sync/           ← only if cloud sync is used: token, base, state, conflicts, key (private mode)
 ```
 
 ## 🗒 Notes = your personal wiki
@@ -338,7 +388,7 @@ list of words that mean the same thing; at least two words are required.
 
 ## 🔒 Privacy & safety
 
-- **Local storage, no cloud sync or telemetry.** Active memories and notes stay on your machine; backups and exports are local files unless you choose to move them.
+- **Local by default; cloud only if you opt in.** Active memories and notes stay on your machine; backups and exports are local files unless you choose to move them. Optional cloud sync (`/memory cloud`) is off until you configure a sync folder or sign in with Google — see [Optional cloud sync](#optional-cloud-sync-multi-device). No telemetry ever.
 - **Auto-extraction is the network boundary:** it is on by default. When a session goes idle, the configured model provider receives the last user message for extraction (secret-guarded, deduped across restarts, rate-limited to at most one call per 30s). Set `"autoExtract": false` for no extra extraction calls. Search, ranking and injection remain local and model-free.
 - **Safe writes.** SQLite transactions (full-sync + diff per write), plus daily JSON backups and automatic recovery if the file is damaged.
 - **Secret guard.** It refuses to save things that look like passwords, API keys, JWTs or `user:pass@host` links. This is a heuristic — still don't paste real secrets.

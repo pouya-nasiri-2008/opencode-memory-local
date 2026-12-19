@@ -1,10 +1,10 @@
 # Optional cloud sync — design
 
-Status: **P2a core + P2b providers implemented** (2026-12-19; `src/sync.ts`,
-`src/sync-provider.ts`, `test/sync.test.ts`, `test/sync-provider.test.ts`).
-Commands, token/key file state and auto-sync hooks are not implemented yet
-(P2c). Local storage stays the default and source of truth; cloud sync is an
-explicit opt-in layer.
+Status: **P2a–P2d implemented** (2026-12-19; `src/sync.ts`,
+`src/sync-provider.ts`, `src/sync-engine.ts`, wired into `src/index.ts` as
+`/memory cloud`). Remaining: real-account verification once the owner
+registers a Google OAuth client. Local storage stays the default and source
+of truth; cloud sync is an explicit opt-in layer.
 
 Owner decision (2026-12-19): the standard cloud mode uses **only the user's
 Google account** — no plugin account, no separate recovery key. Data is
@@ -229,13 +229,19 @@ does not enable auto-extraction or vice versa.
    covers folder roundtrip/conflicts and a fake Google for scope, polling,
    slow_down, denied, timeout, 401-refresh retry, missing file and 412.
    Standard mode uses no key.
-3. **P2c — standard commands/state:** `/memory cloud login|status|sync|push|pull|auto|logout|purge`,
-   token/base/state/conflict files, config/env client credentials, doctor
-   checks; no key or setup step.
-4. **P2d — automation, optional private mode and docs:** optional auto
-   pull/push hooks, `/memory cloud private setup|join` using the P2a envelope,
-   translations, setup guide, real-account manual verification; branch + PR +
-   CI first.
+3. **P2c — standard commands/state (done 2026-12-19):** `/memory cloud
+   login|login wait|status|sync|push|pull|auto on|off|logout|purge` in
+   `src/index.ts`; engine state (`token.json`, `base.json`, `state.json`,
+   `conflicts.json`, rolling `pre-sync-backup.json`) under `<dataDir>/sync/`;
+   credentials from plugin options or `OPENCODE_MEMORY_GOOGLE_CLIENT_ID` /
+   `OPENCODE_MEMORY_GOOGLE_CLIENT_SECRET`; folder transport via the
+   `syncFolder` option. No key or setup step in standard mode.
+4. **P2d — automation, private mode, docs (done 2026-12-19):** opt-in auto
+   hooks (startup sync + debounced sync after mutating tools/commands);
+   `/memory cloud private setup|join <key>|off` using the P2a envelope with
+   note materialization on pull; READMEs (English, Sorani, Kurmanji,
+   Armenian, Greek) document setup, commands and the privacy boundary.
+   Left: real-account verification with a registered OAuth client.
 
 ## Deliberately deferred
 

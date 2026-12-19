@@ -16,6 +16,22 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Cloud sync complete (opt-in, off by default): `/memory cloud`
+  `login|login wait|logout|status|sync|push|pull|auto on|off|purge` plus
+  `private setup|join <key>|off` wired into the plugin (`src/index.ts` +
+  new `src/sync-engine.ts`). Standard mode signs in with the user's Google
+  account only (OAuth device flow, Drive `appDataFolder`, no key, no Gmail);
+  private mode encrypts with the P2a recovery-key envelope. Sync folder
+  transport via new `syncFolder` option; Google credentials via
+  `googleClientId`/`googleClientSecret` options or env vars. Engine keeps
+  token/base/state/conflicts + a rolling pre-sync backup under
+  `<dataDir>/sync/`, materializes pulled notes, records conflict losers, and
+  never treats a missing remote as a full deletion. Opt-in auto-sync
+  (startup + debounced after local writes) stays off until enabled. Provider
+  `remove()` + token revoke added. 15 new engine/provider tests (221 total),
+  fully offline. Real Google sign-in still needs the owner's one-time OAuth
+  client registration.
+
 - Sync P2b providers (`src/sync-provider.ts`, no commands/hooks yet): plain
   no-key snapshot serialize/validate in `src/sync.ts`; `SyncProvider`
   interface (`read`/`write` with etag/`ifMatch`); `FolderSyncProvider`

@@ -32,6 +32,8 @@ export interface SyncProvider {
     data: string,
     opts?: { ifMatch?: string },
   ): Promise<{ etag?: string }>
+  /** Delete the remote snapshot, if any. Local data is never touched. */
+  remove(): Promise<void>
 }
 
 export class SyncProviderError extends Error {
@@ -117,6 +119,17 @@ export class FolderSyncProvider implements SyncProvider {
       throw new SyncProviderError(`Could not write sync file: ${errText(err)}`)
     }
     return { etag: contentEtag(data) }
+  }
+
+  async remove(): Promise<void> {
+    try {
+      await fs.unlink(this.filePath)
+    } catch (err: any) {
+      if (err?.code === "ENOENT") return
+      throw new SyncProviderError(
+        `Could not delete sync file: ${errText(err)}`,
+      )
+    }
   }
 }
 
@@ -325,6 +338,25 @@ export async function refreshGoogleAccessToken(
     expiresAt: tokenExpiresAt(data.expires_in, now()),
     scope: data.scope ? String(data.scope) : undefined,
     tokenType: data.token_type ? String(data.token_type) : undefined,
+  }
+}
+
+/** Revoke a token at Google (used on sign-out). Best-effort by callers. */
+export async function revokeGoogleToken(
+  token: string,
+  opts: { fetchFn?: FetchFn } = {},
+): Promise<void> {
+  const fetchFn = opts.fetchFn ?? fetch
+  try {
+    await fetchFn("https://oauth2.googleapis.com/revoke", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ token }).toString(),
+    })
+  } catch (err) {
+    throw new SyncProviderError(
+      `Could not reach Google to revoke sign-in: ${errText(err)}`,
+    )
   }
 }
 
@@ -541,5 +573,18 @@ export class GoogleDriveSyncProvider implements SyncProvider {
     )
     await this.expectOk(uploadRes, "Uploading the sync snapshot")
     return { etag: uploadRes.headers.get("etag") ?? undefined }
+  }
+
+  async remove(): Promise<void> {
+    const existing = await this.findFile()
+    if (!existing) return
+    const res = await this.driveFetch(
+      `${DRIVE_FILES_URL}/${existing.id}`,
+      (token) => ({
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      }),
+    )
+    await this.expectOk(res, "Deleting the sync snapshot")
   }
 }

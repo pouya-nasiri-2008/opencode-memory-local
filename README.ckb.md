@@ -8,7 +8,7 @@
 
 [![CI](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml/badge.svg)](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pouya-nasiri-2008/opencode-memory-local?color=success)](https://github.com/pouya-nasiri-2008/opencode-memory-local/releases)
-[![Tests](https://img.shields.io/badge/tests-206%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
+[![Tests](https://img.shields.io/badge/tests-221%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 [English](README.md) · [کوردیی سۆرانی](README.ckb.md) · [Kurdî](README.kmr.md) · [Հայերեն](README.hy.md) · [Ελληνικά](README.el.md)
@@ -151,7 +151,21 @@ printf '# تۆڕی من\n- NAS لە 192.168.1.20\n- VPN بە WireGuard\n' \
 /memory review list     کاندیداکانی دەرهێنراو ببینە
 /memory review confirm <id>   کاندیدا چالاک بکە
 /memory review reject <id>    کاندیدا ڕەت بکەرەوە
+/memory cloud status    دۆخی هەوری: provider/دۆخ/auto/دوایین sync/ناکۆکییەکان
+/memory cloud sync      هێنان + یەکخستنی سێ-قۆڵی + ناردن
+/memory cloud login     بە گووگڵ بچۆژوورەوە (لە براوزەردا)
 ```
+
+## ☁️ هاوکاتکردنی هەوری ئارەزوومەندانە (فرە ئامێر)
+
+بە بنەڕەت داخراوە؛ هەڵگرتنەوە لوکال هەمیشە سەرچاوەی ڕاستەقینەیە. دوو ڕێگا هەیە، یەکێکیان هەڵبژێرە:
+
+- **فۆڵدەری هاوکاتکراو (بێ چوونەژوورەوە):** ئۆپشنی `"syncFolder"` دابنێ بۆ فۆڵدەرێک کە بە Google Drive desktop یان OneDrive یان Dropbox دەهاوکاتکرێت.
+- **چوونەژوورەوە بە گووگڵ:** OAuth clientـێک لە Google Cloud Console دروست بکە (Drive API چالاک بکە؛ جۆری **TVs and Limited Input devices**)، پاشان `"googleClientId"` / `"googleClientSecret"` دابنێ (یان گۆڕاوەکانی `OPENCODE_MEMORY_GOOGLE_CLIENT_ID` / `OPENCODE_MEMORY_GOOGLE_CLIENT_SECRET`) و `/memory cloud login` بنووسە. دەستڕاگەیشتن سنووردارە بۆ فۆڵدەرە نادیارەکەی پلاگینەکە (`drive.appdata`) — نەک Gmail و نەک فایلەکانی ترت، و هیچ هەژمارێکی نوێی پلاگین دروست نابێت.
+
+فەرمانەکان: `/memory cloud login|status|sync|push|pull|auto on|off|logout|purge|private setup|private join <key>|private off`.
+
+**تایبەتی بە ڕاستی:** دۆخی ئاسایی snapshotـێکی JSONـی ئاساییە لە فۆڵدەرە تایبەتەکەی Driveـی خۆتدا؛ بە هەژماری گووگڵت، TLS و پێوانەی Drive دەپارێزرێت — گووگڵ لە ڕووی تەکنیکییەوە دەتوانێت بیخوێنێتەوە. بۆ پێوانەی سەر-بە-سەر (E2EE) دۆخی تایبەت بەکاربهێنە: `/memory cloud private setup` کلیڵی دەرهێنان دروست دەکات (تەنها جارێک پیشان دەدرێت — بیپارێزە)، ئامێرەکانی تر بە `/memory cloud private join <key>` دادەبەسترێن. لە دۆخی تایبەتدا گووگڵ تەنها ciphertext دەبینێت، بەڵام لەدەستدانی کلیڵەکە واتە لەدەستدانی هەورییەکە.
 
 ## ڕێکخستن
 
@@ -194,7 +208,7 @@ memory/
 
 ## تایبەتی و ئاسایش
 
-- **هەڵگرتنەوە لوکالە؛ syncی هەوری و telemetry نییە.** SQLite، تێبینی و backup ـەکان لەسەر ئامێری خۆتن.
+- **هەڵگرتنەوە لوکالە؛ syncی هەوری تەنها بە هەڵبژاردنتە.** SQLite، تێبینی و backup ـەکان لەسەر ئامێری خۆتن مادام خۆت هاوکاتکردنی هەوری چالاک نەکەیت (syncFolder یان چوونەژوورەوەی گووگڵ). telemetry هەرگیز نییە.
 - **دەرهێنانی خۆکار بە بنەڕەت چالاکە.** کاتێک شێشن idle دەبێت، پەیامی کۆتایی بۆ مۆدێلی ڕێکخراوت دەنێردرێت؛ secret guard، dedupe و سنووری بانگ هەیە. `autoExtract: false` بکە بۆ داخستنی. گەڕان و ranking لوکالن و بانگی مۆدێل ناکەن.
 - **نووسین پارێزراوە.** SQLite transaction، پاشەکەوتی JSON ـی ڕۆژانە و چاککردنەوەی خۆکار.
 - **پارێزەری نهێنی.** ئەو شتانەی لە وشەی نهێنی، کلیلی API، JWT یان لینکی `user:pass@host` دەچن پاشەکەوت ناکرێن.
