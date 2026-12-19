@@ -4,11 +4,11 @@
 
 **Τοπική (local-first) μακροπρόθεσμη μνήμη για το OpenCode — ο βοηθός σου επιτέλους σε θυμάται.**
 
-SQLite και Markdown στον υπολογιστή σου. Χωρίς cloud sync ή telemetry. Η αναζήτηση και η κατάταξη είναι τοπικές· η εξαίρεση της αυτόματης εξαγωγής προς το επιλεγμένο μοντέλο εξηγείται παρακάτω.
+SQLite και Markdown στον υπολογιστή σου. Χωρίς cloud sync (προαιρετικό, απενεργοποιημένο από προεπιλογή) ή telemetry. Η αναζήτηση και η κατάταξη είναι τοπικές· η εξαίρεση της αυτόματης εξαγωγής προς το επιλεγμένο μοντέλο εξηγείται παρακάτω.
 
 [![CI](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml/badge.svg)](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pouya-nasiri-2008/opencode-memory-local?color=success)](https://github.com/pouya-nasiri-2008/opencode-memory-local/releases)
-[![Tests](https://img.shields.io/badge/tests-206%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
+[![Tests](https://img.shields.io/badge/tests-221%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 [English](README.md) · [کوردیی سۆرانی](README.ckb.md) · [Kurdî](README.kmr.md) · [Հայերեն](README.hy.md) · [Ελληνικά](README.el.md)
@@ -147,7 +147,21 @@ printf '# Το δίκτυό μου\n- NAS στο 192.168.1.20\n- VPN με WireGu
 /memory review list     προβολή candidates
 /memory review confirm <ID>   επιβεβαίωση candidate
 /memory review reject <ID>    απόρριψη candidate
+/memory cloud status    κατάσταση cloud: provider/λειτουργία/auto/τελευταίος συγχρονισμός/συγκρούσεις
+/memory cloud sync      λήψη + τριμερής συγχώνευση + αποστολή
+/memory cloud login     σύνδεση με Google (στο πρόγραμμα περιήγησης)
 ```
+
+## ☁️ Προαιρετικός συγχρονισμός cloud (πολλαπλές συσκευές)
+
+Κλειστός από προεπιλογή· η τοπική αποθήκευση παραμένει πάντα η πηγή αλήθειας. Δύο τρόποι — διάλεξε έναν:
+
+- **Συγχρονισμένος φάκελος (χωρίς σύνδεση):** όρισε την επιλογή `"syncFolder"` σε έναν φάκελο που συγχρονίζεται με το Google Drive desktop, OneDrive ή Dropbox.
+- **Σύνδεση με Google:** δημιούργησε έναν OAuth client στο Google Cloud Console (ενεργοποίησε το Drive API· τύπος **TVs and Limited Input devices**), μετά όρισε τα `"googleClientId"` / `"googleClientSecret"` (ή τις μεταβλητές env `OPENCODE_MEMORY_GOOGLE_CLIENT_ID` / `OPENCODE_MEMORY_GOOGLE_CLIENT_SECRET`) και τρέξε `/memory cloud login`. Η πρόσβαση περιορίζεται στον κρυφό φάκελο του Drive του plugin (`drive.appdata`) — όχι Gmail, όχι τα άλλα σου αρχεία, και δεν δημιουργείται ξεχωριστός λογαριασμός plugin.
+
+Εντολές: `/memory cloud login|status|sync|push|pull|auto on|off|logout|purge|private setup|private join <key>|private off`.
+
+**Απόρρητο με ειλικρίνεια:** η τυπική λειτουργία αποθηκεύει ένα απλό JSON snapshot στον δικό σου φάκελο Drive· προστατεύεται από τον λογαριασμό Google, το TLS και την κρυπτογράφηση του Drive — η Google μπορεί τεχνικά να το διαβάσει. Για κρυπτογράφηση από άκρη σε άκρη χρησιμοποίησε την ιδιωτική λειτουργία: το `/memory cloud private setup` δημιουργεί ένα κλειδί ανάκτησης (εμφανίζεται μία φορά — φύλαξέ το), και οι άλλες συσκευές συνδέονται με `/memory cloud private join <key>`. Στην ιδιωτική λειτουργία η Google βλέπει μόνο ciphertext, αλλά αν χάσεις το κλειδί χάνεις το αντίγραφο cloud.
 
 ## ⚙️ Ρυθμίσεις
 
@@ -190,7 +204,7 @@ memory/
 
 ## 🔒 Απόρρητο και ασφάλεια
 
-- **Τοπική αποθήκευση· χωρίς cloud sync ή telemetry.** SQLite, σημειώσεις και backups μένουν στη συσκευή σου.
+- **Τοπική αποθήκευση· το cloud sync είναι μόνο με δική σου επιλογή.** SQLite, σημειώσεις και backups μένουν στη συσκευή σου, εκτός αν ενεργοποιήσεις τον συγχρονισμό (syncFolder ή σύνδεση Google). Telemetry ποτέ.
 - **Το auto-extraction είναι ενεργό από προεπιλογή.** Όταν η συνεδρία γίνει idle, το τελευταίο μήνυμα χρήστη στέλνεται στο επιλεγμένο μοντέλο· υπάρχουν secret guard, dedupe και rate limit. Βάλε `autoExtract: false` για να το απενεργοποιήσεις. Η αναζήτηση και η κατάταξη παραμένουν τοπικές και δεν καλούν μοντέλο.
 - **Ασφαλής εγγραφή.** SQLite transactions, καθημερινά JSON backups και αυτόματη ανάκτηση.
 - **Φρουρός μυστικών.** Δεν αποθηκεύει πράγματα που μοιάζουν με κωδικούς, κλειδιά API, JWT ή συνδέσμους `user:pass@host`.

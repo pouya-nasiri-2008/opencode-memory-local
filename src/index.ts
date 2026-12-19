@@ -75,6 +75,25 @@ import {
   type SearchIndex,
   type Store,
 } from "./core.ts"
+import {
+  cloudLoginStart,
+  cloudLoginWait,
+  cloudLogout,
+  cloudPull,
+  cloudPurge,
+  cloudPush,
+  cloudStatus,
+  cloudSync,
+  joinPrivate,
+  loadSyncState,
+  noteSyncError,
+  setPrivateOff,
+  setSyncAuto,
+  setupPrivate,
+  type SyncEngineConfig,
+  type SyncOutcome,
+  type SyncStatus,
+} from "./sync-engine.ts"
 
 type ModelRef = { providerID: string; id: string }
 
@@ -91,6 +110,9 @@ type PluginOptions = {
   autoExtract?: boolean
   extractModel?: { providerID?: string; id?: string; modelID?: string }
   aliases?: unknown
+  syncFolder?: string
+  googleClientId?: string
+  googleClientSecret?: string
 }
 
 const NOTES_SYNC_INTERVAL_MS = 15_000
@@ -257,6 +279,43 @@ export default Plugin.define({
     // minimum interval) and opt-out via "autoExtract": false.
     const autoExtract = options.autoExtract !== false
 
+    // Optional cloud sync (off by default; see SYNC-DESIGN.md). A sync folder
+    // (any cloud-synced directory) needs no sign-in; Google sign-in uses the
+    // OAuth device flow against Drive's hidden appDataFolder. Credentials may
+    // come from plugin options or env vars. Nothing here runs unless the user
+    // runs a cloud command or enables auto-sync.
+    const syncConfig: SyncEngineConfig = {
+      folder: resolveDir(options.syncFolder, projectDir),
+      googleClient: (() => {
+        const clientId =
+          options.googleClientId ??
+          process.env.OPENCODE_MEMORY_GOOGLE_CLIENT_ID
+        const clientSecret =
+          options.googleClientSecret ??
+          process.env.OPENCODE_MEMORY_GOOGLE_CLIENT_SECRET
+        return clientId && clientSecret
+          ? { clientId, clientSecret }
+          : undefined
+      })(),
+    }
+    let autoSyncTimer: ReturnType<typeof setTimeout> | undefined
+    const runAutoSync = (): void => {
+      void cloudSync(layout, syncConfig).then(
+        () => {},
+        (err) => noteSyncError(layout, err),
+      )
+    }
+    const scheduleAutoSync = (): void => {
+      try {
+        if (!loadSyncState(layout).auto) return
+      } catch {
+        return
+      }
+      if (autoSyncTimer) clearTimeout(autoSyncTimer)
+      autoSyncTimer = setTimeout(runAutoSync, 5000)
+      ;(autoSyncTimer as any)?.unref?.()
+    }
+
     // Index the local markdown notes folder on startup (cheap, no model call).
     try {
       ensureLayout(layout)
@@ -271,6 +330,11 @@ export default Plugin.define({
       maintainMemories(layout, readStore(layout), {
         graceDays: episodeGraceDays,
       })
+    } catch {}
+
+    // Opt-in automatic cloud sync: pull/merge/push once on startup.
+    try {
+      if (loadSyncState(layout).auto) runAutoSync()
     } catch {}
 
     let lastNotesSync = 0
@@ -540,10 +604,13 @@ export default Plugin.define({
       const add = (def: any) =>
         editor.add({
           ...def,
-          execute: async (input: any, context: any) =>
-            MUTATING_TOOLS.has(def.name)
+          execute: async (input: any, context: any) => {
+            const result = MUTATING_TOOLS.has(def.name)
               ? withStoreLock(layout, () => def.execute(input, context))
-              : def.execute(input, context),
+              : def.execute(input, context)
+            if (MUTATING_TOOLS.has(def.name)) scheduleAutoSync()
+            return result
+          },
         })
 
       add({
@@ -1499,13 +1566,160 @@ export default Plugin.define({
       })()
     }
 
+    // ---------- /memory cloud (explicit opt-in; never model-callable) ----------
+
+    const formatSyncOutcome = (
+      label: string,
+      outcome: SyncOutcome,
+    ): string => {
+      const parts: string[] = [`${label} complete.`]
+      if (outcome.stats) {
+        const s = outcome.stats
+        parts.push(
+          `${s.fromLocal} from this device, ${s.fromRemote} from remote, ${s.unchanged} unchanged, ${s.deleted} deleted.`,
+        )
+      }
+      if (outcome.conflicts.length > 0)
+        parts.push(
+          `${outcome.conflicts.length} conflict(s): losing variants are kept in sync/conflicts.json for review (see /memory cloud status).`,
+        )
+      return parts.join(" ")
+    }
+
+    const formatCloudStatus = (status: SyncStatus): string => {
+      if (!status.configured)
+        return `Cloud sync is not configured on this device.\n${status.configError ?? ""}\nLocal memory still works fully offline.`
+      const lines = [
+        "Cloud sync status",
+        `- Provider: ${status.kind === "google" ? "Google Drive (hidden appDataFolder)" : "local sync folder"}`,
+        `- Mode: ${status.mode === "private" ? "private (end-to-end encrypted)" : "standard (protected by your Google account; not end-to-end encrypted)"}`,
+        `- Auto-sync: ${status.auto ? "on" : "off"}`,
+      ]
+      if (status.kind === "google")
+        lines.push(
+          `- Google sign-in: ${status.signedIn ? "signed in" : "not signed in (run /memory cloud login)"}`,
+        )
+      lines.push(
+        `- Last sync: ${status.lastSyncAt ? new Date(status.lastSyncAt).toISOString() : "never"}`,
+      )
+      if (status.conflicts > 0)
+        lines.push(
+          `- Conflicts awaiting review: ${status.conflicts} (sync/conflicts.json)`,
+        )
+      if (status.lastError)
+        lines.push(`- Last sync error: ${status.lastError}`)
+      return lines.join("\n")
+    }
+
+    const cloudCommand = async (
+      sessionID: string,
+      arg: string,
+    ): Promise<string> => {
+      const [subRaw, ...restParts] = arg.split(/\s+/).filter(Boolean)
+      const sub = (subRaw ?? "").toLowerCase()
+      const rest = restParts.join(" ").trim()
+      try {
+        switch (sub) {
+          case "":
+          case "status":
+            return formatCloudStatus(cloudStatus(layout, syncConfig))
+          case "login": {
+            const status = cloudStatus(layout, syncConfig)
+            if (status.kind === "folder")
+              return "This device uses a sync folder for cloud sync — no sign-in needed. Run /memory cloud sync."
+            if (rest === "wait") {
+              await cloudLoginWait(layout, syncConfig)
+              return "Signed in to Google on this device. Run /memory cloud sync to transfer your memories."
+            }
+            const start = await cloudLoginStart(layout, syncConfig)
+            await ctx.session.synthetic({
+              sessionID,
+              text: `Google sign-in: open ${start.verificationUrl} in a browser and enter this code: ${start.userCode} (expires in about ${Math.round(start.expiresIn / 60)} minutes). Waiting for approval…`,
+            })
+            await cloudLoginWait(layout, syncConfig)
+            return "Signed in to Google on this device. Run /memory cloud sync to transfer your memories."
+          }
+          case "logout":
+            await cloudLogout(layout)
+            return "Signed out of Google on this device (local token removed and revoked if possible). The remote snapshot was not deleted; use /memory cloud purge to remove it."
+          case "sync":
+            return formatSyncOutcome(
+              "Sync",
+              await cloudSync(layout, syncConfig),
+            )
+          case "push":
+            return formatSyncOutcome(
+              "Push",
+              await cloudPush(layout, syncConfig),
+            )
+          case "pull":
+            return formatSyncOutcome(
+              "Pull",
+              await cloudPull(layout, syncConfig),
+            )
+          case "auto": {
+            const state = loadSyncState(layout)
+            if (rest === "on") {
+              setSyncAuto(layout, true)
+              runAutoSync()
+              return "Auto cloud sync on: this device pulls/merges on startup and shortly after local changes. Turn off with /memory cloud auto off."
+            }
+            if (rest === "off") {
+              setSyncAuto(layout, false)
+              return "Auto cloud sync off."
+            }
+            return `Auto cloud sync is currently ${state.auto ? "on" : "off"}. Use /memory cloud auto on|off.`
+          }
+          case "purge":
+            await cloudPurge(layout, syncConfig)
+            return "Remote sync snapshot deleted and the local sync base was reset. Local memories are untouched; run /memory cloud sync to start fresh."
+          case "private": {
+            const [psubRaw, ...pRest] = rest.split(/\s+/).filter(Boolean)
+            const psub = (psubRaw ?? "").toLowerCase()
+            if (psub === "setup") {
+              const { recoveryKey, outcome } = await setupPrivate(
+                layout,
+                syncConfig,
+              )
+              return [
+                "Private (end-to-end encrypted) cloud mode is on for this device.",
+                `RECOVERY KEY — copy it somewhere safe now; it is shown once:\n${recoveryKey}`,
+                formatSyncOutcome("Initial encrypted sync", outcome),
+                "Without this key the encrypted cloud snapshot cannot be decrypted on any device.",
+              ].join("\n")
+            }
+            if (psub === "join") {
+              const keyText = pRest.join(" ").trim()
+              if (!keyText)
+                return "Usage: /memory cloud private join <recovery-key>"
+              const outcome = await joinPrivate(
+                layout,
+                syncConfig,
+                keyText,
+              )
+              return `Joined private mode on this device.\n${formatSyncOutcome("Sync", outcome)}`
+            }
+            if (psub === "off") {
+              setPrivateOff(layout)
+              return "Private mode is off on this device. Standard sync uses the plain snapshot file; the encrypted remote file is left untouched (remove it with purge while in private mode if wanted)."
+            }
+            return "Usage: /memory cloud private <setup|join <key>|off>"
+          }
+          default:
+            return "Usage: /memory cloud <login|login wait|logout|status|sync|push|pull|auto on|off|purge|private setup|private join <key>|private off>"
+        }
+      } catch (err) {
+        return `Cloud sync failed: ${err instanceof Error ? err.message : String(err)}`
+      }
+    }
+
     // ---------- /memory command (no model tokens) ----------
 
     const commandReg = await ctx.command.transform((editor) => {
       editor.add({
         name: "memory",
         description:
-          "Manage long-term memory: /memory | /memory stats | /memory doctor | /memory search <q> | /memory why <q> | /memory why <id> <q> | /memory get <id> | /memory feedback <id> [--useful] | /memory review [list|confirm <id>|reject <id>] | /memory reflect [propose|apply [batchId]|undo] | /memory consolidate | /memory pin <id> | /memory unpin <id> | /memory forget <id> | /memory compact | /memory maintain [--dry-run] | /memory sync | /memory export [file] | /memory import <file> [--dry-run] | /memory handoff <text> | /memory extract",
+          "Manage long-term memory: /memory | /memory stats | /memory doctor | /memory search <q> | /memory why <q> | /memory why <id> <q> | /memory get <id> | /memory feedback <id> [--useful] | /memory review [list|confirm <id>|reject <id>] | /memory reflect [propose|apply [batchId]|undo] | /memory consolidate | /memory pin <id> | /memory unpin <id> | /memory forget <id> | /memory compact | /memory maintain [--dry-run] | /memory sync | /memory export [file] | /memory import <file> [--dry-run] | /memory handoff <text> | /memory extract | /memory cloud <login|logout|status|sync|push|pull|auto on|off|purge|private setup|private join <key>|private off>",
         execute: async ({ sessionID, prompt }: any) => {
           const raw = String(prompt?.text ?? "").trim()
           const [verb, ...rest] = raw.split(/\s+/).filter(Boolean)
@@ -1795,21 +2009,28 @@ export default Plugin.define({
                   : `Extraction: ${res.added} activated, ${res.staged ?? 0} staged for review, ${res.skipped} skipped.`
                 break
               }
+              case "cloud": {
+                out = await cloudCommand(sessionID, arg)
+                break
+              }
               default:
                 out =
-                  "Usage: /memory | /memory stats | /memory doctor | /memory search <q> | /memory get <id> | /memory pin <id> | /memory unpin <id> | /memory forget <id> | /memory compact | /memory maintain [--dry-run] | /memory sync | /memory export [file] | /memory import <file> [--dry-run] | /memory handoff <text> | /memory extract"
+                  "Usage: /memory | /memory stats | /memory doctor | /memory search <q> | /memory get <id> | /memory pin <id> | /memory unpin <id> | /memory forget <id> | /memory compact | /memory maintain [--dry-run] | /memory sync | /memory export [file] | /memory import <file> [--dry-run] | /memory handoff <text> | /memory extract | /memory cloud <login|logout|status|sync|push|pull|auto on|off|purge|private setup|private join <key>|private off>"
             }
           } catch (err) {
             out = `Memory command failed: ${String(err)}`
           } finally {
             releaseLock?.()
           }
+          if (MUTATING_COMMAND_VERBS.has((verb ?? "").toLowerCase()))
+            scheduleAutoSync()
           await ctx.session.synthetic({ sessionID, text: out })
         },
       })
     })
 
     return async () => {
+      if (autoSyncTimer) clearTimeout(autoSyncTimer)
       try {
         abort.abort()
       } catch {}

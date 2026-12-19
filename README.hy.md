@@ -4,11 +4,11 @@
 
 **Տեղային (local-first) երկարաժամկետ հիշողություն OpenCode-ի համար — քո օգնականը վերջապես հիշում է քեզ։**
 
-SQLite հիշողություններ և Markdown նշումներ՝ քո համակարգչում։ Ամպային համաժամեցում և telemetry չկա։ Որոնումն ու դասակարգումը տեղային են. ավտոմատ extraction-ի ցանցային բացառությունը բացատրված է ստորև։
+SQLite հիշողություններ և Markdown նշումներ՝ քո համակարգչում։ Ամպային համաժամացումը ընտրովի է և լռելյայն անջատված․ telemetry չկա։ Որոնումն ու դասակարգումը տեղային են. ավտոմատ extraction-ի ցանցային բացառությունը բացատրված է ստորև։
 
 [![CI](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml/badge.svg)](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pouya-nasiri-2008/opencode-memory-local?color=success)](https://github.com/pouya-nasiri-2008/opencode-memory-local/releases)
-[![Tests](https://img.shields.io/badge/tests-206%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
+[![Tests](https://img.shields.io/badge/tests-221%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 [English](README.md) · [کوردیی سۆرانی](README.ckb.md) · [Kurdî](README.kmr.md) · [Հայերեն](README.hy.md) · [Ελληνικά](README.el.md)
@@ -147,7 +147,21 @@ Plugin-ը գրանցում է `memory` namespace։ Մոդելները տեսնո
 /memory review list     տեսնել extraction candidates-ը
 /memory review confirm <ID>   հաստատել candidate-ը
 /memory review reject <ID>    մերժել candidate-ը
+/memory cloud status    ամպի վիճակը: provider/ռեժիմ/auto/վերջին sync/կոնֆլիկտներ
+/memory cloud sync      քաշել + եռակողմանի միավորում + ուղարկել
+/memory cloud login     մուտք Google-ով (բրաուզերում)
 ```
+
+## ☁️ Ընտրովի ամպային համաժամացում (բազմասարք)
+
+Լռելյայն անջատված է․ տեղային պահեստը միշտ հիմնական աղբյուրն է։ Երկու տարբերակ կա՝ ընտրիր մեկը։
+
+- **Համաժամեցվող թղթապանակ (առանց մուտքի):** սահմանիր `"syncFolder"` տարբերակը Google Drive desktop-ի, OneDrive-ի կամ Dropbox-ի հետ համաժամացվող թղթապանակի վրա։
+- **Մուտք Google-ով:** ստեղծիր OAuth client Google Cloud Console-ում (միացրու Drive API-ը; տեսակը՝ **TVs and Limited Input devices**), հետո սահմանիր `"googleClientId"` / `"googleClientSecret"` (կամ `OPENCODE_MEMORY_GOOGLE_CLIENT_ID` / `OPENCODE_MEMORY_GOOGLE_CLIENT_SECRET` env փոփոխականները) և գրիր `/memory cloud login`։ Մուտքը միայն plugin-ի թաքնված Drive թղթապանակին է սահմանափակվում (`drive.appdata`)՝ ոչ Gmail, ոչ քո մյուս ֆայլերը, և plugin-ի առանձին հաշիվ մի ստեղծվում։
+
+Հրամաններ՝ `/memory cloud login|status|sync|push|pull|auto on|off|logout|purge|private setup|private join <key>|private off`։
+
+**Գաղտնիությունը ազնվորեն:** ստանդարտ ռեժիմը պարզ JSON snapshot է քո Drive-ի սեփական թղթապանակում՝ պաշտպանված քո Google հաշվով, TLS-ով և Drive-ի կոդավորմամբ․ Google-ը տեխնիկապես կարող է կարդալ այն։ End-to-end կոդավորման համար օգտագործիր մասնավոր ռեժիմը՝ `/memory cloud private setup` ստեղծում է վերականգնման բանալի (ցուցադրվում է մեկ անգամ՝ պահիր ապահով), մյուս սարքերը միանում են `/memory cloud private join <key>`-ով։ Մասնավոր ռեժիմում Google-ը տեսնում է միայն ciphertext, բայց բանալին կորցնելը նշանակում է կորցնել ամպային պատճենը։
 
 ## ⚙️ Կարգավորում
 
@@ -190,7 +204,7 @@ memory/
 
 ## 🔒 Գաղտնիություն և անվտանգություն
 
-- **Պահեստավորումը տեղային է․ cloud sync և telemetry չկան։** SQLite-ը, նշումներն ու backups-ը մնում են քո սարքում։
+- **Պահեստավորումը տեղային է․ cloud sync-ը միայն քո ընտրությամբ է։** SQLite-ը, նշումներն ու backups-ը մնում են քո սարքում, քանի դեռ չես միացրել ամպային համաժամացումը (syncFolder կամ Google մուտք)։ Telemetry երբեք չկա։
 - **Auto-extraction-ը լռելյայն միացված է։** Երբ սեսիան idle է, վերջին user հաղորդագրությունն ուղարկվում է կարգավորված մոդելին․ secret guard, dedupe և rate limit կան։ Սահմանիր `autoExtract: false`, եթե չես ուզում այդ լրացուցիչ կանչը։ Որոնումն ու ranking-ը տեղային են և մոդել չեն կանչում։
 - **Ապահով գրառում։** SQLite transactions, օրական JSON backup և ավտոմատ վերականգնում։
 - **Գաղտնիքների պաշտպան։** Չի պահում գաղտնաբառերի, API բանալիների, JWT-ների և `user:pass@host` հղումների նման բաներ։
