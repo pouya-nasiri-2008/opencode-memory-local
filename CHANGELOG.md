@@ -6,6 +6,14 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Documentation
+
+- Added `SYNC-DESIGN.md`: optional end-to-end-encrypted multi-device sync
+  design (Google Drive `appDataFolder` with `drive.appdata` device-flow OAuth,
+  no Gmail access, random recovery key, three-way merge with conflict
+  retention, conditional push, no automatic upload). Design only; no sync code
+  or network calls added. Updated `USER-COVERAGE.md` status.
+
 ### Added
 
 - User coverage map (`USER-COVERAGE.md`) records who the plugin serves,
