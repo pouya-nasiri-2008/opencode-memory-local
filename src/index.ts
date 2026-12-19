@@ -85,11 +85,13 @@ import {
   cloudPush,
   cloudStatus,
   cloudSync,
+  detectSyncFolders,
   joinPrivate,
   loadSyncState,
   noteSyncError,
   setPrivateOff,
   setSyncAuto,
+  setSyncFolder,
   setupPrivate,
   type SyncEngineConfig,
   type SyncOutcome,
@@ -1588,14 +1590,34 @@ export default Plugin.define({
     }
 
     const formatCloudStatus = (status: SyncStatus): string => {
-      if (!status.configured)
-        return `Cloud sync is not configured on this device.\n${status.configError ?? ""}\nLocal memory still works fully offline.`
+      if (!status.configured) {
+        const detected = detectSyncFolders()
+        const lines = [
+          "Cloud sync is not configured on this device.",
+          status.configError ?? "",
+          "Local memory still works fully offline.",
+        ]
+        if (detected.length > 0) {
+          lines.push(
+            "",
+            "Cloud folders detected on this machine (no sign-in needed) — run one of these:",
+          )
+          for (const d of detected)
+            lines.push(`  /memory cloud folder ${d.path}   (${d.kind})`)
+        } else {
+          lines.push(
+            "Zero-setup option: install Google Drive desktop, OneDrive or Dropbox, then run /memory cloud folder <path>.",
+          )
+        }
+        return lines.join("\n")
+      }
       const lines = [
         "Cloud sync status",
         `- Provider: ${status.kind === "google" ? "Google Drive (hidden appDataFolder)" : "local sync folder"}`,
         `- Mode: ${status.mode === "private" ? "private (end-to-end encrypted)" : "standard (protected by your Google account; not end-to-end encrypted)"}`,
         `- Auto-sync: ${status.auto ? "on" : "off"}`,
       ]
+      if (status.folder) lines.push(`- Folder: ${status.folder}`)
       if (status.kind === "google")
         lines.push(
           `- Google sign-in: ${status.signedIn ? "signed in" : "not signed in (run /memory cloud login)"}`,
@@ -1643,6 +1665,51 @@ export default Plugin.define({
           case "logout":
             await cloudLogout(layout)
             return "Signed out of Google on this device (local token removed and revoked if possible). The remote snapshot was not deleted; use /memory cloud purge to remove it."
+          case "folder": {
+            if (!rest) {
+              const state = loadSyncState(layout)
+              const effective = syncConfig.folder ?? state.folder
+              const detected = detectSyncFolders()
+              const lines: string[] = [
+                effective
+                  ? `Cloud sync folder: ${effective}${syncConfig.folder ? " (from plugin config syncFolder)" : " (chosen with /memory cloud folder)"}`
+                  : "No cloud sync folder chosen yet.",
+              ]
+              if (detected.length > 0) {
+                lines.push(
+                  "",
+                  "Detected on this machine — run one of these to use it (no sign-in needed):",
+                )
+                for (const d of detected)
+                  lines.push(
+                    `  /memory cloud folder ${d.path}   (${d.kind})`,
+                  )
+              } else {
+                lines.push(
+                  "No known cloud folders detected. Install Google Drive desktop, OneDrive or Dropbox, or pick any folder with /memory cloud folder <path>.",
+                )
+              }
+              lines.push("To clear the chat-chosen folder: /memory cloud folder off")
+              return lines.join("\n")
+            }
+            if (rest === "off") {
+              setSyncFolder(layout, null)
+              return "Chat-chosen cloud sync folder cleared. (A syncFolder from plugin config, if set, still applies.)"
+            }
+            const dir = resolveDir(rest, projectDir)
+            if (!dir) return "Usage: /memory cloud folder <path>|off"
+            setSyncFolder(layout, dir)
+            try {
+              const outcome = await cloudSync(layout, syncConfig)
+              const note =
+                syncConfig.folder && syncConfig.folder !== dir
+                  ? `\nNote: plugin config syncFolder (${syncConfig.folder}) takes precedence over the chat-chosen folder.`
+                  : ""
+              return `Cloud sync folder set to ${dir}.\n${formatSyncOutcome("Initial sync", outcome)}${note}`
+            } catch (err) {
+              return `Cloud sync folder set to ${dir}, but the first sync failed: ${err instanceof Error ? err.message : String(err)}\nFix the issue and run /memory cloud sync.`
+            }
+          }
           case "sync":
             return formatSyncOutcome(
               "Sync",
@@ -1707,7 +1774,7 @@ export default Plugin.define({
             return "Usage: /memory cloud private <setup|join <key>|off>"
           }
           default:
-            return "Usage: /memory cloud <login|login wait|logout|status|sync|push|pull|auto on|off|purge|private setup|private join <key>|private off>"
+            return "Usage: /memory cloud <login|login wait|folder [path|off]|logout|status|sync|push|pull|auto on|off|purge|private setup|private join <key>|private off>"
         }
       } catch (err) {
         return `Cloud sync failed: ${err instanceof Error ? err.message : String(err)}`
@@ -1720,7 +1787,7 @@ export default Plugin.define({
       editor.add({
         name: "memory",
         description:
-          "Manage long-term memory: /memory | /memory stats | /memory doctor | /memory search <q> | /memory why <q> | /memory why <id> <q> | /memory get <id> | /memory feedback <id> [--useful] | /memory review [list|confirm <id>|reject <id>] | /memory reflect [propose|apply [batchId]|undo] | /memory consolidate | /memory pin <id> | /memory unpin <id> | /memory forget <id> | /memory compact | /memory maintain [--dry-run] | /memory sync | /memory export [file] | /memory import <file> [--dry-run] | /memory handoff <text> | /memory extract | /memory cloud <login|logout|status|sync|push|pull|auto on|off|purge|private setup|private join <key>|private off>",
+          "Manage long-term memory: /memory | /memory stats | /memory doctor | /memory search <q> | /memory why <q> | /memory why <id> <q> | /memory get <id> | /memory feedback <id> [--useful] | /memory review [list|confirm <id>|reject <id>] | /memory reflect [propose|apply [batchId]|undo] | /memory consolidate | /memory pin <id> | /memory unpin <id> | /memory forget <id> | /memory compact | /memory maintain [--dry-run] | /memory sync | /memory export [file] | /memory import <file> [--dry-run] | /memory handoff <text> | /memory extract | /memory cloud <login|folder [path|off]|logout|status|sync|push|pull|auto on|off|purge|private setup|private join <key>|private off>",
         execute: async ({ sessionID, prompt }: any) => {
           const raw = String(prompt?.text ?? "").trim()
           const [verb, ...rest] = raw.split(/\s+/).filter(Boolean)
@@ -2018,7 +2085,7 @@ export default Plugin.define({
               }
               default:
                 out =
-                  "Usage: /memory | /memory stats | /memory doctor | /memory search <q> | /memory get <id> | /memory pin <id> | /memory unpin <id> | /memory forget <id> | /memory compact | /memory maintain [--dry-run] | /memory sync | /memory export [file] | /memory import <file> [--dry-run] | /memory handoff <text> | /memory extract | /memory cloud <login|logout|status|sync|push|pull|auto on|off|purge|private setup|private join <key>|private off>"
+                  "Usage: /memory | /memory stats | /memory doctor | /memory search <q> | /memory get <id> | /memory pin <id> | /memory unpin <id> | /memory forget <id> | /memory compact | /memory maintain [--dry-run] | /memory sync | /memory export [file] | /memory import <file> [--dry-run] | /memory handoff <text> | /memory extract | /memory cloud <login|folder [path|off]|logout|status|sync|push|pull|auto on|off|purge|private setup|private join <key>|private off>"
             }
           } catch (err) {
             out = `Memory command failed: ${String(err)}`

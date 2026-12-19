@@ -8,7 +8,7 @@ SQLite και Markdown στον υπολογιστή σου. Χωρίς cloud sy
 
 [![CI](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml/badge.svg)](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pouya-nasiri-2008/opencode-memory-local?color=success)](https://github.com/pouya-nasiri-2008/opencode-memory-local/releases)
-[![Tests](https://img.shields.io/badge/tests-222%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
+[![Tests](https://img.shields.io/badge/tests-226%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 [English](README.md) · [کوردیی سۆرانی](README.ckb.md) · [Kurdî](README.kmr.md) · [Հայերեն](README.hy.md) · [Ελληνικά](README.el.md)
@@ -167,7 +167,7 @@ printf '# Το δίκτυό μου\n- NAS στο 192.168.1.20\n- VPN με WireGu
 - **Συγχρονισμένος φάκελος (χωρίς σύνδεση):** όρισε την επιλογή `"syncFolder"` σε έναν φάκελο που συγχρονίζεται με το Google Drive desktop, OneDrive ή Dropbox.
 - **Σύνδεση με Google:** δημιούργησε έναν OAuth client στο Google Cloud Console (ενεργοποίησε το Drive API· τύπος **TVs and Limited Input devices**), μετά όρισε τα `"googleClientId"` / `"googleClientSecret"` (ή τις μεταβλητές env `OPENCODE_MEMORY_GOOGLE_CLIENT_ID` / `OPENCODE_MEMORY_GOOGLE_CLIENT_SECRET`) και τρέξε `/memory cloud login`. Η πρόσβαση περιορίζεται στον κρυφό φάκελο του Drive του plugin (`drive.appdata`) — όχι Gmail, όχι τα άλλα σου αρχεία, και δεν δημιουργείται ξεχωριστός λογαριασμός plugin.
 
-Εντολές: `/memory cloud login|status|sync|push|pull|auto on|off|logout|purge|private setup|private join <key>|private off`.
+Εντολές: `/memory cloud login|folder|status|sync|push|pull|auto on|off|logout|purge|private setup|private join <key>|private off`.
 
 **Απόρρητο με ειλικρίνεια:** η τυπική λειτουργία αποθηκεύει ένα απλό JSON snapshot στον δικό σου φάκελο Drive· προστατεύεται από τον λογαριασμό Google, το TLS και την κρυπτογράφηση του Drive — η Google μπορεί τεχνικά να το διαβάσει. Για κρυπτογράφηση από άκρη σε άκρη χρησιμοποίησε την ιδιωτική λειτουργία: το `/memory cloud private setup` δημιουργεί ένα κλειδί ανάκτησης (εμφανίζεται μία φορά — φύλαξέ το), και οι άλλες συσκευές συνδέονται με `/memory cloud private join <key>`. Στην ιδιωτική λειτουργία η Google βλέπει μόνο ciphertext, αλλά αν χάσεις το κλειδί χάνεις το αντίγραφο cloud.
 

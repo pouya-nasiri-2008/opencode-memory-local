@@ -1,4 +1,5 @@
 import fs from "node:fs"
+import os from "node:os"
 import path from "node:path"
 import {
   acquireStoreLock,
@@ -58,6 +59,8 @@ export type SyncEngineConfig = {
 export type SyncState = {
   mode: SyncMode
   auto: boolean
+  /** Folder chosen with `/memory cloud folder <path>` (runtime state). */
+  folder?: string
   etag?: string
   lastSyncAt?: number
   lastError?: string
@@ -76,6 +79,8 @@ export type SyncStatus = {
   configured: boolean
   kind?: SyncProviderKind
   configError?: string
+  /** Effective sync folder (config or chat-chosen) when kind is "folder". */
+  folder?: string
   mode: SyncMode
   auto: boolean
   signedIn: boolean
@@ -128,6 +133,8 @@ export function loadSyncState(layout: Layout): SyncState {
   return {
     mode: raw?.mode === "private" ? "private" : "standard",
     auto: raw?.auto === true,
+    folder:
+      typeof raw?.folder === "string" && raw.folder ? raw.folder : undefined,
     etag:
       typeof raw?.etag === "string" && raw.etag ? raw.etag : undefined,
     lastSyncAt:
@@ -155,6 +162,65 @@ export function setSyncAuto(layout: Layout, auto: boolean): SyncState {
   const next = { ...loadSyncState(layout), auto }
   saveSyncState(layout, next)
   return next
+}
+
+/** Set (or clear, with null) the chat-chosen sync folder in runtime state. */
+export function setSyncFolder(
+  layout: Layout,
+  folder: string | null,
+): SyncState {
+  const next = { ...loadSyncState(layout), folder: folder ?? undefined }
+  saveSyncState(layout, next)
+  return next
+}
+
+export type DetectedSyncFolder = {
+  kind: "google-drive" | "onedrive" | "dropbox"
+  path: string
+}
+
+/**
+ * Best-effort discovery of well-known cloud-drive folders on this machine,
+ * so `/memory cloud folder` can offer a zero-configuration choice. Pure
+ * existence checks; nothing is created or modified.
+ */
+export function detectSyncFolders(
+  opts: {
+    home?: string
+    env?: Record<string, string | undefined>
+  } = {},
+): DetectedSyncFolder[] {
+  const home = opts.home ?? os.homedir()
+  const env = opts.env ?? process.env
+  const found: DetectedSyncFolder[] = []
+  const seen = new Set<string>()
+  const offer = (kind: DetectedSyncFolder["kind"], candidate?: string) => {
+    if (!candidate) return
+    const normalized = path.resolve(candidate)
+    const dedupeKey = normalized.toLowerCase()
+    if (seen.has(dedupeKey)) return
+    try {
+      if (!fs.statSync(normalized).isDirectory()) return
+    } catch {
+      return
+    }
+    seen.add(dedupeKey)
+    found.push({ kind, path: normalized })
+  }
+  offer("google-drive", path.join(home, "Google Drive"))
+  if (env.OneDrive) offer("onedrive", env.OneDrive)
+  offer("onedrive", path.join(home, "OneDrive"))
+  // Dropbox records its folder path in info.json (APPDATA on Windows,
+  // ~/.dropbox elsewhere).
+  const dropboxInfo = env.APPDATA
+    ? path.join(env.APPDATA, "Dropbox", "info.json")
+    : path.join(home, ".dropbox", "info.json")
+  try {
+    const info = JSON.parse(fs.readFileSync(dropboxInfo, "utf8"))
+    const p = info?.personal?.path
+    if (typeof p === "string" && p) offer("dropbox", p)
+  } catch {}
+  return found
 }
 
 /** Record a background-sync failure for `cloud status` (best effort). */
@@ -295,10 +361,13 @@ export function resolveSyncProvider(
 ): { provider: SyncProvider; kind: SyncProviderKind } {
   const fileName =
     mode === "private" ? SYNC_ENCRYPTED_FILE_NAME : SYNC_PLAIN_FILE_NAME
-  if (config.folder)
+  // Precedence: config syncFolder, then the chat-chosen state folder, then
+  // Google sign-in.
+  const folder = config.folder ?? loadSyncState(layout).folder
+  if (folder)
     return {
       kind: "folder",
-      provider: new FolderSyncProvider(config.folder, fileName),
+      provider: new FolderSyncProvider(folder, fileName),
     }
   if (config.googleClient)
     return {
@@ -310,7 +379,7 @@ export function resolveSyncProvider(
       ),
     }
   throw new SyncEngineError(
-    'Cloud sync is not configured on this device. Set the plugin option "syncFolder" for a cloud-synced folder, or configure Google sign-in ("googleClientId"/"googleClientSecret" options or OPENCODE_MEMORY_GOOGLE_CLIENT_ID / OPENCODE_MEMORY_GOOGLE_CLIENT_SECRET env vars).',
+    'Cloud sync is not configured on this device. Easiest zero-setup path: /memory cloud folder <path> (try /memory cloud folder with no path to see folders detected on this machine). Or set the plugin option "syncFolder", or configure Google sign-in ("googleClientId"/"googleClientSecret" options or OPENCODE_MEMORY_GOOGLE_CLIENT_ID / OPENCODE_MEMORY_GOOGLE_CLIENT_SECRET env vars).',
   )
 }
 
@@ -530,6 +599,8 @@ export function cloudStatus(
     configured: kind !== undefined,
     kind,
     configError,
+    folder:
+      kind === "folder" ? (config.folder ?? state.folder) : undefined,
     mode: state.mode,
     auto: state.auto,
     signedIn: kind === "google" ? loadGoogleToken(layout) !== null : false,

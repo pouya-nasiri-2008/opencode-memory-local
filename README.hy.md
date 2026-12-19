@@ -8,7 +8,7 @@ SQLite հիշողություններ և Markdown նշումներ՝ քո համ
 
 [![CI](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml/badge.svg)](https://github.com/pouya-nasiri-2008/opencode-memory-local/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pouya-nasiri-2008/opencode-memory-local?color=success)](https://github.com/pouya-nasiri-2008/opencode-memory-local/releases)
-[![Tests](https://img.shields.io/badge/tests-222%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
+[![Tests](https://img.shields.io/badge/tests-226%20passing-brightgreen)](https://github.com/pouya-nasiri-2008/opencode-memory-local/tree/main/test)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 [English](README.md) · [کوردیی سۆرانی](README.ckb.md) · [Kurdî](README.kmr.md) · [Հայերեն](README.hy.md) · [Ελληνικά](README.el.md)
@@ -167,7 +167,7 @@ Plugin-ը գրանցում է `memory` namespace։ Մոդելները տեսնո
 - **Համաժամեցվող թղթապանակ (առանց մուտքի):** սահմանիր `"syncFolder"` տարբերակը Google Drive desktop-ի, OneDrive-ի կամ Dropbox-ի հետ համաժամացվող թղթապանակի վրա։
 - **Մուտք Google-ով:** ստեղծիր OAuth client Google Cloud Console-ում (միացրու Drive API-ը; տեսակը՝ **TVs and Limited Input devices**), հետո սահմանիր `"googleClientId"` / `"googleClientSecret"` (կամ `OPENCODE_MEMORY_GOOGLE_CLIENT_ID` / `OPENCODE_MEMORY_GOOGLE_CLIENT_SECRET` env փոփոխականները) և գրիր `/memory cloud login`։ Մուտքը միայն plugin-ի թաքնված Drive թղթապանակին է սահմանափակվում (`drive.appdata`)՝ ոչ Gmail, ոչ քո մյուս ֆայլերը, և plugin-ի առանձին հաշիվ մի ստեղծվում։
 
-Հրամաններ՝ `/memory cloud login|status|sync|push|pull|auto on|off|logout|purge|private setup|private join <key>|private off`։
+Հրամաններ՝ `/memory cloud login|folder|status|sync|push|pull|auto on|off|logout|purge|private setup|private join <key>|private off`։
 
 **Գաղտնիությունը ազնվորեն:** ստանդարտ ռեժիմը պարզ JSON snapshot է քո Drive-ի սեփական թղթապանակում՝ պաշտպանված քո Google հաշվով, TLS-ով և Drive-ի կոդավորմամբ․ Google-ը տեխնիկապես կարող է կարդալ այն։ End-to-end կոդավորման համար օգտագործիր մասնավոր ռեժիմը՝ `/memory cloud private setup` ստեղծում է վերականգնման բանալի (ցուցադրվում է մեկ անգամ՝ պահիր ապահով), մյուս սարքերը միանում են `/memory cloud private join <key>`-ով։ Մասնավոր ռեժիմում Google-ը տեսնում է միայն ciphertext, բայց բանալին կորցնելը նշանակում է կորցնել ամպային պատճենը։
 

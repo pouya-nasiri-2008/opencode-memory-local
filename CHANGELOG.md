@@ -16,6 +16,15 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Zero-setup cloud folder: `/memory cloud folder [path|off]` picks a sync
+  folder from chat — with no argument it detects Google Drive / OneDrive /
+  Dropbox folders on this machine and offers them; setting one syncs
+  immediately. The chat-chosen folder persists in sync state (config
+  `syncFolder` still takes precedence), and `cloud status` now suggests
+  detected folders when sync is unconfigured. No sign-in or config editing
+  needed for multi-device sync. Google sign-in keeps its one-time OAuth
+  client setup (now documented step-by-step).
+
 - Public onboarding pass: `/memory` on an empty store now shows a friendly
   first-run hint (how to save the first memory, where notes live, useful
   next commands, the auto-extraction note) instead of a bare "No memories

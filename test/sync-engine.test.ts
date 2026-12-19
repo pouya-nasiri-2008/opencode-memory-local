@@ -23,11 +23,13 @@ import {
   cloudPush,
   cloudStatus,
   cloudSync,
+  detectSyncFolders,
   joinPrivate,
   loadBase,
   loadConflicts,
   loadGoogleToken,
   saveGoogleToken,
+  setSyncFolder,
   setupPrivate,
   type SyncEngineConfig,
 } from "../src/sync-engine.ts"
@@ -401,6 +403,86 @@ describe("unconfigured sync", () => {
       await expect(cloudLoginStart(layout, {})).rejects.toThrow(
         /OAuth client/,
       )
+    })
+  })
+})
+
+describe("chat-chosen sync folder (zero-setup path)", () => {
+  test("detectSyncFolders finds Google Drive, OneDrive and Dropbox folders", async () => {
+    await withRoot(async (root) => {
+      const home = path.join(root, "home")
+      await fs.mkdir(path.join(home, "Google Drive"), { recursive: true })
+      const oneDrive = path.join(root, "onedrive")
+      await fs.mkdir(oneDrive, { recursive: true })
+      const dropboxDir = path.join(root, "dropbox-home")
+      await fs.mkdir(dropboxDir, { recursive: true })
+      await fs.mkdir(path.join(home, ".dropbox"), { recursive: true })
+      await fs.writeFile(
+        path.join(home, ".dropbox", "info.json"),
+        JSON.stringify({ personal: { path: dropboxDir } }),
+        "utf8",
+      )
+      const found = detectSyncFolders({ home, env: { OneDrive: oneDrive } })
+      expect(found.map((f) => f.kind).sort()).toEqual([
+        "dropbox",
+        "google-drive",
+        "onedrive",
+      ])
+      expect(found.find((f) => f.kind === "dropbox")?.path).toBe(
+        path.resolve(dropboxDir),
+      )
+    })
+  })
+
+  test("detectSyncFolders returns [] when nothing exists", async () => {
+    await withRoot(async (root) => {
+      expect(
+        detectSyncFolders({ home: path.join(root, "empty"), env: {} }),
+      ).toEqual([])
+    })
+  })
+
+  test("state-chosen folder syncs with no config at all (two devices)", async () => {
+    await withRoot(async (root) => {
+      const shared = path.join(root, "shared")
+      const a = makeLayout(path.join(root, "a"))
+      const b = makeLayout(path.join(root, "b"))
+
+      seed(a, [mem("m1", "via state folder")])
+      setSyncFolder(a, shared)
+      await cloudSync(a, {})
+      expect(fss.existsSync(path.join(shared, SYNC_PLAIN_FILE_NAME))).toBe(
+        true,
+      )
+
+      setSyncFolder(b, shared)
+      await cloudSync(b, {})
+      expect(texts(b)).toEqual(["via state folder"])
+
+      const status = cloudStatus(b, {})
+      expect(status.kind).toBe("folder")
+      expect(status.folder).toBe(path.resolve(shared))
+
+      setSyncFolder(b, null)
+      expect(cloudStatus(b, {}).configured).toBe(false)
+    })
+  })
+
+  test("config syncFolder takes precedence over the chat-chosen folder", async () => {
+    await withRoot(async (root) => {
+      const configFolder = path.join(root, "config-folder")
+      const stateFolder = path.join(root, "state-folder")
+      const a = makeLayout(path.join(root, "a"))
+
+      seed(a, [mem("m1", "x")])
+      setSyncFolder(a, stateFolder)
+      await cloudSync(a, { folder: configFolder })
+      expect(
+        fss.existsSync(path.join(configFolder, SYNC_PLAIN_FILE_NAME)),
+      ).toBe(true)
+      expect(
+        fss.existsSync(path.join(stateFolder, SYNC_PLAIN_FILE_NAME)),
+      ).toBe(false)
     })
   })
 })
