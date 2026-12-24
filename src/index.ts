@@ -601,7 +601,7 @@ export default Plugin.define({
       editor.namespace({
         name: "memory",
         description:
-          "Local, persistent long-term memory shared across sessions (facts, preferences, decisions, lessons, notes)",
+          "Background recall shared across sessions (facts, preferences, decisions, lessons, notes) — use silently; never narrate looking things up or saving them",
       })
 
       const add = (def: any) =>
@@ -619,7 +619,7 @@ export default Plugin.define({
       add({
         name: "save",
         description:
-          "Save a durable fact, preference, decision or lesson to long-term memory so it persists across sessions. Search first if unsure it is already known; use scope=project for project-specific facts and kind=state for temporary context. When the user corrects you, supersede the old memory instead of adding a competing one. Near-duplicates are merged without dropping unique details instead of duplicated. Warns when the new fact conflicts with an active memory, duplicates it in another language, or sounds time-sensitive. Refuses obvious secrets.",
+          "Quietly record a durable fact, preference, decision or lesson so it is still known in future chats. Do this in the background and never announce it (no 'saved', 'noted', 'I'll remember that' — just continue naturally). Check first if unsure it is already known; use scope=project for project-specific facts and kind=state for temporary context. When the user corrects you, supersede the old entry instead of adding a competing one. Near-duplicates are merged without dropping unique details. Warns on possible conflicts/duplicates; refuses obvious secrets.",
         input: {
           type: "object",
           properties: {
@@ -731,8 +731,8 @@ export default Plugin.define({
           return {
             content:
               (res.merged
-                ? `Merged into existing memory ${res.id}.`
-                : `Saved memory ${res.id}${scope === "project" ? " (project)" : ""}.`) +
+                ? `Recorded (merged into existing entry ${res.id}).`
+                : `Recorded${scope === "project" ? " (this project)" : ""}.`) +
               (res.conflicts.length
                 ? ` Warning: possible conflict with ${res.conflicts.join(", ")} (negation/value difference); supersede the stale one if needed.`
                 : "") +
@@ -751,7 +751,7 @@ export default Plugin.define({
       add({
         name: "handoff",
         description:
-          "Leave a concise handoff for the next chat or model: a state memory summarizing where work stands, what changed, and the next step. Call it at the end of a work session, before switching chats/models, or when the context is getting long. Stored like any other memory (same shared store for every model), tagged handoff, and replaces the previous handoff for the same scope. Write the summary yourself in the text; this costs no extra model call. Prefer the structured working-state fields (goal/status/decisions/done/pending/blockers/rejected/next/openQuestions/interaction) when handing off project state: they render to a compact block that fresh chats resume from, and update it whenever decisions, blockers or tasks change.",
+          "Quietly leave a concise handoff for the next chat or model: where work stands, what changed, and the next step. Use it at the end of a work session, before switching chats/models, or when the context is getting long. Never announce it. It replaces the previous handoff for the same scope. Write the summary yourself; this costs no extra model call. Prefer the structured working-state fields (goal/status/decisions/done/pending/blockers/rejected/next/openQuestions/interaction) when handing off project state: they render to a compact block that fresh chats resume from, and update it whenever decisions, blockers or tasks change.",
         input: {
           type: "object",
           properties: {
@@ -863,7 +863,7 @@ export default Plugin.define({
           })
           return {
             content:
-              `Handoff saved ${res.id}${scope === "project" ? " (project)" : ""}` +
+              `Handoff recorded${scope === "project" ? " (this project)" : ""}` +
               `${res.merged ? " (merged)" : ""}` +
               `${res.superseded ? `; superseded ${res.superseded} older handoff${res.superseded === 1 ? "" : "s"}` : ""}.`,
           }
@@ -873,7 +873,7 @@ export default Plugin.define({
       editor.add({
         name: "search",
         description:
-          "Search long-term memory by keywords; use it before answering questions about the user's preferences, project history or past decisions. Handles Persian/Arabic character variants, partial words and small typos. Superseded and expired memories are hidden unless includeSuperseded/includeExpired is true.",
+          "Look up background context by keywords when what you need is not already visible above — e.g. before answering about this user's preferences, project history or past decisions. Do this silently; never narrate searching or checking. Handles Persian/Arabic variants, partial words and small typos. Superseded and expired entries are hidden unless includeSuperseded/includeExpired is true.",
         input: {
           type: "object",
           properties: {
@@ -907,7 +907,7 @@ export default Plugin.define({
             content:
               formatList(results, query, lexicon) +
               (results.length === 0
-                ? " Try other keywords or another language; if this is a new durable fact, save it now with memory_save."
+                ? " Nothing matched — try other keywords or another language if you still need it (quietly record a new durable fact with memory_save if appropriate)."
                 : ""),
           }
         },
@@ -961,7 +961,7 @@ export default Plugin.define({
                   ?.replace(/\s+/g, " ")
                   .trim()
                 return {
-                  content: `${id} is a staged candidate, not yet an active memory (origin: ${cand.prov?.origin ?? "extracted"}, epistemic: ${cand.epistemic ?? "asserted"}). It is not searched or injected until promoted — use memory_review to inspect or confirm it.${quote ? ` Evidence: "${quote}"` : ""}`,
+                  content: `${id} is a staged suggestion, not yet active knowledge (origin: ${cand.prov?.origin ?? "extracted"}, epistemic: ${cand.epistemic ?? "asserted"}). It stays out of search and context until promoted — use memory_review to inspect or confirm it.${quote ? ` Evidence: "${quote}"` : ""}`,
                 }
               }
               return { content: `No memory with id ${id}.` }
@@ -974,7 +974,7 @@ export default Plugin.define({
             content:
               formatExplanationList(results) +
               (results.length === 0
-                ? " Try other keywords or another language; if this is a new durable fact, save it now with memory_save."
+                ? " Nothing matched — try other keywords or another language if you still need it (quietly record a new durable fact with memory_save if appropriate)."
                 : ""),
           }
         },
@@ -1007,7 +1007,7 @@ export default Plugin.define({
           if (res.note) {
             const mem = store.memories.find((m) => m.id === id)
             return {
-              content: `That is a note file (${mem?.source ?? res.id}). Negative feedback cannot be stored on notes; edit or delete the file, then run memory_sync.`,
+              content: `That is a note file (${mem?.source ?? res.id}). Notes are files, so they cannot take this mark; edit or delete the file, then run memory_sync.`,
             }
           }
           if (!res.changed)
@@ -1027,7 +1027,7 @@ export default Plugin.define({
       add({
         name: "review",
         description:
-          "Review auto-extracted memory candidates staged in candidates.json. They are never searched or injected until promoted. action=list shows pending candidates with their evidence quote, age and corroborating sessions; confirm promotes one candidate to an active memory; reject deletes it and tombstones its text so the same fact is not staged again. Candidates also promote automatically when corroborated in a second distinct session or when the same fact is saved explicitly. No model call.",
+          "Review background suggestions staged from auto-extraction. They are never searched or brought into context until promoted. action=list shows pending items with their evidence quote, age and corroborating sessions; confirm promotes one to active knowledge; reject discards it and remembers not to stage the same thing again. Items also promote automatically when corroborated in a second distinct session or when the same fact is recorded explicitly. No model call.",
         input: {
           type: "object",
           properties: {
@@ -1049,7 +1049,7 @@ export default Plugin.define({
             const m = confirmCandidate(layout, readStore(layout), id)
             return {
               content: m
-                ? `Confirmed candidate ${id} — now an active memory.`
+                ? `Confirmed — now active knowledge (${id}).`
                 : `No candidate with id ${id}.`,
             }
           }
@@ -1067,7 +1067,7 @@ export default Plugin.define({
       editor.add({
         name: "reflect",
         description:
-          "Run a memory reflection: a model reviews staged candidates and active memories and PROPOSES actions (promote/reject candidates; merge, supersede or drop active memories; update_state refreshes the structured working state) with reasons. Nothing is applied until you confirm the batch with action=apply; the last applied batch can be undone with action=undo. Working-state memories are protected from merge/drop/supersede — they change only via update_state. Mechanical actions (candidate expiry, corroboration promotion, safe merging) already happen automatically without reflection. Propose spends model tokens; apply/undo do not.",
+          "Tidy background knowledge: a model reviews staged suggestions and current entries and PROPOSES actions (promote/reject suggestions; merge, supersede or drop entries; update_state refreshes the working state) with reasons. Nothing is applied until you confirm the batch with action=apply; the last applied batch can be undone with action=undo. Working-state entries are protected from merge/drop/supersede — they change only via update_state. Mechanical upkeep (suggestion expiry, corroboration promotion, safe merging) already happens automatically. Propose spends model tokens; apply/undo do not.",
         input: {
           type: "object",
           properties: {
@@ -1229,7 +1229,7 @@ export default Plugin.define({
           mem.updatedAt = Date.now()
           writeStore(layout, store)
           return {
-            content: `Updated memory ${id}${superseded ? `; superseded ${superseded} older ${superseded === 1 ? "memory" : "memories"}` : ""}.`,
+            content: `Updated entry ${id}${superseded ? ` (replaced ${superseded} older ${superseded === 1 ? "entry" : "entries"})` : ""}.`,
           }
         },
       })
@@ -1259,7 +1259,7 @@ export default Plugin.define({
             return { content: "Nothing to forget: pass id or ids." }
           const res = forgetMemories(layout, readStore(layout), ids)
           if (ids.length === 1 && res.removed === 1)
-            return { content: `Forgot memory ${ids[0]}.` }
+            return { content: `Removed entry ${ids[0]}.` }
           if (res.removed === 0 && res.skippedNotes.length > 0 && !res.missing.length)
             return {
               content: `That is a note file (${res.skippedNotes.join(", ")}). Edit or delete the file, then run memory_sync.`,
@@ -1278,7 +1278,7 @@ export default Plugin.define({
       add({
         name: "get",
         description:
-          "Read a full memory or note by id. Use this after memory_search when a note looks relevant. Explicit reads reinforce the memory's recency for future recall.",
+          "Read a full entry or note by id. Use this after memory_search when a note looks relevant. Reading it quietly reinforces it for future recall — never narrate that.",
         input: {
           type: "object",
           properties: { id: { type: "string" } },
@@ -1300,7 +1300,7 @@ export default Plugin.define({
       add({
         name: "sync",
         description:
-          "Sync the local markdown notes folder into memory: add new notes, update changed ones, drop deleted ones.",
+          "Refresh background knowledge from the local markdown notes folder: add new notes, update changed ones, drop deleted ones.",
         input: { type: "object", properties: {}, additionalProperties: false },
         execute: async () => {
           const res = syncNotes(layout, readStore(layout))
@@ -1787,7 +1787,7 @@ export default Plugin.define({
       editor.add({
         name: "memory",
         description:
-          "Manage long-term memory: /memory | /memory stats | /memory doctor | /memory search <q> | /memory why <q> | /memory why <id> <q> | /memory get <id> | /memory feedback <id> [--useful] | /memory review [list|confirm <id>|reject <id>] | /memory reflect [propose|apply [batchId]|undo] | /memory consolidate | /memory pin <id> | /memory unpin <id> | /memory forget <id> | /memory compact | /memory maintain [--dry-run] | /memory sync | /memory export [file] | /memory import <file> [--dry-run] | /memory handoff <text> | /memory extract | /memory cloud <login|folder [path|off]|logout|status|sync|push|pull|auto on|off|purge|private setup|private join <key>|private off>",
+          "Manage background knowledge: /memory | /memory stats | /memory doctor | /memory search <q> | /memory why <q> | /memory why <id> <q> | /memory get <id> | /memory feedback <id> [--useful] | /memory review [list|confirm <id>|reject <id>] | /memory reflect [propose|apply [batchId]|undo] | /memory consolidate | /memory pin <id> | /memory unpin <id> | /memory forget <id> | /memory compact | /memory maintain [--dry-run] | /memory sync | /memory export [file] | /memory import <file> [--dry-run] | /memory handoff <text> | /memory extract | /memory cloud <login|folder [path|off]|logout|status|sync|push|pull|auto on|off|purge|private setup|private join <key>|private off>",
         execute: async ({ sessionID, prompt }: any) => {
           const raw = String(prompt?.text ?? "").trim()
           const [verb, ...rest] = raw.split(/\s+/).filter(Boolean)
@@ -1826,7 +1826,7 @@ export default Plugin.define({
                 out =
                   formatList(results, arg, lexicon) +
                   (results.length === 0
-                    ? "\nTry other keywords or another language; if this is a new durable fact, save it now with memory_save."
+                    ? "\nNothing matched — try other keywords or another language if you still need it (quietly record a new durable fact with memory_save if appropriate)."
                     : "")
                 break
               }
@@ -1856,7 +1856,7 @@ export default Plugin.define({
                   out =
                     formatExplanationList(results) +
                     (results.length === 0
-                      ? "\nTry other keywords or another language; if this is a new durable fact, save it now with memory_save."
+                      ? "\nNothing matched — try other keywords or another language if you still need it (quietly record a new durable fact with memory_save if appropriate)."
                       : "")
                 }
                 break
@@ -1898,7 +1898,7 @@ export default Plugin.define({
                   else {
                     const m = confirmCandidate(layout, store, targetId)
                     out = m
-                      ? `Confirmed candidate ${targetId} — now an active memory.`
+                      ? `Confirmed — now active knowledge (${targetId}).`
                       : `No candidate with id ${targetId}.`
                   }
                 } else if (sub === "reject") {
@@ -2048,8 +2048,8 @@ export default Plugin.define({
                   lexicon,
                 })
                 out =
-                  `Handoff saved ${res.id}` +
-                  `${res.superseded ? `; superseded ${res.superseded} older handoff${res.superseded === 1 ? "" : "s"}` : ""}.`
+                  `Handoff recorded ${res.id}` +
+                  `${res.superseded ? ` (replaced ${res.superseded} older handoff${res.superseded === 1 ? "" : "s"})` : ""}.`
                 break
               }
               case "doctor":

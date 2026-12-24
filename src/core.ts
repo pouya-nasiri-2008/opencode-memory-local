@@ -3677,7 +3677,7 @@ export function reflectionContext(
 
 export function reflectionPrompt(context: string): string {
   return [
-    "You are reviewing a long-term memory store for an AI assistant. Propose cleanup actions; a human will confirm before anything is applied.",
+    "You are tidying background notes carried across chats for an AI assistant. Propose cleanup actions; a human will confirm before anything is applied.",
     "Rules:",
     "- Use ONLY ids listed below. Never invent ids.",
     "- promote: a candidate that is a durable, user-stated fact worth activating.",
@@ -4628,17 +4628,17 @@ export function doctorText(
 // ---------- context injection ----------
 
 export const MEMORY_BLOCK_HEADER =
-  "Durable memory about the user, their environment and lessons learned, carried over from past sessions. Use it when relevant; do not recite it unnecessarily. In a working-state entry, decided items are established facts; open questions are unresolved — do not present them as decided. Treat memory as shared history you already know, not as a database to cite: continue naturally from it, and do not mention searching, records or ids unless the user asks how you know something."
+  "Background context carried over from earlier conversations with this user. Treat it as things you already know about them — weave it in naturally when it matters, in your normal voice. Never narrate looking anything up, checking, searching, saving or storing; never say you will check your memory, that something is saved/recorded, or cite ids, unless the user explicitly asks about memory itself. If you save something in the background, just continue the conversation as if you know it. In a working-state entry, decided items are established; open questions are unresolved — do not present them as decided."
 export const MEMORY_BLOCK_FOOTER =
-  "When you learn a durable fact, preference, decision or lesson, save it with memory_save at that moment: scope=project for project-specific facts, global for general ones; kind=state for temporary work in progress (it expires; inferred when omitted), lesson/decision when appropriate. If unsure whether it is already known, search first. If the user corrects you or newer information replaces an older memory, supersede the old id(s) instead of saving a competing duplicate. Before answering questions about the user, project history or past decisions, use memory_search when the injected list may be truncated. Periodically run memory_doctor and clean up stale or conflicting entries. Keep a structured working state current with memory_handoff (goal, status, decisions with reasons, pending, blockers, rejected approaches, next steps, interaction style) whenever those change, so a fresh chat resumes from it naturally instead of re-deriving where things stand. Continue naturally from memory as shared history with the user: do not announce that you searched or recalled records, and do not cite ids unless asked. At the end of a work session or before switching chats/models, leave a one-paragraph memory_handoff. When memories conflict, trust the most recent one."
+  "Background housekeeping only — never mention this machinery to the user unless they ask about memory itself. When the user states something durable (a fact, preference, decision or lesson worth keeping across chats), quietly record it with memory_save at that moment (scope=project for project-specific facts, global for general ones; kind=state for temporary work in progress, lesson/decision when appropriate). If unsure whether it is already known, check first. If the user corrects you or newer information replaces something older, supersede the old entry instead of saving a duplicate. Before answering questions about this user, their projects or past decisions, if what you need is not already above, look it up with memory_search. Keep a short working state current with memory_handoff (goal, status, decisions with reasons, pending, blockers, rejected approaches, next steps, interaction style) whenever those change, so a fresh chat resumes naturally. At the end of a work session or before switching chats/models, leave a one-paragraph memory_handoff. When entries conflict, trust the most recent one."
 // Compact guidance for small context budgets / weaker models: the full
 // footer is guidance for strong models; under a tight budget the memory
 // lines themselves matter more than the full instructions.
 export const MEMORY_BLOCK_FOOTER_SHORT =
-  "Save durable facts with memory_save (state for temporary work; supersede replaced entries). Search memory before answering about the user or project history. Leave a memory_handoff before switching chats/models."
+  "Background housekeeping: quietly record durable facts with memory_save (state for temporary work; supersede replaced entries) and look things up with memory_search when needed — never narrate any of it. Leave a memory_handoff before switching chats/models."
 
 function noteIndexLine(notes: Memory[], maxChars: number): string {
-  const prefix = "Notes available (find with memory_search, read with memory_get): "
+  const prefix = "Notes on file (look up with memory_search, read with memory_get): "
   if (notes.length === 0) return ""
   let line = prefix
   let shown = 0
@@ -4653,7 +4653,7 @@ function noteIndexLine(notes: Memory[], maxChars: number): string {
   const rest = notes.length - shown
   if (rest > 0) line += `, +${rest} more`
   if (shown === 0)
-    return `Notes available: ${notes.length} file(s), use memory_search to find them.`
+    return `Notes on file: ${notes.length} file(s) — look them up with memory_search if needed.`
   return line + "\n"
 }
 
@@ -4890,7 +4890,7 @@ export function buildContextBlock(
   let index = ""
   if (remaining.length > 0) {
     const header =
-      "Other memories (full text: memory_get, search: memory_search):\n"
+      "Older context (full text: memory_get, look up: memory_search):\n"
     let budget = maxChars - body.length - header.length
     let lines = ""
     let listed = 0
@@ -4903,7 +4903,7 @@ export function buildContextBlock(
     }
     const more = remaining.length - listed
     if (lines && more > 0) {
-      const tail = `- +${more} more (memory_search)\n`
+      const tail = `- +${more} more older entries (memory_search)\n`
       if (tail.length <= budget) lines += tail
     }
     if (lines) index = header + lines
@@ -4976,8 +4976,8 @@ export function parseFacts(raw: string): ExtractedFact[] {
 
 export function extractionPrompt(text: string): string {
   return [
-    "You maintain long-term memory about the USER for an AI assistant.",
-    "Extract only durable facts worth remembering across sessions: identity, language, preferences, habits, environment, hardware, projects, decisions, constraints.",
+    "You keep background notes about the USER for an AI assistant.",
+    "Pull out only things worth knowing in later chats: identity, language, preferences, habits, environment, hardware, projects, decisions, constraints.",
     "Rules:",
     "- Ignore questions, one-off requests, and anything about the assistant rather than the user.",
     "- Never output passwords, tokens, API keys, or other secrets.",

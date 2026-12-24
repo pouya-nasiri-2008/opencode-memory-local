@@ -16,6 +16,13 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Natural memory speech: injected context, tool descriptions and tool replies
+  no longer teach the model to narrate memory work ("let me check my memory",
+  "saved"). Context is framed as background the assistant already knows,
+  housekeeping is explicitly silent, periodic doctor nagging was removed, and
+  save/search replies use quiet wording ("Recorded", "Nothing matched").
+  Extraction and reflection prompts were reworded to match.
+
 - Zero-setup cloud folder: `/memory cloud folder [path|off]` picks a sync
   folder from chat — with no argument it detects Google Drive / OneDrive /
   Dropbox folders on this machine and offers them; setting one syncs
