@@ -142,7 +142,7 @@ describe("real-world scenario (seeded weeks of daily use)", () => {
       projectDir,
       maxChars: 3000,
     })!
-    const body = block.split("Other memories")[0]
+    const body = block.split("Older context")[0]
     const bodyLines = body.split("\n").filter((l) => l.startsWith("- [mem_"))
     expect(bodyLines[0]).toContain("📌") // pinned first
     expect(body).toContain(sshOld.id) // relevant, not just index

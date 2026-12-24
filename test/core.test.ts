@@ -4,6 +4,7 @@ import os from "node:os"
 import path from "node:path"
 import {
   MEMORY_BLOCK_FOOTER,
+  MEMORY_BLOCK_HEADER,
   acquireStoreLock,
   anchorStatusOf,
   applyReflection,
@@ -2333,9 +2334,10 @@ describe("working state continuity", () => {
 
     const fresh = buildContextBlock(readStore(l), { projectDir: "/repo-a" })!
     expect(fresh).toContain("Working state")
-    // Natural-continuity guidance: memory is shared history, not a database to cite.
-    expect(fresh).toContain("shared history")
-    expect(fresh).toContain("do not mention searching")
+    // Natural speech: treat it as already-known background, never narrate lookup.
+    expect(fresh).toContain("already know about them")
+    expect(fresh).toContain("Never narrate")
+    expect(fresh).toContain("never mention this machinery")
     expect(fresh.indexOf("Deploy pipeline broken")).toBeLessThan(
       fresh.indexOf("office coffee machine"),
     )
@@ -2446,7 +2448,7 @@ describe("injection abstention", () => {
       query: "databse",
       maxChars: 400,
     })!
-    const [body] = block.split("Other memories")
+    const [body] = block.split("Older context")
     // Ineligible for the relevance slot, and as the oldest entry it also
     // loses the recent-fallback budget race to the newer fillers.
     expect(body).not.toContain("mem_fuzzy")
@@ -2637,7 +2639,7 @@ describe("human memory architecture", () => {
       query: "Postgres migration",
       maxChars: 400,
     })!
-    const [body] = block.split("Other memories")
+    const [body] = block.split("Older context")
     expect(body).not.toContain("mem_hyp")
   })
 
@@ -3180,14 +3182,14 @@ describe("context injection", () => {
     writeStore(l, { version: 2, memories })
 
     const fresh = buildContextBlock(readStore(l), { maxChars: 600 })!
-    const freshBody = fresh.split("Other memories")[0]
+    const freshBody = fresh.split("Older context")[0]
     expect(freshBody).toContain("deploy dry run")
 
     const weak = buildContextBlock(readStore(l), {
       maxChars: 600,
       query: "hello there friend",
     })!
-    expect(weak.split("Other memories")[0]).toContain("deploy dry run")
+    expect(weak.split("Older context")[0]).toContain("deploy dry run")
 
     // A strong query still puts its exact match before the handoff.
     const strong = buildContextBlock(readStore(l), {
@@ -3199,14 +3201,17 @@ describe("context injection", () => {
     )
   })
 
-  test("injected footer teaches the model memory habits", () => {
+  test("injected footer teaches quiet background habits without narrating them", () => {
     expect(MEMORY_BLOCK_FOOTER).toContain("at that moment")
-    expect(MEMORY_BLOCK_FOOTER).toContain("user corrects you")
-    expect(MEMORY_BLOCK_FOOTER).toContain("search first")
-    expect(MEMORY_BLOCK_FOOTER).toContain("memory_doctor")
     expect(MEMORY_BLOCK_FOOTER).toContain("memory_handoff")
-    expect(MEMORY_BLOCK_FOOTER).toContain("resumes from it naturally")
-    expect(MEMORY_BLOCK_FOOTER).toContain("Continue naturally")
+    expect(MEMORY_BLOCK_FOOTER).toContain("fresh chat resumes naturally")
+    expect(MEMORY_BLOCK_FOOTER).toContain("memory_save")
+    expect(MEMORY_BLOCK_FOOTER).toContain("memory_search")
+    // Natural speech: never instruct the model to announce memory work.
+    expect(MEMORY_BLOCK_FOOTER).not.toContain("Periodically run memory_doctor")
+    expect(MEMORY_BLOCK_HEADER).toContain("Never narrate")
+    expect(MEMORY_BLOCK_HEADER).toContain("already know about them")
+    expect(MEMORY_BLOCK_HEADER).not.toContain("Durable memory about the user")
   })
 
   test("small budgets get the compact footer so memories keep the room", () => {
@@ -3216,10 +3221,12 @@ describe("context injection", () => {
 
     const tight = buildContextBlock(readStore(l), { maxChars: 600 })!
     expect(tight).toContain("supersede replaced entries")
-    expect(tight).not.toContain("Periodically run memory_doctor")
+    expect(tight).not.toContain("never mention this machinery")
+    expect(tight).toContain("never narrate")
 
     const roomy = buildContextBlock(readStore(l), { maxChars: 3000 })!
-    expect(roomy).toContain("Periodically run memory_doctor")
+    expect(roomy).toContain("memory_search")
+    expect(roomy).toContain("never mention this machinery")
   })
 
   test("respects the character budget", () => {
@@ -3297,7 +3304,7 @@ describe("context injection", () => {
     // which omits tags: the full line is not present.
     const withoutQuery = buildContextBlock(readStore(l), { maxChars: 600 })!
     expect(withoutQuery).not.toContain("Deploy target is /srv/legacy [deploy]")
-    expect(withoutQuery).toContain("Other memories")
+    expect(withoutQuery).toContain("Older context")
   })
 
   test("keeps pinned memories first even when the query is unrelated", () => {
@@ -3358,7 +3365,7 @@ describe("context injection", () => {
     })
 
     const block = buildContextBlock(readStore(l), { maxChars: 600 })!
-    expect(block).toContain("Other memories")
+    expect(block).toContain("Older context")
     expect(block).toContain("memory_get")
     expect(block).toMatch(/- \[mem_f\d+\]/)
   })
